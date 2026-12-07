@@ -1,0 +1,60 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Signature : lue dans android/keystore.properties, fichier HORS dépôt
+// (storeFile, storePassword, keyAlias, keyPassword). Absent : la variante
+// release sort non signée, et `assembleDebug` reste utilisable.
+def signature = new Properties()
+def fichierSignature = rootProject.file('keystore.properties')
+if (fichierSignature.exists()) {
+    fichierSignature.withInputStream { signature.load(it) }
+}
+
+android {
+    namespace 'fr.rdtmb.supervision'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'fr.rdtmb.supervision'
+        minSdk 26
+        // 34 et non 35 : à 35, Android impose l'affichage bord à bord et la
+        // page passerait SOUS la barre d'état.
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+        // L'adresse ouverte par l'appli : la Supervision de PRODUCTION.
+        buildConfigField 'String', 'URL_SUPERVISION', '"https://rdtmb.github.io/tmb-affichage-gares/supervision.html"'
+        buildConfigField 'String', 'HOTE', '"rdtmb.github.io"'
+        buildConfigField 'String', 'CHEMIN', '"/tmb-affichage-gares/"'
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        if (fichierSignature.exists()) {
+            regie {
+                storeFile file(signature['storeFile'])
+                storePassword signature['storePassword']
+                keyAlias signature['keyAlias']
+                keyPassword signature['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (fichierSignature.exists()) {
+                signingConfig signingConfigs.regie
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

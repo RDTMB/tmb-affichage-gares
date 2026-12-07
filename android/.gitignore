@@ -1,0 +1,8 @@
+.gradle/
+build/
+local.properties
+# Signature : la clé et son mot de passe ne vont JAMAIS dans le dépôt (public).
+keystore.properties
+*.jks
+*.keystore
+*.apk

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nom_appli">TMB Supervision</string>
+    <string name="export_indisponible">Les exports (CSV, Excel) ne sont pas pris en charge dans l\'appli : à faire depuis un ordinateur.</string>
+    <string name="hors_ligne_titre">Supervision injoignable</string>
+    <string name="hors_ligne_texte">Vérifie la connexion du téléphone, puis réessaie.</string>
+    <string name="reessayer">Réessayer</string>
+</resources>
