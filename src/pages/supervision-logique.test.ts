@@ -646,6 +646,8 @@ describe('groupesNavigation : la barre tient pour n’importe quel sous-ensemble
     expect(g.exploitation).toEqual([
       'circulations',
       'affluence',
+      // « Bulletin journalier » (13/12/2026) : exploitation du jour, après Places.
+      'bulletin',
       'horaires',
       'bandeau',
       'medias',

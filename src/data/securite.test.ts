@@ -1773,3 +1773,83 @@ describe('Périodes d’ouverture : la forme en base, et l’écriture au seul a
     ).toBe(3);
   });
 });
+
+// ---------------------------------------------------------------------------
+// BULLETIN JOURNALIER (13/12/2026) — trois tables qui portent des noms du
+// personnel ou le travail de l'exploitation : jamais lisibles par `anon`.
+// ---------------------------------------------------------------------------
+
+const MIGRATION_BULLETIN = 'migrations/2026-12-bulletin-journalier.sql';
+
+describe('Bulletin journalier : schema.sql et la migration disent la même chose', () => {
+  /** Le bloc entre les marqueurs « BULLETIN JOURNALIER ». */
+  function bloc(fichier: string): string {
+    const texte = sql(fichier);
+    const debut = texte.indexOf('-- >>> BULLETIN JOURNALIER');
+    const fin = texte.indexOf('-- <<< BULLETIN JOURNALIER');
+    expect(debut, `marqueur d’ouverture absent de ${fichier}`).toBeGreaterThanOrEqual(0);
+    expect(fin, `marqueur de fermeture absent de ${fichier}`).toBeGreaterThan(debut);
+    return texte.slice(debut, fin);
+  }
+
+  it('le bloc est recopié TEL QUEL dans schema.sql', () => {
+    expect(bloc('schema.sql')).toBe(bloc(MIGRATION_BULLETIN));
+  });
+
+  it('la migration est transactionnelle', () => {
+    const code = sql(MIGRATION_BULLETIN);
+    expect(code).toMatch(/^begin;/m);
+    expect(code).toMatch(/^commit;/m);
+  });
+
+  for (const table of ['planning_affectations', 'bulletins', 'roulements']) {
+    it(`${table} : RLS active, AUCUN droit pour anon, aucune politique publique`, () => {
+      const code = instructions(bloc(MIGRATION_BULLETIN));
+      expect(code).toMatch(new RegExp(`alter table public\\.${table} enable row level security`));
+      expect(code).toMatch(new RegExp(`revoke all on public\\.${table} from anon, authenticated`));
+      expect(code).not.toMatch(new RegExp(`grant[^;]*on public\\.${table} to[^;]*anon`));
+      expect(code).not.toMatch(new RegExp(`create policy[^;]*on public\\.${table}[^;]*to anon`));
+      expect(code).not.toMatch(
+        new RegExp(`create policy[^;]*on public\\.${table}\\s+for select\\s+using \\(true\\)`),
+      );
+      expect(code).not.toMatch(new RegExp(`grant[^;]*truncate[^;]*on public\\.${table}`));
+    });
+  }
+
+  it('écriture : admin et supervision ; lecture : plus la caisse ; jamais le technique', () => {
+    const code = instructions(bloc(MIGRATION_BULLETIN));
+    const politiques = [...code.matchAll(/create policy "([^"]+)"[\s\S]*?;/g)].map((m) => m[0]);
+    expect(politiques.length).toBe(8);
+    for (const p of politiques) {
+      expect(p).not.toContain("'technique'");
+      if (/for select/.test(p)) expect(p).toContain("array['admin','supervision','caisse']");
+      else expect(p).toContain("array['admin','supervision']");
+    }
+    // Le miroir du front dit la même chose.
+    expect(aLeDroit(['admin'], 'bulletin')).toBe(true);
+    expect(aLeDroit(['supervision'], 'bulletin')).toBe(true);
+    expect(aLeDroit(['caisse'], 'bulletin')).toBe(false);
+    expect(aLeDroit(['caisse'], 'bulletin.lire')).toBe(true);
+    expect(aLeDroit(['technique'], 'bulletin.lire')).toBe(false);
+  });
+
+  it('les signatures viennent du jeton : aucune n’est accordée en écriture', () => {
+    const code = instructions(bloc(MIGRATION_BULLETIN));
+    for (const m of code.matchAll(/grant (?:insert|update) \(([^)]*)\)/g)) {
+      expect(m[1]).not.toMatch(/importe_par|importe_le|maj_par|maj_le|exporte_par/);
+    }
+  });
+
+  it('les roulements initiaux de la migration sont ceux du code (ROULEMENTS_INITIAUX)', async () => {
+    const { ROULEMENTS_INITIAUX } = await import('../core/bulletin');
+    const lignes = [
+      ...bloc(MIGRATION_BULLETIN).matchAll(/\('([a-z-]+)', '([^']+)', (\d+), '(\[[^']*\])'\)/g),
+    ].map((m) => ({
+      service: m[1],
+      libelle: m[2],
+      ordre: Number(m[3]),
+      trains: JSON.parse(m[4] ?? '[]') as unknown,
+    }));
+    expect(lignes).toEqual(ROULEMENTS_INITIAUX.map((r) => ({ ...r })));
+  });
+});
