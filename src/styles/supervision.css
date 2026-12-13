@@ -1105,6 +1105,22 @@ input[type='color'] {
   font-weight: 700;
 }
 
+/* Journée pas encore ouverte : le premier choix l'ouvrira (bulletin,
+   13/12/2026). Mention discrète, pas une alerte. */
+.choix-machines .cm-a-ouvrir {
+  font-size: 13px;
+  font-style: italic;
+  color: var(--sec);
+}
+
+/* Ce que le choix change, à la place de l'ancienne fenêtre de confirmation :
+   une ligne qui informe, sans rien demander (retouches du 13/12/2026). */
+.choix-machines .cm-info {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--sec);
+}
+
 /* ------- Table circulations ------- */
 table {
   width: 100%;
@@ -4324,6 +4340,40 @@ body.en-apercu {
 
 .bj-barre #bj-initiales {
   width: 6em;
+}
+
+/* Date du bulletin : la barre de Circulations (nav-date + puces), sous son
+   libellé comme les autres champs de la barre. */
+.bj-date {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--sec);
+}
+
+.bj-date-rang {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  color: var(--texte);
+}
+
+/* Service, initiales, import, Word : redessinés à chaque rendu, la date non
+   (onglet-bulletin.ts, `squelette`). Ils restent des éléments de la barre. */
+.bj-barre-suite {
+  display: contents;
+}
+
+/* C et D calculées sur un choix de machines pas encore publié. */
+.bj-non-publie {
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 5px;
+  padding: 2px 8px;
+  background: var(--bleu-bg);
+  color: var(--bleu);
 }
 
 .carte > .note,

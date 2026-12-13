@@ -851,9 +851,49 @@ montée. Pour qui a le droit `circulations`, la rubrique propose **le même
 contrôle** que l'onglet Circulations, avec le même brouillon et la même barre
 « Publier » : c'est l'**unique exception** à « le bulletin ne modifie jamais
 l'affichage » (décision du 13/12/2026), et elle passe toujours par Publier.
-L'admin sans `circulations` le voit en lecture seule. Les rubriques C, D et F
-lisent toujours la journée publiée ; tant que le brouillon ne l'est pas, le
-contrôle affiche « machines modifiées, non publiées ».
+L'admin sans `circulations` le voit en lecture seule. Les rubriques C et D
+suivent le choix **tout de suite** (retouches du 13/12/2026) : elles se
+calculent sur la journée publiée à laquelle on superpose les machines et les
+rames **en attente** ; tant que ce n'est pas publié, elles portent la mention
+« non publié : les écrans montrent encore l'ancien choix ». Le Word imprime ce
+que l'onglet affiche. B et F lisent la journée publiée. La date du bulletin
+se choisit avec la même barre que Circulations (jour précédent / suivant,
+« Aujourd'hui », « Demain », champ date), mais reste indépendante.
+
+**Journée pas encore ouverte** (décision de l'exploitant du 13/12/2026).
+**Regarder le bulletin ne crée rien ; le premier geste volontaire sur les
+machines ouvre la journée.** Ouvrir le bulletin d'une date sans journée
+enregistrée n'écrit rien : l'onglet lit la journée **sans** la créer, parce
+qu'une lecture qui crée est le défaut du 08/09/2026 — l'alerte « journée non
+confirmée » destinée aux écrans disparaissait dès qu'on regardait la journée
+(« une alerte détruite en la regardant », §5.7 et docs/02). Pour une date
+d'aujourd'hui ou à venir, avec le droit `circulations` et hors aperçu « voir
+comme », le contrôle des machines n'est pourtant **plus grisé** : une mention
+dit « journée pas encore ouverte : votre premier choix l'ouvrira », et un
+bouton **« Ouvrir la journée »** l'accompagne. Le premier geste (choisir,
+ajouter, recalculer) ou ce bouton crée la journée par le **même chemin** que
+l'onglet Circulations, avec les mêmes garde-fous (date ≥ aujourd'hui, droit
+d'écriture, rien pendant l'aperçu) ; elle reprend les machines de la veille,
+puis le geste s'applique **au brouillon**, sans fenêtre, et l'onglet se relit
+(C et D à jour). « Ouvrir la journée » seul ne met rien au brouillon. Si la
+création échoue (droits, réseau), la ligne d'information du contrôle le dit.
+Restent grisés, avec leur raison : date passée sans journée (« Date passée :
+journée jamais ouverte, consultation seulement » — l'onglet Circulations ne
+peut pas l'ouvrir non plus), caisse et admin sans `circulations`, hors
+saison, aperçu « voir comme ».
+
+**Ce qu'on voit est ce qu'on obtient** (décision du 13/12/2026). Avant
+l'ouverture, si une liste est reprenable (dernière journée antérieure qui a
+des machines, la règle de la création), le contrôle la montre comme déjà
+choisie, dans l'ordre, avec la mention « reprises de la veille — votre
+premier geste ouvre la journée » ; la rubrique C l'affiche, sous-titrée
+« reprises de la veille, journée pas encore ouverte » ; D se calcule sur la
+journée théorique avec les rames que la règle des machines du jour en déduit.
+Ce n'est qu'un calcul : la liste est LUE, rien n'est écrit. Le premier geste
+s'applique à cette liste (veille [Jeanne, Anne] : retirer Anne donne
+[Jeanne], ajouter donne [Jeanne, Anne, Marie]) ; « Ouvrir la journée » la
+garde telle quelle. Sans liste reprenable, le contrôle reste vide (« non
+choisies ») et le premier choix ouvre la journée de la même façon.
 
 **D — Affectations du jour** (décision de l'exploitant du 13/12/2026). Les
 roulements sont des **libellés fixes par service** — hiver : OL, R1-CB1,
@@ -1041,8 +1081,10 @@ accessibles (§5.5 ci-dessous, et docs/02 sécurité).
    (§2.2) : choix ORDONNÉ parmi les machines en service (« 1 : », « 2 : »…,
    « + machine », « × » ; choisir une machine déjà prise à un autre rang
    échange les deux). Changer la liste **recalcule TOUTES les rames** de la
-   journée — les retouches manuelles sont réécrites — après une confirmation
-   qui liste chaque rame qui change (« T3 : MARIE → ANNE ») et les alertes ;
+   journée — les retouches manuelles sont réécrites — **sans aucune fenêtre**
+   (retouches du 13/12/2026) : le changement va directement au brouillon, et
+   une ligne sous le contrôle liste chaque rame qui change par rapport à la
+   journée publiée (« T3 MARIE → ANNE ») avec les alertes ;
    « Recalculer les rames » refait le calcul avec les mêmes machines (après
    une suppression de train, par exemple). Tout passe par le brouillon et
    « Publier » ; une rame reste retouchable à la main ensuite, jusqu'au

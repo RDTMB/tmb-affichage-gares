@@ -1259,6 +1259,16 @@ export class MockProvider implements DataProvider {
    * `jour` : la journée générée telle qu'elle sera lue (perturbations de
    * démonstration comprises) ; null = génération brute de la grille.
    */
+  async getMachinesAReprendre(date: string): Promise<string[] | null> {
+    const { machinesReprises } = await import('../core/machines-du-jour');
+    // Même lecture que la création (`machinesALaCreation`), sans rien écrire.
+    const lignes = Object.entries(litEtat().jours).map(([d, j]) => ({
+      date: d,
+      machines: j.machines ?? null,
+    }));
+    return machinesReprises(date, lignes);
+  }
+
   private async machinesALaCreation(
     date: string,
     jour: Jour | null,

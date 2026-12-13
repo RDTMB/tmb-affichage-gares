@@ -988,6 +988,10 @@ export class SupabaseProvider implements DataProvider {
    * journée naît comme avant (tour de rôle) — jamais une création refusée
    * pour une colonne de confort.
    */
+  getMachinesAReprendre(date: string): Promise<string[] | null> {
+    return this.machinesAReprendre(date);
+  }
+
   private async machinesAReprendre(date: string): Promise<string[] | null> {
     const { data, error } = await this.client
       .from('jours')

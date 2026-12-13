@@ -119,12 +119,16 @@ import {
 } from './brouillon';
 import { poseFavicon } from './favicon';
 import { attribueMachines, changementsDeRames } from '../core/machines-du-jour';
+import { decaleDate } from './barre-date';
 import {
   brancheChoixMachines,
   htmlChoixMachines,
   listeApresGeste,
   memesMachines,
-  texteConfirmationMachines,
+  changementsEnAttente,
+  etatControleMachines,
+  texteMachinesEnAttente,
+  type EtatControleMachines,
   type GesteMachines,
   type VueChoixMachines,
 } from './choix-machines';
@@ -1620,6 +1624,9 @@ async function ouvreBulletin(): Promise<void> {
           return vueMachines(base);
         },
         geste: (base, g) => gesteMachines(base, g),
+        // C et D du bulletin suivent le choix dès qu'il est fait : la même
+        // journée effective (base + brouillon) que le contrôle.
+        jour: (base) => jourEffectifDe(base),
       },
     }),
   );
@@ -2015,15 +2022,19 @@ function ramesModifiees(base: Jour, effectif: Jour): boolean {
   );
 }
 
-/** Pourquoi le contrôle est inerte ; undefined = il ne l'est pas. */
-function raisonMachinesInertes(effectif: Jour): string | undefined {
-  if (!peutModifierCirculations())
-    return 'Choisir les machines du jour demande le droit « circulations » (supervision).';
-  if (effectif.hors_saison === true) return 'Aucun service ne circule à cette date.';
-  if (effectif.enregistre === false)
-    return 'Journée pas encore ouverte : ouvrez-la dans l’onglet Circulations.';
-  if (enApercu()) return 'Aperçu « voir comme » : lecture seule.';
-  return undefined;
+/**
+ * Inerte (`raison`), ou à ouvrir au premier geste (`aOuvrir`) : journée pas
+ * encore ouverte, aujourd'hui ou à venir, hors aperçu, droit « circulations »
+ * (bulletin, décision de l'exploitant du 13/12/2026). Règle PURE dans
+ * `etatControleMachines`.
+ */
+function etatMachines(effectif: Jour): EtatControleMachines {
+  return etatControleMachines({
+    roles,
+    jour: effectif,
+    apercu: enApercu(),
+    aujourdhui: dateISO(0),
+  });
 }
 
 /** Ce que le contrôle affiche pour une journée lue en base. */
@@ -2031,13 +2042,21 @@ function vueMachines(base: Jour): VueChoixMachines {
   const effectif = jourEffectifDe(base);
   const grille = grillePourJour(grilles, effectif);
   const choisies = effectif.machines ?? null;
-  const raison = raisonMachinesInertes(effectif);
+  const { raison, aOuvrir } = etatMachines(effectif);
+  const nonPubliees = brouillonMachines.has(base.date) || ramesModifiees(base, effectif);
   return {
     choisies,
     machines: params?.machines ?? [],
     lectureSeule: raison !== undefined,
     raisonLectureSeule: raison,
-    nonPubliees: brouillonMachines.has(base.date) || ramesModifiees(base, effectif),
+    aOuvrir,
+    nonPubliees,
+    info: nonPubliees
+      ? texteMachinesEnAttente({
+          apres: choisies,
+          changements: changementsEnAttente(base, effectif),
+        })
+      : undefined,
     alertes:
       grille && choisies && choisies.length > 0 && effectif.hors_saison !== true
         ? attribueMachines(grille, effectif, choisies).alertes
@@ -2046,16 +2065,21 @@ function vueMachines(base: Jour): VueChoixMachines {
 }
 
 /**
- * Propose une liste de machines (ou un recalcul avec la même) pour la
- * journée `base` (état EN BASE) : confirmation qui liste chaque rame qui
- * change, puis mise EN ATTENTE de la liste et des rames — rien n'est écrit,
- * tout part au clic sur « Publier » (règle du 29/08). Renvoie true si
- * quelque chose a été mis en attente ; l'appelant re-rend dans tous les cas
- * (un choix annulé doit remettre le sélecteur à sa valeur).
+ * Applique une liste de machines (ou un recalcul avec la même) à la journée
+ * `base` (état EN BASE) : la liste et les rames recalculées partent
+ * DIRECTEMENT dans le brouillon — rien n'est écrit, tout part au clic sur
+ * « Publier » (règle du 29/08). AUCUNE fenêtre (demande de l'exploitant du
+ * 13/12/2026 : « ça rend l'expérience vraiment moins fluide ») : ce que
+ * disait la confirmation — chaque rame qui change — s'affiche sous le
+ * contrôle (`VueChoixMachines.info`) et dans le décompte de la barre.
+ * Renvoie true si quelque chose a été mis en attente.
  */
 function proposeMachines(base: Jour, apres: string[] | null, recalcul: boolean): boolean {
   const effectif = jourEffectifDe(base);
-  if (raisonMachinesInertes(effectif) !== undefined) return false;
+  // Journée pas encore ouverte : rien au brouillon tant qu'elle n'existe pas
+  // en base — c'est `premierGesteMachines` (bulletin) qui l'ouvre d'abord.
+  const etat = etatMachines(effectif);
+  if (etat.raison !== undefined || etat.aOuvrir) return false;
   const grille = grillePourJour(grilles, effectif);
   if (!grille) {
     toast('⚠ Aucune grille pour cette date : rien à recalculer');
@@ -2067,12 +2091,7 @@ function proposeMachines(base: Jour, apres: string[] | null, recalcul: boolean):
     else brouillonMachines.set(date, liste);
   };
   if (apres === null || apres.length === 0) {
-    if (
-      !window.confirm(
-        'Retirer les machines du jour ?\n\nLes rames de la journée restent telles quelles. Rien n’atteint les écrans avant « Publier ».',
-      )
-    )
-      return false;
+    // Retirer la liste ne touche aucune rame : elles restent telles quelles.
     poseListe(null);
     rafraichitJourEffectif();
     bumpEnAttente(`machines du jour ${date} retirées (en attente)`);
@@ -2080,18 +2099,6 @@ function proposeMachines(base: Jour, apres: string[] | null, recalcul: boolean):
   }
   const attribution = attribueMachines(grille, effectif, apres);
   const changements = changementsDeRames(effectif, attribution);
-  if (
-    !window.confirm(
-      texteConfirmationMachines({
-        avant: effectif.machines ?? null,
-        apres,
-        changements,
-        alertes: attribution.alertes,
-        recalcul,
-      }),
-    )
-  )
-    return false;
   poseListe(apres);
   for (const ch of changements) {
     const c = effectif.circulations.find((x) => x.numero === ch.numero);
@@ -2099,12 +2106,9 @@ function proposeMachines(base: Jour, apres: string[] | null, recalcul: boolean):
   }
   rafraichitJourEffectif();
   bumpEnAttente(
-    `machines du jour ${date} : ${apres.join(', ')} — ${changements.length} rame(s) recalculée(s) (en attente)`,
-  );
-  toast(
-    changements.length === 0
-      ? 'Machines du jour en attente de publication (aucune rame ne change)'
-      : `${changements.length} rame(s) recalculée(s), en attente de publication`,
+    `machines du jour ${date} : ${apres.join(', ')} — ${changements.length} rame(s) ${
+      recalcul ? 'recalculée(s)' : 'changée(s)'
+    } (en attente)`,
   );
   return true;
 }
@@ -2122,7 +2126,8 @@ function gesteMachines(base: Jour, g: GesteMachines | 'recalcule'): void {
     const apres = listeApresGeste(actuelles, params?.machines ?? [], g);
     if (!memesMachines(apres, actuelles)) proposeMachines(base, apres, false);
   }
-  // Re-rendu dans TOUS les cas : un choix annulé remet le sélecteur à sa valeur.
+  // Re-rendu dans TOUS les cas : un geste refusé (lecture seule, pas de
+  // grille) remet le sélecteur à sa valeur.
   if (base.date === dateSel) rendreCirculations();
 }
 
@@ -3464,11 +3469,8 @@ function majBarresDate(): void {
 }
 
 async function changeDate(decalage: number): Promise<void> {
-  // Arithmétique en UTC pur (midi) : insensible au fuseau et aux
-  // changements d'heure d'été, contrairement à new Date('...T12:00:00').
-  const [a = 0, m = 1, j = 1] = dateSel.split('-').map(Number);
-  const d = new Date(Date.UTC(a, m - 1, j + decalage));
-  await allerDate(d.toISOString().slice(0, 10));
+  // Arithmétique en UTC pur : la même que la barre du bulletin (barre-date.ts).
+  await allerDate(decaleDate(dateSel, decalage));
 }
 
 /**

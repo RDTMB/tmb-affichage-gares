@@ -67,6 +67,7 @@ export const LECTURES = [
   'listJoursGeneres',
   'listJoursUtilisantGrille',
   'getJour',
+  'getMachinesAReprendre',
   'getMessages',
   'getAffluence',
   'listAffectationsPlanning',
