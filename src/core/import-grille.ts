@@ -33,6 +33,12 @@ export interface FeuilleCellules {
   nom: string;
   /** lignes[i][j] = cellule de la ligne Excel i + 1, colonne j (0 = A). */
   lignes: Cellule[][];
+  /**
+   * Cellules en ITALIQUE, [ligne, colonne] en index 0 — lues SEULEMENT sur
+   * demande (`lireClasseur(…, { italiques: true })`) : le planning
+   * d'exploitation marque ainsi l'agent en double (formation). Absent sinon.
+   */
+  italiques?: Array<[number, number]>;
 }
 
 export type NiveauProbleme = 'erreur' | 'avertissement';
