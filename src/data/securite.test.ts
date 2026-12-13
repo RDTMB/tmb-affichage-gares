@@ -1853,3 +1853,53 @@ describe('Bulletin journalier : schema.sql et la migration disent la même chose
     expect(lignes).toEqual(ROULEMENTS_INITIAUX.map((r) => ({ ...r })));
   });
 });
+
+// ---------------------------------------------------------------------------
+// MACHINES DU JOUR (13/12/2026) — une colonne de `jours`, AUCUNE politique
+// nouvelle : l'écriture reste celle de la journée (droit `circulations`).
+// ---------------------------------------------------------------------------
+
+const MIGRATION_MACHINES = 'migrations/2026-12-machines-du-jour.sql';
+
+describe('Machines du jour : schema.sql et la migration disent la même chose', () => {
+  function bloc(fichier: string): string {
+    const texte = sql(fichier);
+    const debut = texte.indexOf('-- >>> MACHINES DU JOUR');
+    const fin = texte.indexOf('-- <<< MACHINES DU JOUR');
+    expect(debut, `marqueur d’ouverture absent de ${fichier}`).toBeGreaterThanOrEqual(0);
+    expect(fin, `marqueur de fermeture absent de ${fichier}`).toBeGreaterThan(debut);
+    return texte.slice(debut, fin);
+  }
+
+  it('le bloc est recopié TEL QUEL dans schema.sql', () => {
+    expect(bloc('schema.sql')).toBe(bloc(MIGRATION_MACHINES));
+  });
+
+  it('la migration est transactionnelle', () => {
+    const code = sql(MIGRATION_MACHINES);
+    expect(code).toMatch(/^begin;/m);
+    expect(code).toMatch(/^commit;/m);
+  });
+
+  it('aucune politique ni aucun droit nouveau : RLS de `jours` inchangée', () => {
+    const code = instructions(bloc(MIGRATION_MACHINES));
+    expect(code).not.toMatch(/create policy/);
+    expect(code).not.toMatch(/\bgrant\b/);
+    expect(code).toMatch(/add column if not exists machines text\[\]/);
+  });
+
+  it('le journal de `jours` n’est défini qu’une fois dans schema.sql, et suit la colonne', () => {
+    const code = instructions(sql('schema.sql'));
+    expect(code.match(/create trigger trg_journal_jours/g)?.length).toBe(1);
+    expect(bloc('schema.sql')).toContain("'machines'");
+  });
+
+  it('le droit d’écrire la journée reste celui de la supervision (droit `circulations`)', () => {
+    const code = instructions(sql('schema.sql'));
+    expect(code).toMatch(
+      /create policy "roles: jours ecriture" on jours for all to authenticated\s+using \(\(select private\.a_le_role\('supervision'\)\)\)/,
+    );
+    expect(aLeDroit(['supervision'], 'circulations')).toBe(true);
+    expect(aLeDroit(['admin'], 'circulations')).toBe(false);
+  });
+});

@@ -94,9 +94,13 @@ describe('Rouge 2 — rubrique D sur la table « roulement → train(s) » d’h
   });
 
   it('un samedi d’hiver ajoute le T20 sur la ligne OL, sans écraser le texte libre', () => {
+    // Forme REVUE le 13/12/2026 (lot « machines du jour », bulletin réel du
+    // 12/12) : la phrase de l'ouverture de ligne vient en tête, le texte
+    // libre repris de la veille la suit. Ici le T20 n'a pas de rame (la
+    // journée n'a pas de machines du jour) : la phrase n'en nomme aucune.
     const ol = lignes('2026-12-19', equipage13()).OL;
     expect(ol).toBe(
-      'Ouverture de ligne avec D31 + Étrave. T20 à la descente, départ Col de Voza à 8h30.',
+      'Ouverture de ligne et retour T20 à 8h30 au Col de Voza. Ouverture de ligne avec D31 + Étrave',
     );
   });
 

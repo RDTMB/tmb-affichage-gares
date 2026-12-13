@@ -34,6 +34,7 @@ export interface DataProvider {
   creerTrainSup(date, montee, descente): Promise<void>;   // rotation de renfort (docs/01 §2.7)
   supprimerTrainSup(date, numeroMontee): Promise<void>;   // REFUSÉ sur un train de grille
   setTerminusBellevue(date: string, v: TerminusFlag): Promise<void>;
+  setMachinesJour(date: string, machines: string[] | null): Promise<void>; // jours.machines seule (docs/01 §2.2)
   saveMessage(m: Message): Promise<void>; deleteMessage(id: string): Promise<void>;
   uploadMedia(file: File, meta: MediaMeta): Promise<void>; saveMedia(m: Media): Promise<void>; deleteMedia(id: string): Promise<void>;
   saveParams(p: Partial<Params>): Promise<void>;
@@ -82,6 +83,8 @@ create table jours (
   terminus_bellevue_a_partir_du_train int,      -- bascule PAR ROTATION (docs/01 §2.3) :
                                                 -- numéro de MONTÉE (impair, pair normalisé N−1) ;
                                                 -- null = pas de bascule ; 1 = journée entière (hiver)
+  machines text[],                              -- MACHINES DU JOUR, liste ORDONNÉE (13/12/2026) ;
+                                                -- null = non choisies (migrations/2026-12-machines-du-jour.sql)
   genere_le timestamptz default now()
 );
 

@@ -1042,6 +1042,69 @@ input[type='color'] {
   font-weight: 700;
 }
 
+/* ------- Machines du jour (13/12/2026) -------
+   Même contrôle dans l'onglet Circulations et la rubrique C du bulletin
+   (src/pages/choix-machines.ts) : un rang « 1 : JEANNE » par machine. */
+.choix-machines {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 8px 0;
+}
+
+/* Onglet Circulations : aligné sur le contenu de la barre du jour. */
+.bloc-machines {
+  padding: 2px 18px;
+  border-bottom: 1px solid var(--bord);
+}
+
+.bloc-machines:empty {
+  display: none;
+}
+
+/* Rubrique C du bulletin : aligné sur le corps des rubriques. */
+.bj-machines {
+  padding: 0 18px;
+}
+
+.choix-machines .cm-titre {
+  color: var(--titre);
+}
+
+.choix-machines .cm-rang {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.choix-machines .cm-numero {
+  font-weight: 700;
+  color: var(--sec);
+}
+
+.choix-machines .cm-etat {
+  border-radius: 5px;
+  padding: 2px 8px;
+  font-weight: 700;
+}
+
+.choix-machines .cm-non-choisies {
+  background: var(--retard-bg);
+  color: var(--retard-fonce);
+}
+
+.choix-machines .cm-non-publiees {
+  background: var(--bleu-bg);
+  color: var(--bleu);
+}
+
+.choix-machines .cm-alertes {
+  flex-basis: 100%;
+  color: var(--alerte);
+  font-weight: 700;
+}
+
 /* ------- Table circulations ------- */
 table {
   width: 100%;

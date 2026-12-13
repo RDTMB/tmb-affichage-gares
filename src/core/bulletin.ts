@@ -54,6 +54,16 @@ export const NOM_GARE_BULLETIN: Record<GareId, string> = {
   'nid-daigle': 'Nid d’Aigle',
 };
 
+/** « au Col de Voza », « à Motivon » : une gare précédée de sa préposition. */
+const GARE_AVEC_PREPOSITION: Record<GareId, string> = {
+  'le-fayet': 'au Fayet',
+  'saint-gervais': 'à Saint-Gervais',
+  motivon: 'à Motivon',
+  'col-de-voza': 'au Col de Voza',
+  bellevue: 'à Bellevue',
+  'nid-daigle': 'au Nid d’Aigle',
+};
+
 /** Heure du bulletin : « 9h », « 9h30 » (secondes ignorées). */
 export function heureBulletin(secondes: number): string {
   const minutes = Math.floor(secondes / 60);
@@ -98,6 +108,11 @@ export interface TrainBulletin {
   nature: TrainJour['nature'];
   acces: TrainJour['acces'];
   facultatif: boolean;
+  /**
+   * Descente SANS montée appariée ce jour (TRAIN 20 d'hiver, au départ du Col
+   * de Voza) : c'est l'ouverture de ligne qui l'assure (rubrique D, OL).
+   */
+  sansMontee: boolean;
 }
 
 /**
@@ -126,6 +141,9 @@ export function trainsBulletin(grille: Grille, jour: Jour): TrainBulletin[] {
     nature: t.nature,
     acces: t.acces,
     facultatif: t.facultatif,
+    sansMontee:
+      t.sens === 'descente' &&
+      !jour.circulations.some((c) => c.sens === 'montee' && c.numero === t.numero - 1),
   }));
 }
 
@@ -241,15 +259,30 @@ export function texteB(grille: Grille, jour: Jour, suivants: readonly Jour[]): s
 // C — Machines au roulement
 // ---------------------------------------------------------------------------
 
-/** « 1 : JEANNE », « 2 : ANNE » — rames distinctes, dans l'ordre de leur première montée. */
+/**
+ * « 1 : JEANNE », « 2 : ANNE ».
+ *
+ * Avec des MACHINES DU JOUR publiées (`jours.machines`) : elles, dans
+ * l'ordre du choix — c'est ce que l'exploitation a décidé, et une rame
+ * retouchée à la main sur un train ne change pas la liste. Sans choix : la
+ * lecture d'avant, rames distinctes dans l'ordre de leur première montée.
+ */
 export function machinesAuRoulement(
   trains: readonly TrainBulletin[],
   machines: readonly Machine[] = [],
+  machinesDuJour: readonly string[] | null = null,
 ): string[] {
   const vues: string[] = [];
-  for (const m of monteesEnCirculation(trains)) {
-    const nom = nomRame(m.rame, machines);
-    if (nom !== '' && !vues.includes(nom)) vues.push(nom);
+  if (machinesDuJour && machinesDuJour.length > 0) {
+    for (const brut of machinesDuJour) {
+      const nom = nomRame(brut, machines);
+      if (nom !== '' && !vues.includes(nom)) vues.push(nom);
+    }
+  } else {
+    for (const m of monteesEnCirculation(trains)) {
+      const nom = nomRame(m.rame, machines);
+      if (nom !== '' && !vues.includes(nom)) vues.push(nom);
+    }
   }
   // Espace INSÉCABLE avant les deux-points, comme le bulletin papier.
   return vues.map((nom, i) => `${i + 1}\u00a0: ${nom}`);
@@ -367,6 +400,12 @@ function avecPoint(texte: string): string {
  *                 sinon « Départ sur T{n} à {heure} avec {RAME}. » ;
  *      descente → « T{n} à la descente, départ {Gare} à {heure}. » (origine
  *                 réelle de la descente ce jour-là) ;
+ *      descente SANS montée sur la ligne OL (TRAIN 20 d'hiver, 13/12/2026)
+ *               → « Ouverture de ligne avec {RAME} et retour T{n} à {heure}
+ *                 au {Gare}. » — forme du bulletin réel du 12/12. La phrase
+ *                 vient alors EN TÊTE et le texte libre de l'OL la SUIT ;
+ *                 la rame n'est pas « préparée » pour les lignes R* (elle
+ *                 l'est par l'ouverture de ligne, pas au dépôt) ;
  *  - personne en rubrique A pour ce roulement, ou aucun train de la liste
  *    ne circule : ligne libre → son texte de base seul ; R* → « / » ;
  *  - ligne LIBRE : texte de base = saisie du jour, sinon celle de la veille,
@@ -385,6 +424,8 @@ export function rubriqueD(e: EntreesRubriqueD): LigneD[] {
     const pourvu = ligneA === null || (e.equipage[ligneA] ?? LIGNE_VIDE).trim() !== LIGNE_VIDE;
 
     let phrase: string | null = null;
+    /** La phrase vient-elle AVANT le texte libre (ouverture de ligne) ? */
+    let enTete = false;
     if (e.service !== null && pourvu) {
       for (const voulu of table.get(libelle) ?? []) {
         const t = e.trains.find(
@@ -392,7 +433,12 @@ export function rubriqueD(e: EntreesRubriqueD): LigneD[] {
         );
         if (!t || t.depart_s === null) continue;
         const heure = heureBulletin(t.depart_s);
-        if (t.sens === 'descente') {
+        if (t.sens === 'descente' && t.sansMontee && libelle === 'OL') {
+          const rame = nomRame(t.rame, e.machines);
+          const gare = t.origine ? GARE_AVEC_PREPOSITION[t.origine] : '';
+          phrase = `Ouverture de ligne${rame !== '' ? ` avec ${rame}` : ''} et retour ${t.libelle} à ${heure}${gare !== '' ? ` ${gare}` : ''}.`;
+          enTete = true;
+        } else if (t.sens === 'descente') {
           const gare = t.origine ? NOM_GARE_BULLETIN[t.origine] : '';
           phrase = `${t.libelle} à la descente, départ ${gare} à ${heure}.`;
         } else {
@@ -414,7 +460,9 @@ export function rubriqueD(e: EntreesRubriqueD): LigneD[] {
           ? base || LIGNE_VIDE
           : base === '' || base === LIGNE_VIDE
             ? phrase
-            : `${avecPoint(base)} ${phrase}`;
+            : enTete
+              ? `${phrase} ${base}`
+              : `${avecPoint(base)} ${phrase}`;
       return { libelle, calcule, texte: calcule, differe: false, libre };
     }
     const calcule = phrase ?? LIGNE_VIDE;
@@ -708,7 +756,7 @@ export function composerBulletin(e: EntreesBulletin): BulletinCompose {
     equipage,
     bGenere,
     b,
-    c: machinesAuRoulement(trains, e.machines),
+    c: machinesAuRoulement(trains, e.machines, e.jour?.machines ?? null),
     d,
     consignes,
     consignesReprises: !saisies && e.veille !== null,

@@ -271,6 +271,12 @@ export interface DataProvider {
    * colonne Terminus des circulations, la section sur la journée elle-même.
    */
   setSectionJour(date: string, section: SectionJour): Promise<void>;
+  /**
+   * MACHINES DU JOUR (`jours.machines`, liste ORDONNÉE ; null = non
+   * choisies). N'écrit QUE la liste : les rames recalculées partent par
+   * `saveCirculations`, dans la même publication.
+   */
+  setMachinesJour(date: string, machines: string[] | null): Promise<void>;
   saveMessage(m: Message): Promise<void>;
   deleteMessage(id: string): Promise<void>;
   uploadMedia(file: File, meta: MediaMeta): Promise<void>;

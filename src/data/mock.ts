@@ -320,6 +320,8 @@ export interface EtatMock {
       grilleVersion?: string;
       /** Section exploitée ; absente = ligne complète (état écrit avant la fonctionnalité). */
       section?: SectionJour;
+      /** Machines du jour (`jours.machines`) ; absentes = non choisies. */
+      machines?: string[] | null;
       circulations: Record<string, Partial<Circulation>>;
     }
   >;
@@ -853,6 +855,11 @@ export class MockProvider implements DataProvider {
     ) {
       // Calculé AVANT la lecture de l'état : aucun await entre litEtat() et ecritEtat().
       const repere = await this.grilleDuJour(date);
+      const veilleLue = litEtat().jours[datePrecedente(date)];
+      const reporteeLue = veilleLue?.section
+        ? sectionReportee({ ...jour, ...veilleLue.section })
+        : null;
+      const reprise = await this.machinesALaCreation(date, jour, reporteeLue);
       const etat = litEtat();
       // REPORT DE LA VEILLE : un chantier dure des semaines, et une journée
       // créée sur la ligne complète afficherait des trains qui ne circulent
@@ -864,6 +871,7 @@ export class MockProvider implements DataProvider {
         circulations: {},
         ...repere,
         ...(reportee ? { section: reportee } : {}),
+        ...(reprise ?? {}),
       };
       localStorage.setItem(CLE_ETAT, JSON.stringify(etat)); // simple lecture : pas de notification
       etatJour = etat.jours[date];
@@ -891,6 +899,7 @@ export class MockProvider implements DataProvider {
             ? { a_partir_du_train: etatJour.terminus, gare: 'col-de-voza' }
             : { a_partir_du_train: etatJour.terminus };
       if (etatJour.section) Object.assign(jour, etatJour.section);
+      jour.machines = etatJour.machines ?? null;
     }
 
     if (this.options.terminusAPartirDuTrain !== undefined) {
@@ -1220,20 +1229,60 @@ export class MockProvider implements DataProvider {
   async genererJour(date: string): Promise<void> {
     // Calculé AVANT la lecture de l'état : aucun await entre litEtat() et ecritEtat().
     const repere = await this.grilleDuJour(date);
+    const reprise = await this.machinesALaCreation(date, null, null);
     const etat = litEtat();
     // Idempotent : n'écrase jamais les modifications déjà enregistrées
-    etat.jours[date] ??= { terminus: null, circulations: {}, ...repere };
+    etat.jours[date] ??= { terminus: null, circulations: {}, ...repere, ...(reprise ?? {}) };
     ecritEtat(etat);
   }
 
   async reinitialiseJour(date: string): Promise<void> {
     // Calculé AVANT la lecture de l'état : aucun await entre litEtat() et ecritEtat().
     const repere = await this.grilleDuJour(date);
+    const reprise = await this.machinesALaCreation(date, null, null);
     const etat = litEtat();
     // Retour à l'horaire théorique : toutes les modifications du jour sont perdues,
-    // et la journée renvoie à la grille en vigueur MAINTENANT.
-    etat.jours[date] = { terminus: null, circulations: {}, ...repere };
+    // et la journée renvoie à la grille en vigueur MAINTENANT. Les machines
+    // sont reprises comme à toute création (dernière journée antérieure).
+    etat.jours[date] = { terminus: null, circulations: {}, ...repere, ...(reprise ?? {}) };
     ecritEtat(etat);
+  }
+
+  /**
+   * MACHINES DU JOUR à la création d'une journée (même règle que
+   * `SupabaseProvider.creeJour`) : celles de la dernière journée antérieure
+   * qui en a, et les rames qui en découlent, stockées comme des
+   * modifications de rame. null = aucune à reprendre (tour de rôle d'avant).
+   * Module chargé À LA DEMANDE : ce fichier entre dans les bundles des écrans,
+   * qui ne créent jamais de journée.
+   *
+   * `jour` : la journée générée telle qu'elle sera lue (perturbations de
+   * démonstration comprises) ; null = génération brute de la grille.
+   */
+  private async machinesALaCreation(
+    date: string,
+    jour: Jour | null,
+    section: SectionJour | null,
+  ): Promise<{ machines: string[]; circulations: Record<string, Partial<Circulation>> } | null> {
+    const { appliqueAttribution, attribueMachines, machinesReprises } =
+      await import('../core/machines-du-jour');
+    const lignes = Object.entries(litEtat().jours).map(([d, j]) => ({
+      date: d,
+      machines: j.machines ?? null,
+    }));
+    const machines = machinesReprises(date, lignes);
+    if (!machines) return null;
+    const grille = serviceActif(await this.getGrilles(), date);
+    if (!grille) return null;
+    const genere = jour ?? generationJour(grille, date);
+    const base = section ? { ...genere, ...section } : genere;
+    const apres = appliqueAttribution(base, attribueMachines(grille, base, machines));
+    const circulations: Record<string, Partial<Circulation>> = {};
+    for (const c of apres.circulations) {
+      const avant = genere.circulations.find((x) => x.numero === c.numero);
+      if (avant && avant.rame !== c.rame) circulations[String(c.numero)] = { rame: c.rame };
+    }
+    return { machines, circulations };
   }
 
   /**
@@ -1394,6 +1443,33 @@ export class MockProvider implements DataProvider {
       trace(etat, 'circulations', `${date} ${numero}`, c, null, undefined, date);
       delete jour.circulations[String(numero)];
     }
+    ecritEtat(etat);
+  }
+
+  async setMachinesJour(date: string, machines: string[] | null): Promise<void> {
+    // RLS rejouée : « roles: jours ecriture » n'ouvre `jours` qu'à la
+    // supervision (droit `circulations`). Un mock qui accepterait l'admin
+    // ferait croire le contrôle du bulletin ouvert à qui la base le refuse.
+    if (!aLeDroit(this.rolesDeLaSession(), 'circulations')) {
+      throw new Error('new row violates row-level security policy for table "jours"');
+    }
+    // Calculé AVANT la lecture de l'état : aucun await entre litEtat() et ecritEtat().
+    const repere = await this.grilleDuJour(date);
+    const etat = litEtat();
+    etat.jours[date] ??= { terminus: null, circulations: {}, ...repere };
+    const etatJour = etat.jours[date];
+    if (!etatJour) return;
+    const propre = machines && machines.length > 0 ? [...machines] : null;
+    trace(
+      etat,
+      'jours',
+      date,
+      { machines: etatJour.machines ?? null },
+      { machines: propre },
+      ['machines'],
+      date,
+    );
+    etatJour.machines = propre;
     ecritEtat(etat);
   }
 
