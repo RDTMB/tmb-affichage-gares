@@ -140,6 +140,18 @@ Voisins : `.claude/regles-horaires.md` (le calcul derrière les heures),
     seulement** : la grille du jour garde sa règle du 05/11 (ci-dessus — à
     mi-chemin, jamais interpolé), et l'avancement ne doit JAMAIS porter une
     heure, un compte à rebours ni un état de quai.
+  - **Toute machine en ligne ou à quai est dessinée** (13/12/2026,
+    `machinesSurLaLigne`). Entre deux trains, elle reste À QUAI sur la gare
+    où son train est arrivé (arrivée réelle, retard déclaré compris) jusqu'au
+    départ de son train suivant du jour, non supprimé — terminus limité
+    compris : sous une bascule Col de Voza, elle attend au Col de Voza, pas au
+    sommet. Le matin, elle sort du dépôt `SORTIE_DEPOT_PROFIL_S` (10 min)
+    avant le départ de grille de son premier train, à quai sur son origine ;
+    après l'arrivée de son dernier train, elle est au dépôt et n'est plus
+    dessinée. Elle porte le numéro et le sens du train qu'elle va assurer. Ce
+    délai n'a rien à voir avec `a_quai_origine_s` (état « À QUAI » des écrans).
+    **Profil seulement** : `positionsTrains` (grille du jour, embed) n'en voit
+    rien.
 
   Le reste : un train supprimé n'y est pas ; la gare du poste (`?gare=`) est
   un ANNEAU rouge autour du point, pas un point rouge — une machine à quai s'y
