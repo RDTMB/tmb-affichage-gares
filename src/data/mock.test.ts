@@ -1719,3 +1719,43 @@ describe('Bulletin journalier en démonstration : le mock refuse ce que la base 
     expect((await provider.getBulletinPrecedent('2026-12-14'))?.date).toBe('2026-12-13');
   });
 });
+
+// ---------------------------------------------------------------------------
+// MACHINES DU JOUR (13/12/2026) — reprise à la création, droit d'écrire.
+// ---------------------------------------------------------------------------
+
+describe('MockProvider — machines du jour', () => {
+  beforeEach(() => stockage.clear());
+
+  it('une journée créée reprend les machines de la dernière journée antérieure, et ses rames en découlent', async () => {
+    const provider = new MockProvider({ aujourdhui: '2026-08-25' });
+    await provider.signIn('supervision@demo', 'x');
+    await provider.getJour('2026-09-01', { creerSiAbsent: true });
+    await provider.setMachinesJour('2026-09-01', ['Jeanne', 'Anne']);
+    // Une journée intermédiaire SANS machines ne coupe pas la chaîne.
+    const jour = await provider.getJour('2026-09-03', { creerSiAbsent: true });
+    expect(jour.machines).toEqual(['Jeanne', 'Anne']);
+    const rames = new Set(jour.circulations.filter((c) => c.sens === 'montee').map((c) => c.rame));
+    rames.delete('');
+    expect([...rames].every((r) => r === 'Jeanne' || r === 'Anne')).toBe(true);
+    expect(jour.circulations.find((c) => c.numero === 1)?.rame).toBe('Jeanne');
+  });
+
+  it('sans aucune journée antérieure choisie : tour de rôle d’avant, machines null', async () => {
+    const provider = new MockProvider({ aujourdhui: '2026-08-25' });
+    await provider.signIn('supervision@demo', 'x');
+    const jour = await provider.getJour('2026-09-02', { creerSiAbsent: true });
+    expect(jour.machines ?? null).toBeNull();
+    expect(jour.circulations.find((c) => c.numero === 1)?.rame).toBe('Marie');
+  });
+
+  it('l’admin ne peut pas écrire les machines du jour (RLS de `jours` rejouée)', async () => {
+    const provider = new MockProvider({ aujourdhui: '2026-08-25' });
+    // `admin@demo` cumule admin ET supervision dans l'annuaire de démo : un
+    // compte admin SEUL se forge par l'adresse (`rolesDemoDepuisEmail`).
+    await provider.signIn('admin+essai@demo', 'x');
+    await expect(provider.setMachinesJour('2026-09-01', ['Jeanne'])).rejects.toThrow(
+      /row-level security/,
+    );
+  });
+});

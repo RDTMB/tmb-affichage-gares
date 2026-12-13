@@ -110,6 +110,11 @@ interface LigneJour {
   gare_fin: GareId | null;
   message_troncon_fr: string | null;
   message_troncon_en: string | null;
+  /**
+   * Machines du jour (migration 2026-12-machines-du-jour). ABSENTE d'une base
+   * pas encore migrée : lue comme « non choisies ».
+   */
+  machines?: string[] | null;
 }
 
 /** Messages d'erreur Supabase les plus courants sur un mot de passe, en français. */
@@ -488,6 +493,7 @@ export class SupabaseProvider implements DataProvider {
       return {
         date,
         grille_version: '',
+        machines: ligne?.machines ?? null,
         terminus_bellevue: ligne ? versFlag(ligne) : false,
         ...(ligne
           ? versSection(ligne)
@@ -516,13 +522,12 @@ export class SupabaseProvider implements DataProvider {
         date >= dateAujourdhuiParis() &&
         (await this.peutEcrireExploitation())
       ) {
-        await this.genererJour(date);
+        // La journée RENVOYÉE est celle qui vient d'être calculée pour la
+        // base — section reportée et rames des machines du jour comprises —,
+        // et non une seconde génération qui ne les connaîtrait pas.
+        const cree = await this.creeJour(date, ligne);
         this.joursAssures.add(date);
-        const cree = generationJour(grille, date);
-        if (ligne) {
-          cree.terminus_bellevue = versFlag(ligne);
-          Object.assign(cree, versSection(ligne));
-        }
+        if (ligne) cree.terminus_bellevue = versFlag(ligne);
         cree.enregistre = true;
         return cree;
       }
@@ -532,6 +537,7 @@ export class SupabaseProvider implements DataProvider {
       if (ligne) {
         defaut.terminus_bellevue = versFlag(ligne);
         Object.assign(defaut, versSection(ligne));
+        defaut.machines = ligne.machines ?? null;
       }
       defaut.enregistre = false;
       return defaut;
@@ -541,6 +547,7 @@ export class SupabaseProvider implements DataProvider {
       grille_version: ligne.grille_version,
       terminus_bellevue: versFlag(ligne),
       ...versSection(ligne),
+      machines: ligne.machines ?? null,
       circulations,
       enregistre: true,
     };
@@ -911,34 +918,89 @@ export class SupabaseProvider implements DataProvider {
   }
 
   async genererJour(date: string): Promise<void> {
+    await this.creeJour(date, null);
+  }
+
+  /**
+   * Crée la journée (idempotent) et RENVOIE ce qu'elle a calculé.
+   *
+   * `ligne` : la ligne `jours` déjà présente (journée sans circulations),
+   * dont la section et les machines priment ; null = journée absente.
+   *
+   * MACHINES DU JOUR (13/12/2026) : à la création, la journée reprend celles
+   * de la DERNIÈRE journée antérieure qui en a, et ses rames se calculent
+   * par la règle « première revenue au Fayet » — sur la section du jour,
+   * puisqu'un train coupé redescend d'où il s'arrête. Aucune : tour de rôle
+   * d'avant (`generationJour()`), et la supervision le signale.
+   */
+  private async creeJour(date: string, ligne: LigneJour | null): Promise<Jour> {
     const grilles = await this.getGrilles();
     const grille = serviceActif(grilles, date);
     if (!grille) throw new Error('Aucun service ne circule à cette date');
-    const jour = generationJour(grille, date);
+    let jour = generationJour(grille, date);
     // REPORT DE LA VEILLE : un chantier dure des semaines, et une journée
     // créée sur la ligne complète afficherait des trains qui ne circulent
     // pas — un voyageur attendrait à une gare fermée. Le report ne s'applique
     // qu'à la CRÉATION (`ignoreDuplicates`), et reste modifiable ensuite.
-    const veille = await this.client
-      .from('jours')
-      .select('*')
-      .eq('date', datePrecedente(date))
-      .maybeSingle();
-    verifie(veille.error);
-    const ligneVeille = veille.data as LigneJour | null;
-    const reportee = ligneVeille ? sectionReportee({ ...jour, ...versSection(ligneVeille) }) : null;
-    // Idempotent : n'écrase JAMAIS une ligne déjà présente/modifiée
-    const jours = await this.client
-      .from('jours')
-      .upsert(
-        { date, grille_version: grille.version, ...(reportee ?? {}) },
-        { onConflict: 'date', ignoreDuplicates: true },
-      );
+    let reportee: SectionJour | null = null;
+    if (ligne) {
+      Object.assign(jour, versSection(ligne));
+    } else {
+      const veille = await this.client
+        .from('jours')
+        .select('*')
+        .eq('date', datePrecedente(date))
+        .maybeSingle();
+      verifie(veille.error);
+      const ligneVeille = veille.data as LigneJour | null;
+      reportee = ligneVeille ? sectionReportee({ ...jour, ...versSection(ligneVeille) }) : null;
+      if (reportee) Object.assign(jour, reportee);
+    }
+    const machines = ligne ? (ligne.machines ?? null) : await this.machinesAReprendre(date);
+    if (machines) {
+      const { appliqueAttribution, attribueMachines } = await import('../core/machines-du-jour');
+      jour = appliqueAttribution(jour, attribueMachines(grille, jour, machines));
+      jour.machines = machines;
+    }
+    // Idempotent : n'écrase JAMAIS une ligne déjà présente/modifiée. La clé
+    // `machines` n'est envoyée que si une liste est reprise : une base pas
+    // encore migrée crée ses journées exactement comme avant.
+    const jours = await this.client.from('jours').upsert(
+      {
+        date,
+        grille_version: grille.version,
+        ...(reportee ?? {}),
+        ...(machines && !ligne ? { machines } : {}),
+      },
+      { onConflict: 'date', ignoreDuplicates: true },
+    );
     verifie(jours.error);
     const circulations = await this.client
       .from('circulations')
       .upsert(jour.circulations, { onConflict: 'date,numero', ignoreDuplicates: true });
     verifie(circulations.error);
+    return jour;
+  }
+
+  /**
+   * Machines de la dernière journée ANTÉRIEURE qui en a (`machinesReprises`).
+   * Une base pas encore migrée n'a pas la colonne : la lecture échoue, et la
+   * journée naît comme avant (tour de rôle) — jamais une création refusée
+   * pour une colonne de confort.
+   */
+  private async machinesAReprendre(date: string): Promise<string[] | null> {
+    const { data, error } = await this.client
+      .from('jours')
+      .select('date, machines')
+      .lt('date', date)
+      .not('machines', 'is', null)
+      .order('date', { ascending: false })
+      .limit(1);
+    if (error) return null;
+    const lignes = (data ?? []) as { date: string; machines: string[] | null }[];
+    if (lignes.length === 0) return null;
+    const { machinesReprises } = await import('../core/machines-du-jour');
+    return machinesReprises(date, lignes);
   }
 
   async reinitialiseJour(date: string): Promise<void> {
@@ -1062,6 +1124,16 @@ export class SupabaseProvider implements DataProvider {
         .select(),
       'train supplémentaire introuvable',
     );
+  }
+
+  async setMachinesJour(date: string, machines: string[] | null): Promise<void> {
+    await this.assureJour(date);
+    const resultat = await this.client
+      .from('jours')
+      .update({ machines: machines && machines.length > 0 ? machines : null })
+      .eq('date', date)
+      .select('date');
+    exigeLignes(resultat, 'journée absente en base, ou écriture non autorisée pour vos rôles');
   }
 
   async setSectionJour(date: string, section: SectionJour): Promise<void> {

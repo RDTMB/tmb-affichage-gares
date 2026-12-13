@@ -138,6 +138,7 @@ export const ECRITURES = [
   'setAccesCourse',
   'setTerminusBellevue',
   'setSectionJour',
+  'setMachinesJour',
   'saveMessage',
   'deleteMessage',
   'uploadMedia',
