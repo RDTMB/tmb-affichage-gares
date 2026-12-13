@@ -123,6 +123,13 @@ export interface DataProvider {
     date: string,
     options?: { creerSiAbsent?: boolean; avecCommanditaire?: boolean },
   ): Promise<Jour>;
+  /**
+   * Machines qu'une journée PAS ENCORE OUVERTE reprendrait à sa création :
+   * celles de la dernière journée antérieure qui en a (`machinesReprises`).
+   * LECTURE SEULE : le bulletin les montre avant l'ouverture (« ce qu'on voit
+   * est ce qu'on obtient », 13/12/2026). null = aucune.
+   */
+  getMachinesAReprendre(date: string): Promise<string[] | null>;
   getMessages(gare: GareId): Promise<Message[]>;
   /**
    * AFFLUENCE du jour (table `affluence`) : toutes les déclarations de la

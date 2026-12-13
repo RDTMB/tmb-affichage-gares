@@ -126,7 +126,9 @@ import {
   listeApresGeste,
   memesMachines,
   changementsEnAttente,
+  etatControleMachines,
   texteMachinesEnAttente,
+  type EtatControleMachines,
   type GesteMachines,
   type VueChoixMachines,
 } from './choix-machines';
@@ -2020,15 +2022,19 @@ function ramesModifiees(base: Jour, effectif: Jour): boolean {
   );
 }
 
-/** Pourquoi le contrôle est inerte ; undefined = il ne l'est pas. */
-function raisonMachinesInertes(effectif: Jour): string | undefined {
-  if (!peutModifierCirculations())
-    return 'Choisir les machines du jour demande le droit « circulations » (supervision).';
-  if (effectif.hors_saison === true) return 'Aucun service ne circule à cette date.';
-  if (effectif.enregistre === false)
-    return 'Journée pas encore ouverte : ouvrez-la dans l’onglet Circulations.';
-  if (enApercu()) return 'Aperçu « voir comme » : lecture seule.';
-  return undefined;
+/**
+ * Inerte (`raison`), ou à ouvrir au premier geste (`aOuvrir`) : journée pas
+ * encore ouverte, aujourd'hui ou à venir, hors aperçu, droit « circulations »
+ * (bulletin, décision de l'exploitant du 13/12/2026). Règle PURE dans
+ * `etatControleMachines`.
+ */
+function etatMachines(effectif: Jour): EtatControleMachines {
+  return etatControleMachines({
+    roles,
+    jour: effectif,
+    apercu: enApercu(),
+    aujourdhui: dateISO(0),
+  });
 }
 
 /** Ce que le contrôle affiche pour une journée lue en base. */
@@ -2036,13 +2042,14 @@ function vueMachines(base: Jour): VueChoixMachines {
   const effectif = jourEffectifDe(base);
   const grille = grillePourJour(grilles, effectif);
   const choisies = effectif.machines ?? null;
-  const raison = raisonMachinesInertes(effectif);
+  const { raison, aOuvrir } = etatMachines(effectif);
   const nonPubliees = brouillonMachines.has(base.date) || ramesModifiees(base, effectif);
   return {
     choisies,
     machines: params?.machines ?? [],
     lectureSeule: raison !== undefined,
     raisonLectureSeule: raison,
+    aOuvrir,
     nonPubliees,
     info: nonPubliees
       ? texteMachinesEnAttente({
@@ -2069,7 +2076,10 @@ function vueMachines(base: Jour): VueChoixMachines {
  */
 function proposeMachines(base: Jour, apres: string[] | null, recalcul: boolean): boolean {
   const effectif = jourEffectifDe(base);
-  if (raisonMachinesInertes(effectif) !== undefined) return false;
+  // Journée pas encore ouverte : rien au brouillon tant qu'elle n'existe pas
+  // en base — c'est `premierGesteMachines` (bulletin) qui l'ouvre d'abord.
+  const etat = etatMachines(effectif);
+  if (etat.raison !== undefined || etat.aOuvrir) return false;
   const grille = grillePourJour(grilles, effectif);
   if (!grille) {
     toast('⚠ Aucune grille pour cette date : rien à recalculer');

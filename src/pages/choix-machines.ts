@@ -6,7 +6,10 @@
 // UN écouteur délégué. L'écriture passe par le brouillon de la supervision et
 // la barre « Publier » — jamais d'ici. AUCUNE fenêtre bloquante (retouches du
 // 13/12/2026) : le choix s'applique au brouillon, l'information s'affiche.
-import type { Jour, Machine } from '../core/types';
+import { appliqueAttribution, attribueMachines } from '../core/machines-du-jour';
+import { aLeDroit } from '../core/roles';
+import type { Grille, Jour, Machine, Role } from '../core/types';
+import type { DataProvider } from '../data/provider';
 import { echapper } from './affichage-commun';
 
 /** Ce que le contrôle affiche. */
@@ -15,7 +18,7 @@ export interface VueChoixMachines {
   choisies: readonly string[] | null;
   /** Toutes les machines de `params.machines` (seules celles en service sont proposées). */
   machines: readonly Machine[];
-  /** Contrôle inerte (droits, journée non enregistrée, hors saison). */
+  /** Contrôle inerte (droits, journée passée non enregistrée, hors saison, aperçu). */
   lectureSeule: boolean;
   /** Pourquoi, quand c'est en lecture seule (infobulle). */
   raisonLectureSeule?: string;
@@ -25,6 +28,108 @@ export interface VueChoixMachines {
   alertes: readonly string[];
   /** Ce que le brouillon change (`texteMachinesEnAttente`) ; absent = rien. */
   info?: string;
+  /**
+   * Journée pas encore ouverte, que le premier geste ouvrira (bulletin,
+   * décision de l'exploitant du 13/12/2026) : mention et bouton « Ouvrir la
+   * journée ». Jamais vrai en même temps que `lectureSeule`.
+   */
+  aOuvrir?: boolean;
+}
+
+/** Ce que le contrôle peut faire sur une journée : `raison` = inerte. */
+export interface EtatControleMachines {
+  raison?: string;
+  /** Pas inerte, mais la journée n'existe pas encore : le premier geste l'ouvre. */
+  aOuvrir: boolean;
+}
+
+/**
+ * Le contrôle est-il inerte, et pourquoi ? PUR.
+ *
+ * Une journée PAS ENCORE OUVERTE n'est plus une raison d'être grisé quand
+ * la date est aujourd'hui ou à venir, hors aperçu, pour qui a le droit
+ * « circulations » : le premier geste l'ouvrira (`premierGesteMachines`).
+ * Les autres cas restent grisés AVEC LEUR RAISON D'AVANT, dans le même
+ * ordre : droit, hors saison, journée non ouverte (date passée, ou aperçu),
+ * aperçu. La raison d'une date PASSÉE a changé : elle renvoyait à
+ * Circulations, qui ne peut pas non plus ouvrir une date passée.
+ */
+export function etatControleMachines(e: {
+  roles: readonly Role[];
+  jour: Pick<Jour, 'date' | 'hors_saison' | 'enregistre'>;
+  /** Aperçu « voir comme » en cours. */
+  apercu: boolean;
+  /** « AAAA-MM-JJ », fuseau Europe/Paris. */
+  aujourdhui: string;
+}): EtatControleMachines {
+  if (!aLeDroit(e.roles, 'circulations'))
+    return {
+      raison: 'Choisir les machines du jour demande le droit « circulations » (supervision).',
+      aOuvrir: false,
+    };
+  if (e.jour.hors_saison === true)
+    return { raison: 'Aucun service ne circule à cette date.', aOuvrir: false };
+  if (e.jour.enregistre === false) {
+    if (e.jour.date < e.aujourdhui)
+      return {
+        raison: 'Date passée : journée jamais ouverte, consultation seulement.',
+        aOuvrir: false,
+      };
+    if (!e.apercu) return { aOuvrir: true };
+  }
+  if (e.apercu) return { raison: 'Aperçu « voir comme » : lecture seule.', aOuvrir: false };
+  return { aOuvrir: false };
+}
+
+/**
+ * La journée THÉORIQUE (pas encore ouverte) telle qu'elle naîtra : avec les
+ * machines qu'elle reprendra de la veille et les rames que
+ * `machines-du-jour` en déduit (« ce qu'on voit est ce qu'on obtient »,
+ * décision de l'exploitant du 13/12/2026). PUR : rien n'est écrit, la
+ * journée reste `enregistre: false`, donc le premier geste l'ouvrira.
+ */
+export function jourAvecMachinesReprises(grille: Grille, jour: Jour, machines: string[]): Jour {
+  const avec = { ...jour, machines: [...machines] };
+  return appliqueAttribution(avec, attribueMachines(grille, avec, machines));
+}
+
+/**
+ * Le PREMIER geste sur une journée pas encore ouverte : l'ouvrir par le
+ * chemin de l'onglet Circulations (`getJour` avec `creerSiAbsent` — mêmes
+ * garde-fous : date ≥ aujourd'hui, droit d'écriture, contrôlés par le
+ * fournisseur ET par la base), puis appliquer le geste AU BROUILLON sur la
+ * journée créée, qui a repris les machines de la veille (#92). `'ouvre'`
+ * (bouton « Ouvrir la journée ») ouvre sans rien mettre au brouillon.
+ *
+ * N'appeler QUE sur un geste volontaire : regarder une date ne doit jamais
+ * l'ouvrir (défaut du 08/09/2026, « une alerte détruite en la regardant »).
+ * Ne lève jamais : un échec (droits, réseau) revient en `erreur`, pour la
+ * ligne d'information — pas de fenêtre.
+ */
+export async function premierGesteMachines(
+  provider: Pick<DataProvider, 'getJour'>,
+  date: string,
+  geste: GesteMachines | 'recalcule' | 'ouvre',
+  applique: (base: Jour, g: GesteMachines | 'recalcule') => void,
+): Promise<{ jour?: Jour; erreur?: string }> {
+  let jour: Jour;
+  try {
+    jour = await provider.getJour(date, { creerSiAbsent: true, avecCommanditaire: true });
+  } catch (erreur) {
+    return {
+      erreur: `La journée n’a pas pu être ouverte : ${
+        erreur instanceof Error ? erreur.message : String(erreur)
+      }. Rien n’a été choisi.`,
+    };
+  }
+  if (jour.enregistre === false || jour.hors_saison === true) {
+    return {
+      erreur:
+        'La journée n’a pas pu être ouverte (droit d’écriture ou date passée). Rien n’a été choisi.',
+    };
+  }
+  if (geste !== 'ouvre') applique(jour, geste);
+  return { jour };
 }
 
 /** Gestes possibles sur la liste. */
@@ -164,6 +269,17 @@ export function htmlChoixMachines(v: VueChoixMachines, prefixe: string): string 
       ? `<div class="cm-alertes">${v.alertes.map((a) => `<div>⚠ ${echapper(a)}</div>`).join('')}</div>`
       : '';
   const info = v.info ? `<div class="cm-info" role="status">${echapper(v.info)}</div>` : '';
+  // Avec une liste déjà affichée, ce sont les machines reprises de la veille :
+  // la journée naîtra avec elles, le premier geste s'applique à elles.
+  const aOuvrir =
+    v.aOuvrir && !v.lectureSeule
+      ? `<button class="leger" id="${prefixe}-ouvre" data-cm="ouvre">Ouvrir la journée</button>
+  <span class="cm-a-ouvrir">${
+    choisies.length > 0
+      ? 'reprises de la veille — votre premier geste ouvre la journée'
+      : 'journée pas encore ouverte : votre premier choix l’ouvrira'
+  }</span>`
+      : '';
   return `<div class="choix-machines" id="${prefixe}">
   <b class="cm-titre">Machines du jour</b>
   ${rangs}
@@ -173,7 +289,7 @@ export function htmlChoixMachines(v: VueChoixMachines, prefixe: string): string 
   <button class="leger" id="${prefixe}-recalcule" data-cm="recalcule"${
     v.lectureSeule || choisies.length === 0 ? ' disabled' : ''
   }${titre}>Recalculer les rames</button>
-  ${etat}${nonPubliees}
+  ${aOuvrir}${etat}${nonPubliees}
   ${alertes}${info}
 </div>`;
 }
@@ -188,6 +304,8 @@ export function brancheChoixMachines(
   actions: {
     geste: (g: GesteMachines) => void;
     recalcule: () => void;
+    /** « Ouvrir la journée » ; absent = le bouton n'est jamais rendu. */
+    ouvre?: () => void;
   },
 ): void {
   if (racine.dataset.cmBranche === '1') return;
@@ -199,6 +317,7 @@ export function brancheChoixMachines(
     else if (cible.dataset.cm === 'retire')
       actions.geste({ type: 'retire', rang: Number(cible.dataset.rang) });
     else if (cible.dataset.cm === 'recalcule') actions.recalcule();
+    else if (cible.dataset.cm === 'ouvre') actions.ouvre?.();
   });
   racine.addEventListener('change', (ev) => {
     const cible = ev.target as HTMLSelectElement | null;

@@ -70,6 +70,8 @@ import { decaleDate, htmlBarreDate } from './barre-date';
 import {
   brancheChoixMachines,
   htmlChoixMachines,
+  jourAvecMachinesReprises,
+  premierGesteMachines,
   type GesteMachines,
   type VueChoixMachines,
 } from './choix-machines';
@@ -125,6 +127,68 @@ function dateCourteFr(date: string): string {
   return `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`;
 }
 
+/**
+ * Tout ce que l'onglet LIT pour une date. N'ÉCRIT RIEN : `getJour` SANS
+ * `creerSiAbsent` — regarder un bulletin ne doit jamais ouvrir une journée
+ * (défaut du 08/09/2026 : une alerte « journée non confirmée » détruite en
+ * la regardant). Seul un geste volontaire sur les machines l'ouvre
+ * (`premierGesteMachines`, décision de l'exploitant du 13/12/2026).
+ */
+export async function lectureBulletin(
+  p: DataProvider,
+  date: string,
+): Promise<{
+  grilles: Grille[];
+  jour: Jour;
+  affluence: Affluence[];
+  machines: Machine[];
+  affectations: AffectationPlanning[];
+  roulements: Roulement[];
+  saisie: SaisieBulletin | null;
+  veille: SaisieBulletin | null;
+  suivants: Jour[];
+  /**
+   * Journée pas encore ouverte : machines qu'elle reprendrait à sa création
+   * (LUES, jamais écrites). null = journée ouverte, hors saison, ou aucune.
+   */
+  reprises: string[] | null;
+}> {
+  const [grilles, j, aff, par, affs, roul, s, v] = await Promise.all([
+    p.getGrilles(),
+    p.getJour(date, { avecCommanditaire: true }),
+    p.getAffluence(date),
+    p.getParams(),
+    p.listAffectationsPlanning(date, date),
+    p.listRoulements(),
+    p.getBulletin(date),
+    p.getBulletinPrecedent(date),
+  ]);
+  let suivants: Jour[] = [];
+  if (!j.hors_saison && !sectionComplete(j)) {
+    // Une fermeture : on lit les journées DÉJÀ ENREGISTRÉES qui suivent, pour
+    // en dater la fin. Rien d'enregistré = aucune date écrite.
+    const dates = await p.listJoursGeneres(
+      decaleDate(date, 1),
+      decaleDate(date, HORIZON_FERMETURE_JOURS),
+    );
+    suivants = await Promise.all(dates.map((d) => p.getJour(d)));
+  }
+  const reprises =
+    j.enregistre === false && !j.hors_saison ? await p.getMachinesAReprendre(date) : null;
+  return {
+    grilles,
+    jour: j,
+    affluence: aff,
+    machines: par.machines,
+    affectations: affs,
+    roulements: roul,
+    saisie: s,
+    veille: v,
+    suivants,
+    reprises,
+  };
+}
+
 export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   let date = ctx.dateDecalee(1); // demain par défaut, comme l'outil d'août
   let saisie: SaisieBulletin = saisieVide(date);
@@ -139,10 +203,19 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   let compose: BulletinCompose | null = null;
   /** C et D sont calculées sur des machines ou des rames NON PUBLIÉES. */
   let enAttente = false;
+  /**
+   * Journée pas encore ouverte, montrée avec les machines qu'elle reprendra
+   * de la veille (décision de l'exploitant du 13/12/2026).
+   */
+  let repriseVeille = false;
   let initialesSaisies: string | null = null;
   let lecture: { resultat: LecturePlanning; fichier: string } | null = null;
   let minuterie = 0;
   let chargement = 0;
+  /** Échec d'ouverture de la journée, dit dans la ligne d'information du contrôle. */
+  let erreurOuverture: { date: string; texte: string } | null = null;
+  /** Une ouverture est en cours : les gestes suivants attendent qu'elle aboutisse. */
+  let ouvertureEnCours = false;
 
   const peutEcrire = (): boolean => aLeDroit(ctx.roles(), 'bulletin');
 
@@ -153,41 +226,77 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   /** Lit tout pour `date`. false = une autre date a été choisie entre-temps. */
   async function charge(): Promise<boolean> {
     const ticket = ++chargement;
-    const p = ctx.provider;
-    // `getJour` SANS `creerSiAbsent` : regarder un bulletin ne doit jamais
-    // ouvrir une journée (défaut du 08/09/2026 : une alerte détruite en la
-    // regardant).
-    const [grilles, j, aff, par, affs, roul, s, v] = await Promise.all([
-      p.getGrilles(),
-      p.getJour(date, { avecCommanditaire: true }),
-      p.getAffluence(date),
-      p.getParams(),
-      p.listAffectationsPlanning(date, date),
-      p.listRoulements(),
-      p.getBulletin(date),
-      p.getBulletinPrecedent(date),
-    ]);
-    let suite: Jour[] = [];
-    if (!j.hors_saison && !sectionComplete(j)) {
-      // Une fermeture : on lit les journées DÉJÀ ENREGISTRÉES qui suivent, pour
-      // en dater la fin. Rien d'enregistré = aucune date écrite.
-      const dates = await p.listJoursGeneres(
-        decaleDate(date, 1),
-        decaleDate(date, HORIZON_FERMETURE_JOURS),
-      );
-      suite = await Promise.all(dates.map((d) => p.getJour(d)));
-    }
+    const lu = await lectureBulletin(ctx.provider, date);
     if (ticket !== chargement) return false; // une autre date a été choisie entre-temps
-    grille = j.hors_saison ? null : grillePourJour(grilles, j);
-    jour = j.hors_saison ? null : j;
-    affluence = aff;
-    machines = par.machines;
-    affectations = affs;
-    roulements = roul;
-    saisie = s ?? saisieVide(date);
-    veille = v;
-    suivants = suite;
+    const j = lu.jour;
+    grille = j.hors_saison ? null : grillePourJour(lu.grilles, j);
+    // « Ce qu'on voit est ce qu'on obtient » : une journée d'aujourd'hui ou à
+    // venir, pas encore ouverte, se montre avec les machines qu'elle
+    // reprendra à sa création, et les rames qui en découlent. Calcul pur :
+    // rien n'est écrit, la journée reste non ouverte. Date passée : rien de
+    // repris, on ne fabrique pas d'historique.
+    repriseVeille =
+      !j.hors_saison &&
+      grille !== null &&
+      lu.reprises !== null &&
+      lu.reprises.length > 0 &&
+      date >= ctx.dateDecalee(0);
+    jour = j.hors_saison
+      ? null
+      : repriseVeille && grille && lu.reprises
+        ? jourAvecMachinesReprises(grille, j, lu.reprises)
+        : j;
+    affluence = lu.affluence;
+    machines = lu.machines;
+    affectations = lu.affectations;
+    roulements = lu.roulements;
+    saisie = lu.saisie ?? saisieVide(date);
+    veille = lu.veille;
+    suivants = lu.suivants;
     return true;
+  }
+
+  /** La vue servie par la supervision, avec l'échec d'ouverture s'il y en a un. */
+  function vueMachines(pilote: NonNullable<ContexteBulletin['machines']>, base: Jour) {
+    const v = pilote.vue(base);
+    return erreurOuverture && erreurOuverture.date === base.date
+      ? { ...v, info: erreurOuverture.texte }
+      : v;
+  }
+
+  /**
+   * Geste sur le contrôle des machines. Journée pas encore ouverte (`aOuvrir`) :
+   * ce geste VOLONTAIRE l'ouvre d'abord, par le chemin de Circulations, puis
+   * s'applique au brouillon de la journée créée ; l'onglet se relit (B, C, D
+   * et F sur la journée ouverte). Aucune fenêtre : un échec se lit dans la
+   * ligne d'information du contrôle.
+   */
+  async function gesteSurMachines(g: GesteMachines | 'recalcule' | 'ouvre'): Promise<void> {
+    const pilote = ctx.machines;
+    const base = jour;
+    if (!pilote || !base || ouvertureEnCours) return;
+    if (!pilote.vue(base).aOuvrir) {
+      if (g !== 'ouvre') pilote.geste(base, g);
+      rendu();
+      return;
+    }
+    const dateGeste = base.date;
+    ouvertureEnCours = true;
+    erreurOuverture = null;
+    try {
+      const r = await premierGesteMachines(ctx.provider, dateGeste, g, (ouverte, geste) => {
+        // La date a changé pendant l'ouverture : le geste ne suit pas.
+        if (date === dateGeste) pilote.geste(ouverte, geste);
+      });
+      if (r.erreur) erreurOuverture = { date: dateGeste, texte: r.erreur };
+      else ctx.toast(`Journée du ${dateCourteFr(dateGeste)} ouverte.`);
+    } finally {
+      ouvertureEnCours = false;
+    }
+    if (date !== dateGeste) return;
+    // Relecture : la journée vient d'être créée (ou pas) en base.
+    if (!(await charge())) return;
+    rendu();
   }
 
   function recompose(): void {
@@ -374,7 +483,8 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   }
 
   function sousTitreMachines(publie: string): string {
-    return enAttente ? mentionNonPublie() : `<span class="sous">${publie}</span>`;
+    if (enAttente) return mentionNonPublie();
+    return `<span class="sous">${repriseVeille ? 'reprises de la veille, journée pas encore ouverte' : publie}</span>`;
   }
 
   function rendu(): void {
@@ -396,7 +506,9 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       avertissements.push('Aucun service ce jour-là : les rubriques B, C, D et F sont vides.');
     else if (jour.enregistre === false) {
       avertissements.push(
-        'Journée pas encore ouverte en supervision : B, C, D et F suivent la grille théorique.',
+        repriseVeille
+          ? 'Journée pas encore ouverte en supervision : B et F suivent la grille théorique ; C et D, les machines reprises de la veille.'
+          : 'Journée pas encore ouverte en supervision : B, C, D et F suivent la grille théorique.',
       );
     }
     if (affectations.length === 0) {
@@ -487,7 +599,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         <div class="bj-corps bj-deduit">${b.c.length > 0 ? b.c.map((l) => `<div>${echapper(l)}</div>`).join('') : '<div>—</div>'}</div>
         ${
           ctx.machines && jour
-            ? `<div class="bj-machines" id="bj-machines">${htmlChoixMachines(ctx.machines.vue(jour), 'bj-cm')}</div>
+            ? `<div class="bj-machines" id="bj-machines">${htmlChoixMachines(vueMachines(ctx.machines, jour), 'bj-cm')}</div>
                <p class="note">Choisir les machines recalcule tout de suite les rames de la journée, ici (C et D) et dans Circulations. Rien n’atteint les écrans avant « Publier ».</p>`
             : ''
         }
@@ -628,14 +740,9 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     const base = jour;
     if (blocMachines && pilote && base) {
       brancheChoixMachines(blocMachines, {
-        geste: (g) => {
-          pilote.geste(base, g);
-          rendu();
-        },
-        recalcule: () => {
-          pilote.geste(base, 'recalcule');
-          rendu();
-        },
+        geste: (g) => void gesteSurMachines(g),
+        recalcule: () => void gesteSurMachines('recalcule'),
+        ouvre: () => void gesteSurMachines('ouvre'),
       });
     }
     r.querySelector<HTMLSelectElement>('#bj-service')?.addEventListener('change', (e) => {
@@ -806,6 +913,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     // celle de l'ancienne date (elle porte sa date) : rien ne se mélange.
     date = nouvelle;
     initialesSaisies = null;
+    erreurOuverture = null;
     await enregistre();
     await ouvrir();
   }

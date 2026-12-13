@@ -1105,6 +1105,14 @@ input[type='color'] {
   font-weight: 700;
 }
 
+/* Journée pas encore ouverte : le premier choix l'ouvrira (bulletin,
+   13/12/2026). Mention discrète, pas une alerte. */
+.choix-machines .cm-a-ouvrir {
+  font-size: 13px;
+  font-style: italic;
+  color: var(--sec);
+}
+
 /* Ce que le choix change, à la place de l'ancienne fenêtre de confirmation :
    une ligne qui informe, sans rien demander (retouches du 13/12/2026). */
 .choix-machines .cm-info {
