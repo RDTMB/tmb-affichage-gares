@@ -213,6 +213,34 @@ du document d'exploitation pour un express, et aucune heure ne doit être
 inventée sur un affichage voyageur.
 _(Correctif validé par l'exploitant le 24/08/2026.)_
 
+**Machines du jour et attribution des rames** _(décision de l'exploitant du
+13/12/2026)_. La journée porte la liste **ordonnée** des machines qui roulent
+(`jours.machines`, « 1 : JEANNE », « 2 : ANNE » ; vide = non choisies). La
+rame d'une montée ne dépend pas de sa position dans la grille, mais de la
+machine physiquement revenue au Fayet : règle **« première revenue au
+Fayet »** (`src/core/machines-du-jour.ts`). On parcourt les montées dans
+l'ordre de leur départ, aux heures THÉORIQUES après section et terminus
+(retards ignorés) ; trains qui circulent seulement — facultatifs activés,
+supprimés exclus (ils ne bloquent aucune machine et leur rame n'est pas
+réécrite), courses à vide comprises, renforts et spéciaux avec leurs propres
+passages. Une machine est disponible si elle n'a encore rien fait, ou si sa
+dernière descente arrive au Fayet à l'heure du départ **ou avant** (aucune
+marge de retournement) ; d'abord celles qui n'ont rien fait, dans l'ordre de
+la liste, puis la première revenue. La descente appariée hérite. Une
+**descente sans montée** partie avant la première montée (TRAIN 20 du samedi
+d'hiver, depuis le Col de Voza) est assurée par l'ouverture de ligne avec une
+machine prise depuis la **fin** de la liste ; elle redevient disponible à son
+arrivée au Fayet. Aucune machine disponible : rame « à attribuer » et alerte
+« T5 : aucune machine revenue au Fayet à 11h00, il en faut une de plus ».
+**Création d'une journée** : elle reprend les machines de la dernière journée
+antérieure qui en a, et ses rames en découlent ; s'il n'y en a aucune, le tour
+de rôle d'avant (Marie, Anne, Jeanne, Marguerite) s'applique et la supervision
+affiche « Machines du jour non choisies ». Restent ouverts : une marge de
+retournement au Fayet (aucune aujourd'hui — le 12/12, le T2 arrive à 10h56 et
+la même machine repart sur le T5 de 11h00), les machines de service hors
+rotation (Marie 57, D31, fourgon : texte libre de l'OL), et l'été (règle
+valable pour toutes les saisons, éprouvée sur la seule grille d'hiver).
+
 **Trains sans voyageurs (courses à vide)** : `sans_voyageurs` marque une
 circulation assurée pour les seuls besoins de l'exploitation
 (repositionnement d'une rame, essai, service). Une MONTÉE comme une
@@ -774,8 +802,10 @@ le brouillon de l'onglet Circulations) est **recalculé** à chaque ouverture et
 à chaque export : grille, section exploitée et terminus, rames, trains
 spéciaux et courses affrétées, trains complets. La table `bulletins` ne garde
 **que** ce que l'humain a saisi ou forcé. Le bulletin ne modifie jamais
-`circulations`, `jours` ni `affluence`, et n'utilise pas la barre « Publier » :
-rien de ce qu'il écrit n'atteint un écran.
+`circulations`, `jours` ni `affluence` par lui-même : rien de ce qu'il écrit
+n'atteint un écran. Seule exception, le choix des machines du jour de la
+rubrique C, qui passe par le brouillon et la barre « Publier » de la
+supervision (ci-dessous).
 
 **Planning d'exploitation (rubrique A).** Bouton « Importer le planning
 d'exploitation » (.xlsx d'hiver). Lecture par en-têtes : onglet du mois
@@ -814,8 +844,16 @@ journées **déjà enregistrées** qui suivent ; inconnue, elle n'est pas écrit
 S'y ajoutent les trains supprimés, les facultatifs assurés et les trains sans
 voyageurs. Le texte reste modifiable.
 
-**C — Machines au roulement** : rames distinctes des montées du jour, dans
-l'ordre de leur première montée (« 1 : JEANNE »).
+**C — Machines au roulement** : les **machines du jour publiées**
+(`jours.machines`), dans l'ordre du choix (« 1 : JEANNE », « 2 : ANNE ») ;
+sans choix, les rames distinctes des montées dans l'ordre de leur première
+montée. Pour qui a le droit `circulations`, la rubrique propose **le même
+contrôle** que l'onglet Circulations, avec le même brouillon et la même barre
+« Publier » : c'est l'**unique exception** à « le bulletin ne modifie jamais
+l'affichage » (décision du 13/12/2026), et elle passe toujours par Publier.
+L'admin sans `circulations` le voit en lecture seule. Les rubriques C, D et F
+lisent toujours la journée publiée ; tant que le brouillon ne l'est pas, le
+contrôle affiche « machines modifiées, non publiées ».
 
 **D — Affectations du jour** (décision de l'exploitant du 13/12/2026). Les
 roulements sont des **libellés fixes par service** — hiver : OL, R1-CB1,
@@ -826,7 +864,10 @@ ordonnée des trains de chaque roulement ; le premier qui circule ce jour-là
 fait la phrase : « Préparer {RAME} pour départ sur T{n} à {heure}. » si la
 rame n'a pas encore été préparée par une ligne précédente, sinon « Départ sur
 T{n} à {heure} avec {RAME}. » ; à la descente : « T{n} à la descente, départ
-{Gare} à {heure}. ». Personne en rubrique A pour le roulement, ou aucun train
+{Gare} à {heure}. ». Sur la ligne **OL**, une descente **sans montée** (TRAIN 20
+du samedi) fait la phrase de l'ouverture de ligne, en tête : « Ouverture de
+ligne avec {RAME} et retour T{n} à {heure} au {Gare}. » (forme du bulletin
+réel du 12/12/2026), le texte libre de l'OL repris de la veille la suit. Personne en rubrique A pour le roulement, ou aucun train
 de la liste en circulation : « / » (lignes libres OL, PM1/PM2, RV, Voie : leur
 texte, repris de la veille). Le texte libre de l'OL (« Ouverture de ligne avec
 D31 + Étrave ») est **complété**, jamais écrasé. Valeurs initiales d'hiver :
@@ -996,7 +1037,16 @@ accessibles (§5.5 ci-dessous, et docs/02 sécurité).
    concernées, ajustable ensuite train par train, LIBÈRE les rotations qui
    sortent de la plage — décocher ou rétrécir rétablit le service jusqu'au
    Nid d'Aigle — et signale « à traiter » les express de la plage, avec les
-   boutons Supprimer / Maintenir) ; **ordre apparié** : chaque montée est suivie de sa descente
+   boutons Supprimer / Maintenir) ; **Machines du jour** en tête de l'onglet
+   (§2.2) : choix ORDONNÉ parmi les machines en service (« 1 : », « 2 : »…,
+   « + machine », « × » ; choisir une machine déjà prise à un autre rang
+   échange les deux). Changer la liste **recalcule TOUTES les rames** de la
+   journée — les retouches manuelles sont réécrites — après une confirmation
+   qui liste chaque rame qui change (« T3 : MARIE → ANNE ») et les alertes ;
+   « Recalculer les rames » refait le calcul avec les mêmes machines (après
+   une suppression de train, par exemple). Tout passe par le brouillon et
+   « Publier » ; une rame reste retouchable à la main ensuite, jusqu'au
+   prochain recalcul ; **ordre apparié** : chaque montée est suivie de sa descente
    (même rotation), séparées visuellement par paires ; par ligne : « TRAIN
    X », heure, sens, badges express/vélos, rame (liste des machines —
    uniquement sur la montée ; la descente affiche la rame héritée avec la
@@ -1305,8 +1355,9 @@ publication en donne l'état permanent.
 **Ce qui est mis en attente** (onglet Circulations) : rame, terminus, statut,
 retard, motif, activation d'un facultatif, « sans voyageurs », **l'action
 groupée sur les facultatifs**, la bascule « Terminus Bellevue », la section
-exploitée, ainsi que la **création** et la **suppression** d'un train hors
-grille. Côté Bandeau : messages, météo du sommet, vitesse du bandeau.
+exploitée, les **machines du jour** et les rames qu'elles recalculent (y
+compris depuis la rubrique C du bulletin), ainsi que la **création** et la
+**suppression** d'un train hors grille. Côté Bandeau : messages, météo du sommet, vitesse du bandeau.
 
 **Ce qui part IMMÉDIATEMENT**, et pourquoi — trois exceptions, toutes assumées
 et toutes documentées là où elles vivent :

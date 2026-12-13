@@ -275,6 +275,11 @@ export function vueJournee(
  * montées, héritées par la descente appariée (rotation), facultatifs non
  * activés, tout le monde à l'heure, terminus Nid d'Aigle.
  *
+ * Le cycle des rames n'est plus qu'un REPLI (13/12/2026) : une journée qui a
+ * des MACHINES DU JOUR voit ses rames recalculées par la règle « première
+ * revenue au Fayet » (`src/core/machines-du-jour.ts`), à sa création comme à
+ * chaque choix en supervision.
+ *
  * Un train à `jours` n'est créé que les jours où il circule (`circuleLe()`).
  * Le cycle des rames garde l'index de la montée dans la GRILLE : un train du
  * samedi ne décale pas les rames des autres jours.
