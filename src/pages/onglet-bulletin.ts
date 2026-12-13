@@ -70,6 +70,7 @@ import { decaleDate, htmlBarreDate } from './barre-date';
 import {
   brancheChoixMachines,
   htmlChoixMachines,
+  jourAvecMachinesReprises,
   premierGesteMachines,
   type GesteMachines,
   type VueChoixMachines,
@@ -146,6 +147,11 @@ export async function lectureBulletin(
   saisie: SaisieBulletin | null;
   veille: SaisieBulletin | null;
   suivants: Jour[];
+  /**
+   * Journée pas encore ouverte : machines qu'elle reprendrait à sa création
+   * (LUES, jamais écrites). null = journée ouverte, hors saison, ou aucune.
+   */
+  reprises: string[] | null;
 }> {
   const [grilles, j, aff, par, affs, roul, s, v] = await Promise.all([
     p.getGrilles(),
@@ -167,6 +173,8 @@ export async function lectureBulletin(
     );
     suivants = await Promise.all(dates.map((d) => p.getJour(d)));
   }
+  const reprises =
+    j.enregistre === false && !j.hors_saison ? await p.getMachinesAReprendre(date) : null;
   return {
     grilles,
     jour: j,
@@ -177,6 +185,7 @@ export async function lectureBulletin(
     saisie: s,
     veille: v,
     suivants,
+    reprises,
   };
 }
 
@@ -194,6 +203,11 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   let compose: BulletinCompose | null = null;
   /** C et D sont calculées sur des machines ou des rames NON PUBLIÉES. */
   let enAttente = false;
+  /**
+   * Journée pas encore ouverte, montrée avec les machines qu'elle reprendra
+   * de la veille (décision de l'exploitant du 13/12/2026).
+   */
+  let repriseVeille = false;
   let initialesSaisies: string | null = null;
   let lecture: { resultat: LecturePlanning; fichier: string } | null = null;
   let minuterie = 0;
@@ -216,7 +230,22 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     if (ticket !== chargement) return false; // une autre date a été choisie entre-temps
     const j = lu.jour;
     grille = j.hors_saison ? null : grillePourJour(lu.grilles, j);
-    jour = j.hors_saison ? null : j;
+    // « Ce qu'on voit est ce qu'on obtient » : une journée d'aujourd'hui ou à
+    // venir, pas encore ouverte, se montre avec les machines qu'elle
+    // reprendra à sa création, et les rames qui en découlent. Calcul pur :
+    // rien n'est écrit, la journée reste non ouverte. Date passée : rien de
+    // repris, on ne fabrique pas d'historique.
+    repriseVeille =
+      !j.hors_saison &&
+      grille !== null &&
+      lu.reprises !== null &&
+      lu.reprises.length > 0 &&
+      date >= ctx.dateDecalee(0);
+    jour = j.hors_saison
+      ? null
+      : repriseVeille && grille && lu.reprises
+        ? jourAvecMachinesReprises(grille, j, lu.reprises)
+        : j;
     affluence = lu.affluence;
     machines = lu.machines;
     affectations = lu.affectations;
@@ -454,7 +483,8 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   }
 
   function sousTitreMachines(publie: string): string {
-    return enAttente ? mentionNonPublie() : `<span class="sous">${publie}</span>`;
+    if (enAttente) return mentionNonPublie();
+    return `<span class="sous">${repriseVeille ? 'reprises de la veille, journée pas encore ouverte' : publie}</span>`;
   }
 
   function rendu(): void {
@@ -476,7 +506,9 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       avertissements.push('Aucun service ce jour-là : les rubriques B, C, D et F sont vides.');
     else if (jour.enregistre === false) {
       avertissements.push(
-        'Journée pas encore ouverte en supervision : B, C, D et F suivent la grille théorique.',
+        repriseVeille
+          ? 'Journée pas encore ouverte en supervision : B et F suivent la grille théorique ; C et D, les machines reprises de la veille.'
+          : 'Journée pas encore ouverte en supervision : B, C, D et F suivent la grille théorique.',
       );
     }
     if (affectations.length === 0) {

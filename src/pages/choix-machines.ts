@@ -6,8 +6,9 @@
 // UN écouteur délégué. L'écriture passe par le brouillon de la supervision et
 // la barre « Publier » — jamais d'ici. AUCUNE fenêtre bloquante (retouches du
 // 13/12/2026) : le choix s'applique au brouillon, l'information s'affiche.
+import { appliqueAttribution, attribueMachines } from '../core/machines-du-jour';
 import { aLeDroit } from '../core/roles';
-import type { Jour, Machine, Role } from '../core/types';
+import type { Grille, Jour, Machine, Role } from '../core/types';
 import type { DataProvider } from '../data/provider';
 import { echapper } from './affichage-commun';
 
@@ -50,7 +51,8 @@ export interface EtatControleMachines {
  * « circulations » : le premier geste l'ouvrira (`premierGesteMachines`).
  * Les autres cas restent grisés AVEC LEUR RAISON D'AVANT, dans le même
  * ordre : droit, hors saison, journée non ouverte (date passée, ou aperçu),
- * aperçu.
+ * aperçu. La raison d'une date PASSÉE a changé : elle renvoyait à
+ * Circulations, qui ne peut pas non plus ouvrir une date passée.
  */
 export function etatControleMachines(e: {
   roles: readonly Role[];
@@ -68,14 +70,27 @@ export function etatControleMachines(e: {
   if (e.jour.hors_saison === true)
     return { raison: 'Aucun service ne circule à cette date.', aOuvrir: false };
   if (e.jour.enregistre === false) {
-    if (!e.apercu && e.jour.date >= e.aujourdhui) return { aOuvrir: true };
-    return {
-      raison: 'Journée pas encore ouverte : ouvrez-la dans l’onglet Circulations.',
-      aOuvrir: false,
-    };
+    if (e.jour.date < e.aujourdhui)
+      return {
+        raison: 'Date passée : journée jamais ouverte, consultation seulement.',
+        aOuvrir: false,
+      };
+    if (!e.apercu) return { aOuvrir: true };
   }
   if (e.apercu) return { raison: 'Aperçu « voir comme » : lecture seule.', aOuvrir: false };
   return { aOuvrir: false };
+}
+
+/**
+ * La journée THÉORIQUE (pas encore ouverte) telle qu'elle naîtra : avec les
+ * machines qu'elle reprendra de la veille et les rames que
+ * `machines-du-jour` en déduit (« ce qu'on voit est ce qu'on obtient »,
+ * décision de l'exploitant du 13/12/2026). PUR : rien n'est écrit, la
+ * journée reste `enregistre: false`, donc le premier geste l'ouvrira.
+ */
+export function jourAvecMachinesReprises(grille: Grille, jour: Jour, machines: string[]): Jour {
+  const avec = { ...jour, machines: [...machines] };
+  return appliqueAttribution(avec, attribueMachines(grille, avec, machines));
 }
 
 /**
@@ -254,10 +269,16 @@ export function htmlChoixMachines(v: VueChoixMachines, prefixe: string): string 
       ? `<div class="cm-alertes">${v.alertes.map((a) => `<div>⚠ ${echapper(a)}</div>`).join('')}</div>`
       : '';
   const info = v.info ? `<div class="cm-info" role="status">${echapper(v.info)}</div>` : '';
+  // Avec une liste déjà affichée, ce sont les machines reprises de la veille :
+  // la journée naîtra avec elles, le premier geste s'applique à elles.
   const aOuvrir =
     v.aOuvrir && !v.lectureSeule
       ? `<button class="leger" id="${prefixe}-ouvre" data-cm="ouvre">Ouvrir la journée</button>
-  <span class="cm-a-ouvrir">journée pas encore ouverte : votre premier choix l’ouvrira</span>`
+  <span class="cm-a-ouvrir">${
+    choisies.length > 0
+      ? 'reprises de la veille — votre premier geste ouvre la journée'
+      : 'journée pas encore ouverte : votre premier choix l’ouvrira'
+  }</span>`
       : '';
   return `<div class="choix-machines" id="${prefixe}">
   <b class="cm-titre">Machines du jour</b>

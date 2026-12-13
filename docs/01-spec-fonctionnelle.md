@@ -877,8 +877,23 @@ d'écriture, rien pendant l'aperçu) ; elle reprend les machines de la veille,
 puis le geste s'applique **au brouillon**, sans fenêtre, et l'onglet se relit
 (C et D à jour). « Ouvrir la journée » seul ne met rien au brouillon. Si la
 création échoue (droits, réseau), la ligne d'information du contrôle le dit.
-Restent grisés, avec leur raison : date passée sans journée, caisse et admin
-sans `circulations`, hors saison, aperçu « voir comme ».
+Restent grisés, avec leur raison : date passée sans journée (« Date passée :
+journée jamais ouverte, consultation seulement » — l'onglet Circulations ne
+peut pas l'ouvrir non plus), caisse et admin sans `circulations`, hors
+saison, aperçu « voir comme ».
+
+**Ce qu'on voit est ce qu'on obtient** (décision du 13/12/2026). Avant
+l'ouverture, si une liste est reprenable (dernière journée antérieure qui a
+des machines, la règle de la création), le contrôle la montre comme déjà
+choisie, dans l'ordre, avec la mention « reprises de la veille — votre
+premier geste ouvre la journée » ; la rubrique C l'affiche, sous-titrée
+« reprises de la veille, journée pas encore ouverte » ; D se calcule sur la
+journée théorique avec les rames que la règle des machines du jour en déduit.
+Ce n'est qu'un calcul : la liste est LUE, rien n'est écrit. Le premier geste
+s'applique à cette liste (veille [Jeanne, Anne] : retirer Anne donne
+[Jeanne], ajouter donne [Jeanne, Anne, Marie]) ; « Ouvrir la journée » la
+garde telle quelle. Sans liste reprenable, le contrôle reste vide (« non
+choisies ») et le premier choix ouvre la journée de la même façon.
 
 **D — Affectations du jour** (décision de l'exploitant du 13/12/2026). Les
 roulements sont des **libellés fixes par service** — hiver : OL, R1-CB1,

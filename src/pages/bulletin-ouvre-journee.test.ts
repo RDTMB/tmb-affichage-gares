@@ -9,7 +9,16 @@
 // la regardant » (src/data/mock.test.ts, §C) — rejoué sur la lecture du
 // bulletin : elle ne doit toujours rien écrire. Tests écrits AVANT
 // l'implémentation.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { composerBulletin, ROULEMENTS_INITIAUX, saisieVide } from '../core/bulletin';
+import { generationJour } from '../core/horaires';
+import { parseFeuille } from '../core/import-grille';
+import { lireClasseur } from '../core/lecture-xlsx';
+import type { Grille, LigneEquipage } from '../core/types';
+import { LIGNES_EQUIPAGE } from '../core/types';
 
 import grandServiceJson from '../../docs/grilles-historique/2026-ete-grand-service.json';
 import petitServiceJson from '../../docs/grilles-historique/2026-ete-petit-service.json';
@@ -17,6 +26,7 @@ import type { Jour, Role } from '../core/types';
 import {
   etatControleMachines,
   htmlChoixMachines,
+  jourAvecMachinesReprises,
   listeApresGeste,
   premierGesteMachines,
   type GesteMachines,
@@ -111,7 +121,9 @@ describe('Le contrôle « Machines du jour » sur une journée pas encore ouvert
   it('une date PASSÉE sans journée reste grisée, avec sa raison actuelle', () => {
     const e = etat(['supervision'], jourTheorique('2026-08-24'));
     expect(e.aOuvrir).toBe(false);
-    expect(e.raison).toBe('Journée pas encore ouverte : ouvrez-la dans l’onglet Circulations.');
+    // L'ancienne raison renvoyait à Circulations, qui ne peut pas non plus
+    // ouvrir une date passée (décision de l'exploitant du 13/12/2026).
+    expect(e.raison).toBe('Date passée : journée jamais ouverte, consultation seulement.');
   });
 
   it('l’APERÇU « voir comme » reste grisé, même pour une date à venir', () => {
@@ -241,6 +253,16 @@ describe('Le premier geste ouvre la journée, puis s’applique au brouillon', (
     expect(b.machines.size).toBe(0);
   });
 
+  it('premier geste « retirer Anne » sur la liste affichée → journée ouverte, [Jeanne] au brouillon', async () => {
+    const provider = await superviseurAvecVeille();
+    const b = brouillon();
+    const r = await premierGesteMachines(provider, CIBLE, { type: 'retire', rang: 1 }, b.applique);
+    expect(r.erreur).toBeUndefined();
+    expect((await provider.getJour(CIBLE)).enregistre).toBe(true);
+    expect((await provider.getJour(CIBLE)).machines).toEqual(['Jeanne', 'Anne']);
+    expect(b.machines.get(CIBLE)).toEqual(['Jeanne']);
+  });
+
   it('lecture en échec (réseau) : l’erreur est rendue, pas levée', async () => {
     const enPanne = {
       getJour: () => Promise.reject(new Error('Failed to fetch')),
@@ -249,5 +271,120 @@ describe('Le premier geste ouvre la journée, puis s’applique au brouillon', (
     const r = await premierGesteMachines(enPanne, CIBLE, { type: 'ajoute' }, b.applique);
     expect(r.erreur).toMatch(/Failed to fetch/);
     expect(b.machines.size).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// « Ce qu'on voit est ce qu'on obtient » (décision de l'exploitant du
+// 13/12/2026) : avant l'ouverture, le contrôle, C et D montrent les machines
+// que la journée reprendra à sa création — celles de la veille.
+// ---------------------------------------------------------------------------
+
+function grilleHiver(): Grille {
+  const fichier = fileURLToPath(
+    new URL('../core/__fixtures__/2026-2027-hiver-service-unique.xlsx', import.meta.url),
+  );
+  const f = lireClasseur(new Uint8Array(readFileSync(fichier))).find((x) => x.nom === 'Hiver');
+  const r = parseFeuille(f!);
+  return { ...r.grille!, libelle: 'Graphique hiver 2026-2027', periodes: r.periodesProposees };
+}
+
+describe('Avant l’ouverture : les machines reprises de la veille, partout', () => {
+  const GRILLE = grilleHiver();
+  const SAMEDI = '2026-12-19';
+  const theorique: Jour = { ...generationJour(GRILLE, SAMEDI), enregistre: false };
+  const EQUIPAGE = Object.fromEntries(LIGNES_EQUIPAGE.map((l) => [l, 'AGENT'])) as Record<
+    LigneEquipage,
+    string
+  >;
+  const compose = (jour: Jour) =>
+    composerBulletin({
+      date: SAMEDI,
+      grille: GRILLE,
+      jour,
+      suivants: [],
+      affluence: [],
+      machines: [
+        { nom: 'Marie', couleur: '#2E74B5', en_service: true },
+        { nom: 'Anne', couleur: '#7FA51E', en_service: true },
+        { nom: 'Jeanne', couleur: '#C2447A', en_service: true },
+      ],
+      affectations: [],
+      roulements: ROULEMENTS_INITIAUX,
+      saisie: { ...saisieVide(SAMEDI), service: 'hiver', equipage: { ...EQUIPAGE } },
+      veille: null,
+    });
+
+  it('la journée projetée porte la liste, et reste NON OUVERTE (rien n’est écrit)', () => {
+    const j = jourAvecMachinesReprises(GRILLE, theorique, ['Jeanne', 'Anne']);
+    expect(j.machines).toEqual(['Jeanne', 'Anne']);
+    expect(j.enregistre).toBe(false);
+    expect(theorique.machines ?? null).toBeNull(); // pas de mutation
+  });
+
+  it('C « 1 : JEANNE / 2 : ANNE », D « Préparer JEANNE pour départ sur T1 à 9h. »', () => {
+    const b = compose(jourAvecMachinesReprises(GRILLE, theorique, ['Jeanne', 'Anne']));
+    expect(b.c).toEqual(['1 : JEANNE', '2 : ANNE']);
+    expect(b.d.find((l) => l.libelle === 'R1-CB1')?.texte).toBe(
+      'Préparer JEANNE pour départ sur T1 à 9h.',
+    );
+  });
+
+  it('le contrôle montre [Jeanne, Anne] comme choisies, avec la mention de reprise', () => {
+    const html = htmlChoixMachines(
+      {
+        choisies: ['Jeanne', 'Anne'],
+        machines: [
+          { nom: 'Marie', couleur: '', en_service: true },
+          { nom: 'Anne', couleur: '', en_service: true },
+          { nom: 'Jeanne', couleur: '', en_service: true },
+        ],
+        lectureSeule: false,
+        nonPubliees: false,
+        alertes: [],
+        aOuvrir: true,
+      },
+      'bj-cm',
+    );
+    expect(html).toContain('reprises de la veille — votre premier geste ouvre la journée');
+    expect(html).not.toContain('Machines du jour non choisies');
+    expect(html).toMatch(/id="bj-cm-rang-0"[^>]*>[\s\S]*?value="Jeanne" selected/);
+    expect(html).toMatch(/id="bj-cm-rang-1"[^>]*>[\s\S]*?value="Anne" selected/);
+    expect(html).not.toMatch(/id="bj-cm-rang-0"[^>]*disabled/);
+  });
+});
+
+describe('Lecture : la liste reprenable est LUE, jamais écrite', () => {
+  beforeEach(() => {
+    stockage.clear();
+    sessionStockage.clear();
+  });
+
+  it('veille [Jeanne, Anne] : la lecture du bulletin rend la liste, sans rien écrire', async () => {
+    const provider = new MockProvider({ aujourdhui: AUJOURDHUI });
+    await provider.signIn('supervision@demo', 'x');
+    await provider.getJour(VEILLE, { creerSiAbsent: true });
+    await provider.setMachinesJour(VEILLE, ['Jeanne', 'Anne']);
+    const lu = await lectureBulletin(provider, CIBLE);
+    expect(lu.reprises).toEqual(['Jeanne', 'Anne']);
+    expect(lu.jour.enregistre).toBe(false);
+    expect(etatEcrit()).not.toContain(CIBLE);
+  });
+
+  it('aucune liste reprenable : null (le comportement du lot reste)', async () => {
+    const provider = new MockProvider({ aujourdhui: AUJOURDHUI });
+    await provider.signIn('supervision@demo', 'x');
+    const lu = await lectureBulletin(provider, CIBLE);
+    expect(lu.reprises).toBeNull();
+    expect(etatEcrit()).not.toContain(CIBLE);
+  });
+
+  it('journée déjà ouverte : pas de reprise à montrer', async () => {
+    const provider = new MockProvider({ aujourdhui: AUJOURDHUI });
+    await provider.signIn('supervision@demo', 'x');
+    await provider.getJour(VEILLE, { creerSiAbsent: true });
+    await provider.setMachinesJour(VEILLE, ['Jeanne', 'Anne']);
+    await provider.getJour(CIBLE, { creerSiAbsent: true });
+    expect((await lectureBulletin(provider, CIBLE)).reprises).toBeNull();
   });
 });
