@@ -860,6 +860,26 @@ que l'onglet affiche. B et F lisent la journée publiée. La date du bulletin
 se choisit avec la même barre que Circulations (jour précédent / suivant,
 « Aujourd'hui », « Demain », champ date), mais reste indépendante.
 
+**Journée pas encore ouverte** (décision de l'exploitant du 13/12/2026).
+**Regarder le bulletin ne crée rien ; le premier geste volontaire sur les
+machines ouvre la journée.** Ouvrir le bulletin d'une date sans journée
+enregistrée n'écrit rien : l'onglet lit la journée **sans** la créer, parce
+qu'une lecture qui crée est le défaut du 08/09/2026 — l'alerte « journée non
+confirmée » destinée aux écrans disparaissait dès qu'on regardait la journée
+(« une alerte détruite en la regardant », §5.7 et docs/02). Pour une date
+d'aujourd'hui ou à venir, avec le droit `circulations` et hors aperçu « voir
+comme », le contrôle des machines n'est pourtant **plus grisé** : une mention
+dit « journée pas encore ouverte : votre premier choix l'ouvrira », et un
+bouton **« Ouvrir la journée »** l'accompagne. Le premier geste (choisir,
+ajouter, recalculer) ou ce bouton crée la journée par le **même chemin** que
+l'onglet Circulations, avec les mêmes garde-fous (date ≥ aujourd'hui, droit
+d'écriture, rien pendant l'aperçu) ; elle reprend les machines de la veille,
+puis le geste s'applique **au brouillon**, sans fenêtre, et l'onglet se relit
+(C et D à jour). « Ouvrir la journée » seul ne met rien au brouillon. Si la
+création échoue (droits, réseau), la ligne d'information du contrôle le dit.
+Restent grisés, avec leur raison : date passée sans journée, caisse et admin
+sans `circulations`, hors saison, aperçu « voir comme ».
+
 **D — Affectations du jour** (décision de l'exploitant du 13/12/2026). Les
 roulements sont des **libellés fixes par service** — hiver : OL, R1-CB1,
 R2-CB2, R3-CB3, PM1/PM2, RV ; été (petit et grand service) : OL, R1-CB1 à
