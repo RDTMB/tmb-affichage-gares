@@ -15,7 +15,7 @@ import '../styles/profil.css';
 import '../styles/grille.css';
 
 import {
-  avancementsTrains,
+  machinesSurLaLigne,
   formatHeure,
   grillePourJour,
   messageTronconDefaut,
@@ -361,12 +361,14 @@ function rendre(): void {
   // long de la pente (`avancementsTrains`, position estimée — décision de
   // l'exploitant du 10/11/2026) ; le TABLEAU, lui, garde sa règle du 05/11 :
   // rond à quai, flèche à mi-chemin, jamais interpolé. Réécrit seulement quand
-  // le dessin change (position arrondie au demi-point).
+  // le dessin change (position arrondie au demi-point). Une machine qui
+  // attend entre deux trains, ou sortie du dépôt, y reste dessinée à quai
+  // (`machinesSurLaLigne`, décision du 13/12/2026) — jamais dans le tableau.
   const profil = profilSvg({
     gares: grille.gares,
     sommet: sommetDeLaGrille(grille, jour.date),
     ici: gare,
-    positions: avancementsTrains(grille, jour, maintenant),
+    positions: machinesSurLaLigne(grille, jour, maintenant),
     machines: params?.machines ?? [],
   });
   if (profil !== dernierProfil) {
