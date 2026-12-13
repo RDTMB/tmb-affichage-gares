@@ -1,5 +1,7 @@
-// Contrôle « Machines du jour » : gestes sur la liste, confirmation, rendu,
-// brouillon et barre « Publier ».
+// Contrôle « Machines du jour » : gestes sur la liste, ligne d'information
+// (plus AUCUNE fenêtre depuis les retouches du 13/12/2026), rendu, brouillon
+// et barre « Publier ».
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { generationJour } from '../core/horaires';
@@ -7,10 +9,11 @@ import type { Grille, Jour, Machine } from '../core/types';
 import grandServiceJson from '../../docs/grilles-historique/2026-ete-grand-service.json';
 import { appliqueBrouillonJour, type BrouillonMachines } from './brouillon';
 import {
+  changementsEnAttente,
   htmlChoixMachines,
   listeApresGeste,
   memesMachines,
-  texteConfirmationMachines,
+  texteMachinesEnAttente,
 } from './choix-machines';
 import { ecarts, instantaneJours, phraseEcart } from './etat-publiable';
 
@@ -54,23 +57,78 @@ describe('Gestes sur la liste des machines du jour', () => {
   });
 });
 
-describe('Confirmation', () => {
-  it('liste chaque rame qui change et dit que les retouches manuelles sont réécrites', () => {
-    const texte = texteConfirmationMachines({
-      avant: null,
+describe('Plus aucune fenêtre : la ligne d’information', () => {
+  it('liste chaque rame qui change, et dit que rien n’est publié', () => {
+    const texte = texteMachinesEnAttente({
       apres: ['Jeanne', 'Anne'],
       changements: [
         { numero: 1, avant: 'Marie', apres: 'Jeanne' },
         { numero: 3, avant: 'Marie', apres: '' },
       ],
-      alertes: ['T3 : aucune machine revenue au Fayet à 10h00, il en faut une de plus'],
-      recalcul: false,
     });
-    expect(texte).toContain('Machines du jour : 1 : JEANNE, 2 : ANNE.');
-    expect(texte).toContain('T1 : MARIE → JEANNE');
-    expect(texte).toContain('T3 : MARIE → à attribuer');
-    expect(texte).toContain('une rame retouchée à la main est réécrite');
-    expect(texte).toContain('avant « Publier »');
+    expect(texte).toContain('2 rame(s) changent : T1 MARIE → JEANNE, T3 MARIE → à attribuer.');
+    expect(texte).toContain('Non publié : les écrans montrent encore l’ancien choix.');
+  });
+
+  it('retrait et choix sans effet sur les rames se disent aussi', () => {
+    expect(texteMachinesEnAttente({ apres: null, changements: [] })).toContain(
+      'Machines du jour retirées, les rames restent telles quelles.',
+    );
+    expect(texteMachinesEnAttente({ apres: ['Marie'], changements: [] })).toContain(
+      'Aucune rame ne change.',
+    );
+  });
+
+  it('les écarts se comptent contre la journée PUBLIÉE, une rotation = une ligne', () => {
+    const grille = grandServiceJson as unknown as Grille;
+    const base: Jour = { ...generationJour(grille, '2026-07-15'), enregistre: true };
+    const t1 = base.circulations.find((c) => c.numero === 1)!;
+    const effectif: Jour = {
+      ...base,
+      circulations: base.circulations.map((c) =>
+        c.numero === 1 || c.numero === 2 ? { ...c, rame: 'Zoé' } : c,
+      ),
+    };
+    expect(changementsEnAttente(base, effectif)).toEqual([
+      { numero: 1, avant: t1.rame, apres: 'Zoé' },
+    ]);
+    expect(changementsEnAttente(base, base)).toEqual([]);
+  });
+
+  it('la ligne s’affiche sous le contrôle, en statut, sans bouton', () => {
+    const html = htmlChoixMachines(
+      {
+        choisies: ['Jeanne'],
+        machines: MACHINES,
+        lectureSeule: false,
+        nonPubliees: true,
+        alertes: [],
+        info: '1 rame(s) changent : T1 MARIE → JEANNE.',
+      },
+      'cm',
+    );
+    expect(html).toMatch(/<div class="cm-info" role="status">1 rame\(s\) changent/);
+  });
+
+  it('les gestes du contrôle ne passent par aucune fenêtre bloquante', () => {
+    // Source de la supervision : les fonctions qui servent les gestes du
+    // contrôle (Circulations ET rubrique C) ne contiennent ni confirm, ni
+    // alert, ni prompt. Les autres confirmations de la supervision (retirer
+    // une machine des paramètres, supprimer un compte…) ne sont pas visées.
+    const ts = readFileSync(new URL('./supervision.ts', import.meta.url), 'utf8');
+    for (const nom of [
+      'proposeMachines',
+      'gesteMachines',
+      'gesteMachinesCirculations',
+      'vueMachines',
+      'jourEffectifDe',
+    ]) {
+      const corps = new RegExp(`function ${nom}\\([\\s\\S]*?\\n}`).exec(ts)?.[0] ?? '';
+      expect(corps, `${nom} introuvable`).not.toBe('');
+      expect(corps, nom).not.toMatch(/\b(confirm|alert|prompt)\(/);
+    }
+    const ctrl = readFileSync(new URL('./choix-machines.ts', import.meta.url), 'utf8');
+    expect(ctrl).not.toMatch(/\b(confirm|alert|prompt)\(/);
   });
 });
 

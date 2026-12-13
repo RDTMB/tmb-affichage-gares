@@ -2,10 +2,11 @@
 // et dans la rubrique C du bulletin (décision de l'exploitant du 13/12/2026).
 //
 // Ce fichier ne porte que le RENDU (chaîne HTML), les gestes sur la liste et
-// le texte de la confirmation : tout est pur sauf `brancheChoixMachines`,
-// qui pose UN écouteur délégué. L'écriture passe par le brouillon de la
-// supervision et la barre « Publier » — jamais d'ici.
-import type { Machine } from '../core/types';
+// la ligne d'information : tout est pur sauf `brancheChoixMachines`, qui pose
+// UN écouteur délégué. L'écriture passe par le brouillon de la supervision et
+// la barre « Publier » — jamais d'ici. AUCUNE fenêtre bloquante (retouches du
+// 13/12/2026) : le choix s'applique au brouillon, l'information s'affiche.
+import type { Jour, Machine } from '../core/types';
 import { echapper } from './affichage-commun';
 
 /** Ce que le contrôle affiche. */
@@ -22,6 +23,8 @@ export interface VueChoixMachines {
   nonPubliees: boolean;
   /** Alertes du calcul (« T5 : aucune machine revenue au Fayet… »). */
   alertes: readonly string[];
+  /** Ce que le brouillon change (`texteMachinesEnAttente`) ; absent = rien. */
+  info?: string;
 }
 
 /** Gestes possibles sur la liste. */
@@ -80,48 +83,49 @@ function nomAffiche(rame: string): string {
 }
 
 /**
- * Texte de la confirmation : ce que devient la liste, CHAQUE rame qui
- * change (« T3 : MARIE → ANNE »), les alertes, et l'avertissement que les
- * retouches manuelles sont réécrites. Rien n'est publié : on le dit aussi.
+ * Rames que le brouillon change par rapport à la journée PUBLIÉE (`base`).
+ * Une descente qui suit sa montée n'est pas comptée une seconde fois : la
+ * rotation est un seul train pour l'agent. PUR.
  */
-export function texteConfirmationMachines(e: {
-  avant: readonly string[] | null;
-  apres: readonly string[];
+export function changementsEnAttente(
+  base: Jour,
+  effectif: Jour,
+): { numero: number; avant: string; apres: string }[] {
+  const apres = new Map(effectif.circulations.map((c) => [c.numero, c.rame]));
+  const montees = new Set(
+    base.circulations.filter((c) => c.sens === 'montee').map((c) => c.numero),
+  );
+  const liste: { numero: number; avant: string; apres: string }[] = [];
+  for (const c of base.circulations) {
+    if (c.sens === 'descente' && montees.has(c.numero - 1)) continue;
+    const r = apres.get(c.numero);
+    if (r !== undefined && r !== c.rame) liste.push({ numero: c.numero, avant: c.rame, apres: r });
+  }
+  return liste.sort((a, b) => a.numero - b.numero);
+}
+
+/**
+ * La ligne d'information qui REMPLACE la fenêtre de confirmation (demande de
+ * l'exploitant du 13/12/2026 : « des fenêtres qui s'affichent, je ne les
+ * veux pas »). Elle dit ce que la publication changera — chaque rame,
+ * « T3 : MARIE → ANNE » — et que rien n'est encore aux écrans. Elle
+ * s'affiche sous le contrôle, sans rien demander. PUR.
+ */
+export function texteMachinesEnAttente(e: {
+  apres: readonly string[] | null;
   changements: readonly { numero: number; avant: string; apres: string }[];
-  alertes: readonly string[];
-  recalcul: boolean;
 }): string {
-  const lignes: string[] = [];
-  const liste = e.apres.map((nom, i) => `${i + 1} : ${nom.toLocaleUpperCase('fr')}`).join(', ');
-  lignes.push(
-    e.recalcul
-      ? `Recalculer les rames avec les machines du jour (${liste}) ?`
-      : `Machines du jour : ${liste}${
-          e.avant && e.avant.length > 0
-            ? ` (au lieu de ${e.avant.map((n) => n.toLocaleUpperCase('fr')).join(', ')})`
-            : ''
-        }.`,
-  );
-  lignes.push('');
-  if (e.changements.length === 0) {
-    lignes.push('Aucune rame ne change.');
-  } else {
-    lignes.push(`${e.changements.length} rame(s) changent :`);
-    for (const c of e.changements) {
-      lignes.push(`T${c.numero} : ${nomAffiche(c.avant)} → ${nomAffiche(c.apres)}`);
-    }
+  const fin = 'Non publié : les écrans montrent encore l’ancien choix.';
+  if (e.apres === null || e.apres.length === 0) {
+    return `Machines du jour retirées, les rames restent telles quelles. ${fin}`;
   }
-  if (e.alertes.length > 0) {
-    lignes.push('');
-    lignes.push('⚠ À traiter :');
-    for (const a of e.alertes) lignes.push(a);
-  }
-  lignes.push('');
-  lignes.push(
-    'Toutes les rames de la journée sont recalculées : une rame retouchée à la main est réécrite.',
-  );
-  lignes.push('Rien n’atteint les écrans avant « Publier ».');
-  return lignes.join('\n');
+  const rames =
+    e.changements.length === 0
+      ? 'Aucune rame ne change.'
+      : `${e.changements.length} rame(s) changent : ${e.changements
+          .map((c) => `T${c.numero} ${nomAffiche(c.avant)} → ${nomAffiche(c.apres)}`)
+          .join(', ')}.`;
+  return `${rames} ${fin}`;
 }
 
 /** Le contrôle, en HTML. `prefixe` distingue les deux emplacements. */
@@ -159,6 +163,7 @@ export function htmlChoixMachines(v: VueChoixMachines, prefixe: string): string 
     v.alertes.length > 0
       ? `<div class="cm-alertes">${v.alertes.map((a) => `<div>⚠ ${echapper(a)}</div>`).join('')}</div>`
       : '';
+  const info = v.info ? `<div class="cm-info" role="status">${echapper(v.info)}</div>` : '';
   return `<div class="choix-machines" id="${prefixe}">
   <b class="cm-titre">Machines du jour</b>
   ${rangs}
@@ -169,7 +174,7 @@ export function htmlChoixMachines(v: VueChoixMachines, prefixe: string): string 
     v.lectureSeule || choisies.length === 0 ? ' disabled' : ''
   }${titre}>Recalculer les rames</button>
   ${etat}${nonPubliees}
-  ${alertes}
+  ${alertes}${info}
 </div>`;
 }
 

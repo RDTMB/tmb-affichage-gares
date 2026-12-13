@@ -851,9 +851,14 @@ montée. Pour qui a le droit `circulations`, la rubrique propose **le même
 contrôle** que l'onglet Circulations, avec le même brouillon et la même barre
 « Publier » : c'est l'**unique exception** à « le bulletin ne modifie jamais
 l'affichage » (décision du 13/12/2026), et elle passe toujours par Publier.
-L'admin sans `circulations` le voit en lecture seule. Les rubriques C, D et F
-lisent toujours la journée publiée ; tant que le brouillon ne l'est pas, le
-contrôle affiche « machines modifiées, non publiées ».
+L'admin sans `circulations` le voit en lecture seule. Les rubriques C et D
+suivent le choix **tout de suite** (retouches du 13/12/2026) : elles se
+calculent sur la journée publiée à laquelle on superpose les machines et les
+rames **en attente** ; tant que ce n'est pas publié, elles portent la mention
+« non publié : les écrans montrent encore l'ancien choix ». Le Word imprime ce
+que l'onglet affiche. B et F lisent la journée publiée. La date du bulletin
+se choisit avec la même barre que Circulations (jour précédent / suivant,
+« Aujourd'hui », « Demain », champ date), mais reste indépendante.
 
 **D — Affectations du jour** (décision de l'exploitant du 13/12/2026). Les
 roulements sont des **libellés fixes par service** — hiver : OL, R1-CB1,
@@ -1041,8 +1046,10 @@ accessibles (§5.5 ci-dessous, et docs/02 sécurité).
    (§2.2) : choix ORDONNÉ parmi les machines en service (« 1 : », « 2 : »…,
    « + machine », « × » ; choisir une machine déjà prise à un autre rang
    échange les deux). Changer la liste **recalcule TOUTES les rames** de la
-   journée — les retouches manuelles sont réécrites — après une confirmation
-   qui liste chaque rame qui change (« T3 : MARIE → ANNE ») et les alertes ;
+   journée — les retouches manuelles sont réécrites — **sans aucune fenêtre**
+   (retouches du 13/12/2026) : le changement va directement au brouillon, et
+   une ligne sous le contrôle liste chaque rame qui change par rapport à la
+   journée publiée (« T3 MARIE → ANNE ») avec les alertes ;
    « Recalculer les rames » refait le calcul avec les mêmes machines (après
    une suppression de train, par exemple). Tout passe par le brouillon et
    « Publier » ; une rame reste retouchable à la main ensuite, jusqu'au
