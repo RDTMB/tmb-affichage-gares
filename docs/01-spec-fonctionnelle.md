@@ -213,6 +213,34 @@ du document d'exploitation pour un express, et aucune heure ne doit être
 inventée sur un affichage voyageur.
 _(Correctif validé par l'exploitant le 24/08/2026.)_
 
+**Machines du jour et attribution des rames** _(décision de l'exploitant du
+13/12/2026)_. La journée porte la liste **ordonnée** des machines qui roulent
+(`jours.machines`, « 1 : JEANNE », « 2 : ANNE » ; vide = non choisies). La
+rame d'une montée ne dépend pas de sa position dans la grille, mais de la
+machine physiquement revenue au Fayet : règle **« première revenue au
+Fayet »** (`src/core/machines-du-jour.ts`). On parcourt les montées dans
+l'ordre de leur départ, aux heures THÉORIQUES après section et terminus
+(retards ignorés) ; trains qui circulent seulement — facultatifs activés,
+supprimés exclus (ils ne bloquent aucune machine et leur rame n'est pas
+réécrite), courses à vide comprises, renforts et spéciaux avec leurs propres
+passages. Une machine est disponible si elle n'a encore rien fait, ou si sa
+dernière descente arrive au Fayet à l'heure du départ **ou avant** (aucune
+marge de retournement) ; d'abord celles qui n'ont rien fait, dans l'ordre de
+la liste, puis la première revenue. La descente appariée hérite. Une
+**descente sans montée** partie avant la première montée (TRAIN 20 du samedi
+d'hiver, depuis le Col de Voza) est assurée par l'ouverture de ligne avec une
+machine prise depuis la **fin** de la liste ; elle redevient disponible à son
+arrivée au Fayet. Aucune machine disponible : rame « à attribuer » et alerte
+« T5 : aucune machine revenue au Fayet à 11h00, il en faut une de plus ».
+**Création d'une journée** : elle reprend les machines de la dernière journée
+antérieure qui en a, et ses rames en découlent ; s'il n'y en a aucune, le tour
+de rôle d'avant (Marie, Anne, Jeanne, Marguerite) s'applique et la supervision
+affiche « Machines du jour non choisies ». Restent ouverts : une marge de
+retournement au Fayet (aucune aujourd'hui — le 12/12, le T2 arrive à 10h56 et
+la même machine repart sur le T5 de 11h00), les machines de service hors
+rotation (Marie 57, D31, fourgon : texte libre de l'OL), et l'été (règle
+valable pour toutes les saisons, éprouvée sur la seule grille d'hiver).
+
 **Trains sans voyageurs (courses à vide)** : `sans_voyageurs` marque une
 circulation assurée pour les seuls besoins de l'exploitation
 (repositionnement d'une rame, essai, service). Une MONTÉE comme une
@@ -761,6 +789,158 @@ nommément. Les trains spéciaux DÉJÀ en base y sont repris en `prive` : ils
 portaient la pastille par déduction, et les laisser `public` les ferait
 reparaître au guichet.)_
 
+### 2.13 Bulletin journalier (`planning_affectations`, `bulletins`, `roulements`)
+
+_(13/12/2026)_ Le bulletin journalier se faisait à la main dans Word, et
+l'outil PowerShell d'août 2026 ne lit pas le planning d'hiver (format
+différent). Un onglet **Bulletin journalier** de la supervision le prépare et
+l'exporte en Word.
+
+**Principe : le bulletin recopie des faits que la base connaît déjà.** Tout ce
+qui se déduit de la journée **publiée** (celle que servent les écrans, jamais
+le brouillon de l'onglet Circulations) est **recalculé** à chaque ouverture et
+à chaque export : grille, section exploitée et terminus, rames, trains
+spéciaux et courses affrétées, trains complets. La table `bulletins` ne garde
+**que** ce que l'humain a saisi ou forcé. Le bulletin ne modifie jamais
+`circulations`, `jours` ni `affluence` par lui-même : rien de ce qu'il écrit
+n'atteint un écran. Seule exception, le choix des machines du jour de la
+rubrique C, qui passe par le brouillon et la barre « Publier » de la
+supervision (ci-dessous).
+
+**Planning d'exploitation (rubrique A).** Bouton « Importer le planning
+d'exploitation » (.xlsx d'hiver). Lecture par en-têtes : onglet du mois
+reconnu par son nom (« Décembre 2026 »), jour par son numéro en ligne 1,
+sections par leurs lignes d'en-tête (CONDUCTEURS, CHEFS DE BORD, CAISSES,
+RESPONSABLES D'EXPLOITATION), codes contrôlés contre l'onglet « Horaires ».
+Un compte rendu s'affiche avant toute écriture (mois et dates lus, agents par
+section, codes inconnus, dates sans responsable). L'import **remplace** les
+dates présentes dans le fichier, et seulement elles. Un code en italique =
+agent en double (formation), écrit « (formation) ». Les horaires (8, 9), C, T,
+ABS, MOD, AM ne sont pas des affectations. Le format du planning d'été n'est
+pas traité : un classeur sans onglet de mois produit une alerte.
+
+| Ligne du bulletin | Codes |
+| --- | --- |
+| Responsable d'exploitation | OX, FX, JO → « NOM Prénom (OX) » |
+| Supervision | SE |
+| OL1/OL2 | OL1, OL2, OL1*, OL2* (astreinte) |
+| R1/CB1, R2/CB2, R3/CB3 | R1/CB1, R2/CB2, R3/CB3 |
+| PM1/PM2 | PM1, PM2 |
+| RV | RV |
+| FAYET, ST GERVAIS | FA, SG |
+| CV, BV | CV, BV |
+| R4/CB4, AT-R5/CB5, AT-R6/CB6 | été seulement ; codes à définir avec le planning d'été |
+| Autre | ligne libre, saisie à la main |
+
+Dans une ligne : conducteurs d'abord, chefs de bord ensuite (par CODE), dans
+l'ordre des lignes du planning. Ligne vide : « / ». Chaque ligne reste
+modifiable ; une surcharge qui s'écarte du planning porte la marque
+« diffère du planning » et un bouton pour revenir au planning.
+
+**B — Graphique d'exploitation** : libellé de la grille, puis une phrase sur
+les terminus et la section (« Terminus Col de Voza pour tous les trains.
+Bellevue fermée jusqu'au 18/12 inclus. »). La date de fin se lit sur les
+journées **déjà enregistrées** qui suivent ; inconnue, elle n'est pas écrite.
+S'y ajoutent les trains supprimés, les facultatifs assurés et les trains sans
+voyageurs. Le texte reste modifiable.
+
+**C — Machines au roulement** : les **machines du jour publiées**
+(`jours.machines`), dans l'ordre du choix (« 1 : JEANNE », « 2 : ANNE ») ;
+sans choix, les rames distinctes des montées dans l'ordre de leur première
+montée. Pour qui a le droit `circulations`, la rubrique propose **le même
+contrôle** que l'onglet Circulations, avec le même brouillon et la même barre
+« Publier » : c'est l'**unique exception** à « le bulletin ne modifie jamais
+l'affichage » (décision du 13/12/2026), et elle passe toujours par Publier.
+L'admin sans `circulations` le voit en lecture seule. Les rubriques C et D
+suivent le choix **tout de suite** (retouches du 13/12/2026) : elles se
+calculent sur la journée publiée à laquelle on superpose les machines et les
+rames **en attente** ; tant que ce n'est pas publié, elles portent la mention
+« non publié : les écrans montrent encore l'ancien choix ». Le Word imprime ce
+que l'onglet affiche. B et F lisent la journée publiée. La date du bulletin
+se choisit avec la même barre que Circulations (jour précédent / suivant,
+« Aujourd'hui », « Demain », champ date), mais reste indépendante.
+
+**Journée pas encore ouverte** (décision de l'exploitant du 13/12/2026).
+**Regarder le bulletin ne crée rien ; le premier geste volontaire sur les
+machines ouvre la journée.** Ouvrir le bulletin d'une date sans journée
+enregistrée n'écrit rien : l'onglet lit la journée **sans** la créer, parce
+qu'une lecture qui crée est le défaut du 08/09/2026 — l'alerte « journée non
+confirmée » destinée aux écrans disparaissait dès qu'on regardait la journée
+(« une alerte détruite en la regardant », §5.7 et docs/02). Pour une date
+d'aujourd'hui ou à venir, avec le droit `circulations` et hors aperçu « voir
+comme », le contrôle des machines n'est pourtant **plus grisé** : une mention
+dit « journée pas encore ouverte : votre premier choix l'ouvrira », et un
+bouton **« Ouvrir la journée »** l'accompagne. Le premier geste (choisir,
+ajouter, recalculer) ou ce bouton crée la journée par le **même chemin** que
+l'onglet Circulations, avec les mêmes garde-fous (date ≥ aujourd'hui, droit
+d'écriture, rien pendant l'aperçu) ; elle reprend les machines de la veille,
+puis le geste s'applique **au brouillon**, sans fenêtre, et l'onglet se relit
+(C et D à jour). « Ouvrir la journée » seul ne met rien au brouillon. Si la
+création échoue (droits, réseau), la ligne d'information du contrôle le dit.
+Restent grisés, avec leur raison : date passée sans journée (« Date passée :
+journée jamais ouverte, consultation seulement » — l'onglet Circulations ne
+peut pas l'ouvrir non plus), caisse et admin sans `circulations`, hors
+saison, aperçu « voir comme ».
+
+**Ce qu'on voit est ce qu'on obtient** (décision du 13/12/2026). Avant
+l'ouverture, si une liste est reprenable (dernière journée antérieure qui a
+des machines, la règle de la création), le contrôle la montre comme déjà
+choisie, dans l'ordre, avec la mention « reprises de la veille — votre
+premier geste ouvre la journée » ; la rubrique C l'affiche, sous-titrée
+« reprises de la veille, journée pas encore ouverte » ; D se calcule sur la
+journée théorique avec les rames que la règle des machines du jour en déduit.
+Ce n'est qu'un calcul : la liste est LUE, rien n'est écrit. Le premier geste
+s'applique à cette liste (veille [Jeanne, Anne] : retirer Anne donne
+[Jeanne], ajouter donne [Jeanne, Anne, Marie]) ; « Ouvrir la journée » la
+garde telle quelle. Sans liste reprenable, le contrôle reste vide (« non
+choisies ») et le premier choix ouvre la journée de la même façon.
+
+**D — Affectations du jour** (décision de l'exploitant du 13/12/2026). Les
+roulements sont des **libellés fixes par service** — hiver : OL, R1-CB1,
+R2-CB2, R3-CB3, PM1/PM2, RV ; été (petit et grand service) : OL, R1-CB1 à
+R4-CB4, AT R5-CB5, AT R6-CB6, Voie. Une **table réglable** « roulement →
+train(s) » par service (panneau « Roulements » de l'onglet) donne la liste
+ordonnée des trains de chaque roulement ; le premier qui circule ce jour-là
+fait la phrase : « Préparer {RAME} pour départ sur T{n} à {heure}. » si la
+rame n'a pas encore été préparée par une ligne précédente, sinon « Départ sur
+T{n} à {heure} avec {RAME}. » ; à la descente : « T{n} à la descente, départ
+{Gare} à {heure}. ». Sur la ligne **OL**, une descente **sans montée** (TRAIN 20
+du samedi) fait la phrase de l'ouverture de ligne, en tête : « Ouverture de
+ligne avec {RAME} et retour T{n} à {heure} au {Gare}. » (forme du bulletin
+réel du 12/12/2026), le texte libre de l'OL repris de la veille la suit. Personne en rubrique A pour le roulement, ou aucun train
+de la liste en circulation : « / » (lignes libres OL, PM1/PM2, RV, Voie : leur
+texte, repris de la veille). Le texte libre de l'OL (« Ouverture de ligne avec
+D31 + Étrave ») est **complété**, jamais écrasé. Valeurs initiales d'hiver :
+R1-CB1 → T1, R2-CB2 → T3, R3-CB3 → T5, OL → T20 à la descente (TRAIN 20 du
+samedi). Petit et grand service : vides, à remplir. Le **service du jour** est
+pré-sélectionné depuis le libellé de la grille (« hiver », « petit »,
+« grand »), sinon celui de la veille, sinon à choisir.
+
+**E — Consignes particulières** : une zone par équipe (conducteurs, chefs de
+bord, caisses, agents de gare), reprises du dernier bulletin. Une consigne
+cochée « nouvelle » sort **en rouge** dans le Word.
+
+**F — Groupes et circulations spéciales** : une ligne par train du jour,
+pré-remplie (train spécial, course privée ou mixte et son commanditaire,
+« COMPLET », « Dernières places »), plus une note libre par train.
+
+**Changement après export** : à l'ouverture, l'onglet signale « la journée
+publiée a changé depuis le dernier export (T7 supprimé, rame du T3 : ANNE →
+MARIE) » et propose de réexporter. Une ligne D réécrite à la main porte la
+marque « diffère de l'affichage ».
+
+**Export Word** : gabarit dérivé du bulletin réel (en-tête « VERSION 1 »,
+logo, pied « CEX01 », deux pages), sans aucun nom. Visa : le responsable en
+FX, sinon JO, sinon OX. Fichier : `AAAA-MM-JJ-Initiales-JJ MOIS AAAA.docx`
+(jour de l'export, puis jour du bulletin ; mois en capitales sans accent).
+L'onglet rappelle le dossier de dépôt :
+`06-EXPLOITATION/4-SUPERVISION/1-SUPERVISEUR/2-BULLETINS JOURNALIERS/`.
+
+**Droits** : `bulletin` (préparer, modifier, exporter, régler les roulements)
+pour admin et supervision ; `bulletin.lire` pour la caisse, qui voit tout en
+lecture seule et télécharge le Word. **Aucune lecture anonyme** : les écrans
+ne lisent jamais un nom du personnel.
+
 ## 3. Écran de gare (`ecran.html`)
 
 Reproduit `maquettes/ecran-gare.html`, à une exception documentée : la
@@ -897,7 +1077,18 @@ accessibles (§5.5 ci-dessous, et docs/02 sécurité).
    concernées, ajustable ensuite train par train, LIBÈRE les rotations qui
    sortent de la plage — décocher ou rétrécir rétablit le service jusqu'au
    Nid d'Aigle — et signale « à traiter » les express de la plage, avec les
-   boutons Supprimer / Maintenir) ; **ordre apparié** : chaque montée est suivie de sa descente
+   boutons Supprimer / Maintenir) ; **Machines du jour** en tête de l'onglet
+   (§2.2) : choix ORDONNÉ parmi les machines en service (« 1 : », « 2 : »…,
+   « + machine », « × » ; choisir une machine déjà prise à un autre rang
+   échange les deux). Changer la liste **recalcule TOUTES les rames** de la
+   journée — les retouches manuelles sont réécrites — **sans aucune fenêtre**
+   (retouches du 13/12/2026) : le changement va directement au brouillon, et
+   une ligne sous le contrôle liste chaque rame qui change par rapport à la
+   journée publiée (« T3 MARIE → ANNE ») avec les alertes ;
+   « Recalculer les rames » refait le calcul avec les mêmes machines (après
+   une suppression de train, par exemple). Tout passe par le brouillon et
+   « Publier » ; une rame reste retouchable à la main ensuite, jusqu'au
+   prochain recalcul ; **ordre apparié** : chaque montée est suivie de sa descente
    (même rotation), séparées visuellement par paires ; par ligne : « TRAIN
    X », heure, sens, badges express/vélos, rame (liste des machines —
    uniquement sur la montée ; la descente affiche la rame héritée avec la
@@ -1098,9 +1289,9 @@ hiérarchie linéaire ne sait dire aucune de ces trois situations.
 | Rôle | Pour qui | Ce qu'il ouvre |
 | --- | --- | --- |
 | **Technique** | Responsable informatique, prestataire | Grilles horaires ; identité des écrans (déclarer, oublier) ; rechargement et veille d'un poste ; veille de nuit globale et durée du cache ; réinitialisation d'une journée ; comptes techniques ; journal, y compris les lignes de rôles, et sa purge |
-| **Administrateur** | Chef d'exploitation | Comptes d'exploitation ; bibliothèque de modèles ; médias et cycle d'affichage ; machines, motifs, états du ciel, délai « à quai » ; grilles horaires ; bandeau ; **accès d'une course** (§2.12) ; journal, y compris les lignes de rôles |
-| **Supervision** | Exploitation courante | Circulations et journées ; grilles horaires ; bandeau ; médias ; rechargement et veille d'un poste ; réinitialisation d'une journée ; publication |
-| **Caisse** | Guichet | Bandeau voyageurs : messages, météo du sommet, vitesse de défilement ; médias et cycle d'affichage ; rechargement et veille d'un poste ; journal ; grille du jour en lecture |
+| **Administrateur** | Chef d'exploitation | Comptes d'exploitation ; bibliothèque de modèles ; médias et cycle d'affichage ; machines, motifs, états du ciel, délai « à quai » ; grilles horaires ; bandeau ; **accès d'une course** (§2.12) ; **bulletin journalier** (§2.13) ; journal, y compris les lignes de rôles |
+| **Supervision** | Exploitation courante | Circulations et journées ; grilles horaires ; bandeau ; médias ; rechargement et veille d'un poste ; réinitialisation d'une journée ; **bulletin journalier** (§2.13) ; publication |
+| **Caisse** | Guichet | Bandeau voyageurs : messages, météo du sommet, vitesse de défilement ; médias et cycle d'affichage ; rechargement et veille d'un poste ; journal ; grille du jour en lecture ; **bulletin journalier en lecture** et téléchargement du Word (§2.13) |
 
 Trois droits sont **délibérément partagés** avec l'exploitation — grilles,
 rechargement d'un écran, réinitialisation d'une journée : un matin de service,
@@ -1146,6 +1337,11 @@ _(10/09/2026)_ Un NEUVIÈME onglet, **Places**, s'insère après Circulations :
 il porte le droit `affluence` et lui seul, et s'ouvre donc à `admin`,
 `supervision` et `caisse` — pas au technique. Il remplace la colonne
 Remplissage de Circulations et la carte du guichet dans Bandeau : voir §2.8.
+
+_(13/12/2026)_ Un onglet **Bulletin journalier** s'insère après Places : il
+s'ouvre par `bulletin` (admin, supervision) ou `bulletin.lire` (caisse), se
+règle dans `onglets_par_role` comme les autres, et reste fermé au technique.
+Voir §2.13.
 
 _(05/11/2026)_ Un onglet **Simulation**, ADOSSÉ à Écrans (comme Version l'est à
 Journal) : il est visible exactement quand Écrans l'est — aujourd'hui technique,
@@ -1201,8 +1397,9 @@ publication en donne l'état permanent.
 **Ce qui est mis en attente** (onglet Circulations) : rame, terminus, statut,
 retard, motif, activation d'un facultatif, « sans voyageurs », **l'action
 groupée sur les facultatifs**, la bascule « Terminus Bellevue », la section
-exploitée, ainsi que la **création** et la **suppression** d'un train hors
-grille. Côté Bandeau : messages, météo du sommet, vitesse du bandeau.
+exploitée, les **machines du jour** et les rames qu'elles recalculent (y
+compris depuis la rubrique C du bulletin), ainsi que la **création** et la
+**suppression** d'un train hors grille. Côté Bandeau : messages, météo du sommet, vitesse du bandeau.
 
 **Ce qui part IMMÉDIATEMENT**, et pourquoi — trois exceptions, toutes assumées
 et toutes documentées là où elles vivent :

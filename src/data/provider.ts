@@ -4,6 +4,7 @@
 import type { CorrectionParam } from '../core/params';
 import type {
   AccesCourse,
+  AffectationPlanning,
   Affluence,
   Circulation,
   EcranInfo,
@@ -28,6 +29,9 @@ import type {
   PassageGrille,
   Params,
   Role,
+  Roulement,
+  SaisieBulletin,
+  TrainRoulement,
   VisibiliteOnglets,
   Session,
   SectionJour,
@@ -119,6 +123,13 @@ export interface DataProvider {
     date: string,
     options?: { creerSiAbsent?: boolean; avecCommanditaire?: boolean },
   ): Promise<Jour>;
+  /**
+   * Machines qu'une journée PAS ENCORE OUVERTE reprendrait à sa création :
+   * celles de la dernière journée antérieure qui en a (`machinesReprises`).
+   * LECTURE SEULE : le bulletin les montre avant l'ouverture (« ce qu'on voit
+   * est ce qu'on obtient », 13/12/2026). null = aucune.
+   */
+  getMachinesAReprendre(date: string): Promise<string[] | null>;
   getMessages(gare: GareId): Promise<Message[]>;
   /**
    * AFFLUENCE du jour (table `affluence`) : toutes les déclarations de la
@@ -145,6 +156,31 @@ export interface DataProvider {
    */
   setAffluence(date: string, numero: number, niveau: NiveauAffluence | null): Promise<void>;
   /** URLs + durées des médias ACTIFS ciblant la gare (écrans). */
+  // --- Bulletin journalier (docs/01 §2.13) -------------------------------
+  // Trois tables FERMÉES à `anon` : seule la supervision connectée les lit
+  // (droit `bulletin.lire`) ; `bulletin` (admin, supervision) écrit.
+  /** Affectations du planning d'exploitation entre deux dates incluses. */
+  listAffectationsPlanning(du: string, au: string): Promise<AffectationPlanning[]>;
+  /**
+   * IMPORT : remplace les affectations des `dates` (et seulement elles) par
+   * `lignes`. Une date absente du fichier garde les siennes. Si l'insertion
+   * échoue après la suppression, ce qui a été supprimé est RESTAURÉ.
+   */
+  remplacerAffectationsPlanning(dates: string[], lignes: AffectationPlanning[]): Promise<void>;
+  /** Saisie du bulletin d'une date, ou null s'il n'a jamais été touché. */
+  getBulletin(date: string): Promise<SaisieBulletin | null>;
+  /** Dernier bulletin AVANT cette date (la « veille », jours de repos sautés). */
+  getBulletinPrecedent(date: string): Promise<SaisieBulletin | null>;
+  /** Enregistre la saisie (upsert). Signatures posées par la base. */
+  saveBulletin(s: SaisieBulletin): Promise<void>;
+  /** Table « roulement → train(s) », tous services. */
+  listRoulements(): Promise<Roulement[]>;
+  /** Règle la liste des trains d'un roulement EXISTANT (les libellés sont fixes). */
+  saveRoulement(
+    service: Roulement['service'],
+    libelle: string,
+    trains: TrainRoulement[],
+  ): Promise<void>;
   getMedias(gare: GareId): Promise<Media[]>;
   /** TOUS les médias, y compris désactivés (supervision). */
   listMedias(): Promise<Media[]>;
@@ -242,6 +278,12 @@ export interface DataProvider {
    * colonne Terminus des circulations, la section sur la journée elle-même.
    */
   setSectionJour(date: string, section: SectionJour): Promise<void>;
+  /**
+   * MACHINES DU JOUR (`jours.machines`, liste ORDONNÉE ; null = non
+   * choisies). N'écrit QUE la liste : les rames recalculées partent par
+   * `saveCirculations`, dans la même publication.
+   */
+  setMachinesJour(date: string, machines: string[] | null): Promise<void>;
   saveMessage(m: Message): Promise<void>;
   deleteMessage(id: string): Promise<void>;
   uploadMedia(file: File, meta: MediaMeta): Promise<void>;

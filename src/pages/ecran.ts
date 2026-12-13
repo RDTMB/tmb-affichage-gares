@@ -32,7 +32,7 @@ import {
   libelleTrainCourt,
   lignesDuTableau,
   passagesPourGare,
-  avancementsTrains,
+  machinesSurLaLigne,
   prochaineArrivee,
   serviceActif,
   sommetDeLaGrille,
@@ -533,7 +533,8 @@ let dernierProfil = '';
 /**
  * Profil de la ligne dans le bandeau de titre : la gare du poste, et les
  * machines en ligne avec leur sens de marche. Leur position est ESTIMÉE le
- * long de la voie (`avancementsTrains` : au prorata du temps entre deux gares,
+ * long de la voie (`machinesSurLaLigne`, qui ajoute les machines à quai entre
+ * deux trains et sorties du dépôt — décision du 13/12/2026 ; `avancementsTrains` : au prorata du temps entre deux gares,
  * retard déclaré compris — décision de l'exploitant du 10/11/2026, pour ce
  * dessin seulement). Réécrit seulement quand le dessin change : la position
  * est arrondie au demi-point — 28 réécritures en 60 s mesurées avec trois
@@ -545,7 +546,7 @@ function rendsProfil(gare: GareId, maintenant_s: number): void {
     gares: grille.gares,
     sommet: sommetDeLaGrille(grille, jour.date),
     ici: gare,
-    positions: avancementsTrains(grille, jour, maintenant_s),
+    positions: machinesSurLaLigne(grille, jour, maintenant_s),
     machines: params?.machines ?? [],
   });
   if (html === dernierProfil) return;

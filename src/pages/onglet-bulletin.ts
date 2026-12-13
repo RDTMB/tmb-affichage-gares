@@ -1,0 +1,1029 @@
+// Onglet « Bulletin journalier » de la supervision (docs/01 §2.13).
+//
+// Chargé À LA DEMANDE (import dynamique au premier clic sur l'onglet) : ni
+// ce fichier, ni le lecteur Excel, ni l'écriture Word, ni le gabarit
+// n'entrent dans les bundles des écrans — ni même dans le chargement initial
+// de la supervision.
+//
+// CE QUE FAIT L'ONGLET, ET CE QU'IL NE FAIT PAS.
+//  - Il LIT la journée publiée (`getJour`, sans jamais la créer), l'affluence,
+//    le planning importé, la table des roulements ; il recalcule B, C, D, F
+//    à chaque ouverture et à chaque export (src/core/bulletin.ts).
+//  - Il n'ÉCRIT que dans `bulletins`, `planning_affectations` et
+//    `roulements`. Il ne touche JAMAIS `circulations`, `jours` ni
+//    `affluence` : rien de ce qu'il écrit n'atteint un écran. Enregistrement
+//    à la saisie, avec anti-rebond.
+//  - UNIQUE EXCEPTION (décision de l'exploitant du 13/12/2026) : le choix des
+//    MACHINES DU JOUR de la rubrique C. Ce n'est pas ce fichier qui l'écrit :
+//    le contrôle est servi par la supervision (`ctx.machines`), et le choix
+//    passe par SON brouillon et SA barre « Publier », comme dans l'onglet
+//    Circulations. Le bulletin ne publie rien lui-même.
+//  - C et D suivent le choix TOUT DE SUITE (retouches du 13/12/2026) : elles
+//    se calculent sur la journée publiée + machines et rames EN ATTENTE
+//    (`jourDuBulletin`), et une mention dit « non publié » tant que c'est le
+//    cas. Le Word imprime ce que l'onglet affiche. B et F, elles, ne lisent
+//    que la journée PUBLIÉE.
+//  - La caisse (`bulletin.lire`) voit tout en lecture seule et télécharge le
+//    Word ; la base lui refuse toute écriture de toute façon (RLS).
+import {
+  changementsDepuisExport,
+  composerBulletin,
+  DOSSIER_BULLETINS,
+  jourDuBulletin,
+  donneesWord,
+  instantane,
+  LIBELLE_SERVICE,
+  LIBELLES_ROULEMENTS,
+  nomFichierBulletin,
+  ROULEMENTS_LIBRES,
+  saisieVide,
+  trainsRoulementDepuisTexte,
+  trainsRoulementEnTexte,
+  type BulletinCompose,
+} from '../core/bulletin';
+import { grillePourJour, sectionComplete } from '../core/horaires';
+import {
+  LIGNE_VIDE,
+  lirePlanningExploitation,
+  type LecturePlanning,
+} from '../core/planning-exploitation';
+import { aLeDroit } from '../core/roles';
+import type {
+  AffectationPlanning,
+  Affluence,
+  Consigne,
+  EquipeConsigne,
+  Grille,
+  Jour,
+  LigneEquipage,
+  Machine,
+  Profil,
+  Role,
+  Roulement,
+  SaisieBulletin,
+  ServiceBulletin,
+} from '../core/types';
+import { EQUIPES_CONSIGNES, SERVICES_BULLETIN } from '../core/types';
+import type { DataProvider } from '../data/provider';
+import { echapper } from './affichage-commun';
+import { decaleDate, htmlBarreDate } from './barre-date';
+import {
+  brancheChoixMachines,
+  htmlChoixMachines,
+  jourAvecMachinesReprises,
+  premierGesteMachines,
+  type GesteMachines,
+  type VueChoixMachines,
+} from './choix-machines';
+import { initiales } from './supervision-logique';
+
+/** Initiales du profil, réduites aux LETTRES (« Supervision (démo) » → « S », pas « S( »). */
+function initialesProfil(profil: Profil | null): string {
+  return initiales(profil).replace(/[^\p{L}]/gu, '');
+}
+
+export interface ContexteBulletin {
+  provider: DataProvider;
+  /** Conteneur de l'onglet (section `t-bulletin`). */
+  racine: HTMLElement;
+  toast: (texte: string) => void;
+  erreurVersToast: (erreur: unknown) => void;
+  roles: () => readonly Role[];
+  profil: () => Profil | null;
+  /** « AAAA-MM-JJ » décalé de n jours, fuseau Europe/Paris. */
+  dateDecalee: (jours: number) => string;
+  /**
+   * Machines du jour (rubrique C) : vue et gestes servis par la supervision,
+   * qui tient le brouillon et la barre « Publier ». `base` = la journée lue
+   * EN BASE par cet onglet. Absent : la rubrique C reste en lecture.
+   */
+  machines?: {
+    vue: (base: Jour) => VueChoixMachines;
+    geste: (base: Jour, g: GesteMachines | 'recalcule') => void;
+    /** La même journée, brouillon de la supervision appliqué. */
+    jour: (base: Jour) => Jour;
+  };
+}
+
+export interface OngletBulletin {
+  /** À appeler à chaque ouverture de l'onglet : relit tout. */
+  ouvrir(): Promise<void>;
+}
+
+const LIBELLE_EQUIPE: Record<EquipeConsigne, string> = {
+  conducteurs: 'Conducteurs',
+  chefs_de_bord: 'Chefs de bord',
+  caisses: 'Caisses',
+  agents_de_gare: 'Agents de gare',
+};
+
+/** Délai de l'anti-rebond d'enregistrement (même ordre que l'onglet Bandeau). */
+const ANTI_REBOND_MS = 800;
+
+/** Journées lues après la date pour dater une fermeture (rubrique B). */
+const HORIZON_FERMETURE_JOURS = 31;
+
+function dateCourteFr(date: string): string {
+  return `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`;
+}
+
+/**
+ * Tout ce que l'onglet LIT pour une date. N'ÉCRIT RIEN : `getJour` SANS
+ * `creerSiAbsent` — regarder un bulletin ne doit jamais ouvrir une journée
+ * (défaut du 08/09/2026 : une alerte « journée non confirmée » détruite en
+ * la regardant). Seul un geste volontaire sur les machines l'ouvre
+ * (`premierGesteMachines`, décision de l'exploitant du 13/12/2026).
+ */
+export async function lectureBulletin(
+  p: DataProvider,
+  date: string,
+): Promise<{
+  grilles: Grille[];
+  jour: Jour;
+  affluence: Affluence[];
+  machines: Machine[];
+  affectations: AffectationPlanning[];
+  roulements: Roulement[];
+  saisie: SaisieBulletin | null;
+  veille: SaisieBulletin | null;
+  suivants: Jour[];
+  /**
+   * Journée pas encore ouverte : machines qu'elle reprendrait à sa création
+   * (LUES, jamais écrites). null = journée ouverte, hors saison, ou aucune.
+   */
+  reprises: string[] | null;
+}> {
+  const [grilles, j, aff, par, affs, roul, s, v] = await Promise.all([
+    p.getGrilles(),
+    p.getJour(date, { avecCommanditaire: true }),
+    p.getAffluence(date),
+    p.getParams(),
+    p.listAffectationsPlanning(date, date),
+    p.listRoulements(),
+    p.getBulletin(date),
+    p.getBulletinPrecedent(date),
+  ]);
+  let suivants: Jour[] = [];
+  if (!j.hors_saison && !sectionComplete(j)) {
+    // Une fermeture : on lit les journées DÉJÀ ENREGISTRÉES qui suivent, pour
+    // en dater la fin. Rien d'enregistré = aucune date écrite.
+    const dates = await p.listJoursGeneres(
+      decaleDate(date, 1),
+      decaleDate(date, HORIZON_FERMETURE_JOURS),
+    );
+    suivants = await Promise.all(dates.map((d) => p.getJour(d)));
+  }
+  const reprises =
+    j.enregistre === false && !j.hors_saison ? await p.getMachinesAReprendre(date) : null;
+  return {
+    grilles,
+    jour: j,
+    affluence: aff,
+    machines: par.machines,
+    affectations: affs,
+    roulements: roul,
+    saisie: s,
+    veille: v,
+    suivants,
+    reprises,
+  };
+}
+
+export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
+  let date = ctx.dateDecalee(1); // demain par défaut, comme l'outil d'août
+  let saisie: SaisieBulletin = saisieVide(date);
+  let veille: SaisieBulletin | null = null;
+  let grille: Grille | null = null;
+  let jour: Jour | null = null;
+  let suivants: Jour[] = [];
+  let affluence: Affluence[] = [];
+  let machines: Machine[] = [];
+  let affectations: AffectationPlanning[] = [];
+  let roulements: Roulement[] = [];
+  let compose: BulletinCompose | null = null;
+  /** C et D sont calculées sur des machines ou des rames NON PUBLIÉES. */
+  let enAttente = false;
+  /**
+   * Journée pas encore ouverte, montrée avec les machines qu'elle reprendra
+   * de la veille (décision de l'exploitant du 13/12/2026).
+   */
+  let repriseVeille = false;
+  let initialesSaisies: string | null = null;
+  let lecture: { resultat: LecturePlanning; fichier: string } | null = null;
+  let minuterie = 0;
+  let chargement = 0;
+  /** Échec d'ouverture de la journée, dit dans la ligne d'information du contrôle. */
+  let erreurOuverture: { date: string; texte: string } | null = null;
+  /** Une ouverture est en cours : les gestes suivants attendent qu'elle aboutisse. */
+  let ouvertureEnCours = false;
+
+  const peutEcrire = (): boolean => aLeDroit(ctx.roles(), 'bulletin');
+
+  // -------------------------------------------------------------------------
+  // Données
+  // -------------------------------------------------------------------------
+
+  /** Lit tout pour `date`. false = une autre date a été choisie entre-temps. */
+  async function charge(): Promise<boolean> {
+    const ticket = ++chargement;
+    const lu = await lectureBulletin(ctx.provider, date);
+    if (ticket !== chargement) return false; // une autre date a été choisie entre-temps
+    const j = lu.jour;
+    grille = j.hors_saison ? null : grillePourJour(lu.grilles, j);
+    // « Ce qu'on voit est ce qu'on obtient » : une journée d'aujourd'hui ou à
+    // venir, pas encore ouverte, se montre avec les machines qu'elle
+    // reprendra à sa création, et les rames qui en découlent. Calcul pur :
+    // rien n'est écrit, la journée reste non ouverte. Date passée : rien de
+    // repris, on ne fabrique pas d'historique.
+    repriseVeille =
+      !j.hors_saison &&
+      grille !== null &&
+      lu.reprises !== null &&
+      lu.reprises.length > 0 &&
+      date >= ctx.dateDecalee(0);
+    jour = j.hors_saison
+      ? null
+      : repriseVeille && grille && lu.reprises
+        ? jourAvecMachinesReprises(grille, j, lu.reprises)
+        : j;
+    affluence = lu.affluence;
+    machines = lu.machines;
+    affectations = lu.affectations;
+    roulements = lu.roulements;
+    saisie = lu.saisie ?? saisieVide(date);
+    veille = lu.veille;
+    suivants = lu.suivants;
+    return true;
+  }
+
+  /** La vue servie par la supervision, avec l'échec d'ouverture s'il y en a un. */
+  function vueMachines(pilote: NonNullable<ContexteBulletin['machines']>, base: Jour) {
+    const v = pilote.vue(base);
+    return erreurOuverture && erreurOuverture.date === base.date
+      ? { ...v, info: erreurOuverture.texte }
+      : v;
+  }
+
+  /**
+   * Geste sur le contrôle des machines. Journée pas encore ouverte (`aOuvrir`) :
+   * ce geste VOLONTAIRE l'ouvre d'abord, par le chemin de Circulations, puis
+   * s'applique au brouillon de la journée créée ; l'onglet se relit (B, C, D
+   * et F sur la journée ouverte). Aucune fenêtre : un échec se lit dans la
+   * ligne d'information du contrôle.
+   */
+  async function gesteSurMachines(g: GesteMachines | 'recalcule' | 'ouvre'): Promise<void> {
+    const pilote = ctx.machines;
+    const base = jour;
+    if (!pilote || !base || ouvertureEnCours) return;
+    if (!pilote.vue(base).aOuvrir) {
+      if (g !== 'ouvre') pilote.geste(base, g);
+      rendu();
+      return;
+    }
+    const dateGeste = base.date;
+    ouvertureEnCours = true;
+    erreurOuverture = null;
+    try {
+      const r = await premierGesteMachines(ctx.provider, dateGeste, g, (ouverte, geste) => {
+        // La date a changé pendant l'ouverture : le geste ne suit pas.
+        if (date === dateGeste) pilote.geste(ouverte, geste);
+      });
+      if (r.erreur) erreurOuverture = { date: dateGeste, texte: r.erreur };
+      else ctx.toast(`Journée du ${dateCourteFr(dateGeste)} ouverte.`);
+    } finally {
+      ouvertureEnCours = false;
+    }
+    if (date !== dateGeste) return;
+    // Relecture : la journée vient d'être créée (ou pas) en base.
+    if (!(await charge())) return;
+    rendu();
+  }
+
+  function recompose(): void {
+    // Machines et rames EN ATTENTE superposées à la journée publiée : C et D
+    // suivent le choix des machines sans attendre « Publier ».
+    const calcul = jourDuBulletin(jour, jour && ctx.machines ? ctx.machines.jour(jour) : null);
+    enAttente = calcul !== jour;
+    compose = composerBulletin({
+      date,
+      grille,
+      jour: calcul,
+      suivants,
+      affluence,
+      machines,
+      affectations,
+      roulements,
+      saisie,
+      veille,
+    });
+  }
+
+  function enregistreBientot(): void {
+    if (!peutEcrire()) return;
+    window.clearTimeout(minuterie);
+    minuterie = window.setTimeout(() => void enregistre(), ANTI_REBOND_MS);
+  }
+
+  async function enregistre(): Promise<void> {
+    window.clearTimeout(minuterie);
+    if (!peutEcrire()) return;
+    try {
+      await ctx.provider.saveBulletin(saisie);
+      const etat = ctx.racine.querySelector('#bj-etat');
+      if (etat) etat.textContent = 'Enregistré';
+    } catch (erreur) {
+      ctx.erreurVersToast(erreur);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Rendu
+  // -------------------------------------------------------------------------
+
+  function champ(
+    id: string,
+    valeur: string,
+    options: { placeholder?: string; deduit?: boolean; lignes?: number } = {},
+  ): string {
+    const lecture = peutEcrire() ? '' : ' disabled';
+    const classe = options.deduit ? ' class="bj-deduit"' : '';
+    const ph = options.placeholder ? ` placeholder="${echapper(options.placeholder)}"` : '';
+    if (options.lignes && options.lignes > 1) {
+      return `<textarea id="${id}" rows="${options.lignes}"${classe}${ph}${lecture}>${echapper(valeur)}</textarea>`;
+    }
+    return `<input type="text" id="${id}" value="${echapper(valeur)}"${classe}${ph}${lecture} />`;
+  }
+
+  function marque(differe: boolean, texte: string, bouton: string): string {
+    if (!differe) return '';
+    return `<span class="bj-differe">${echapper(texte)}</span>${
+      peutEcrire()
+        ? `<button class="leger bj-reprendre" data-reprendre="${bouton}">Reprendre</button>`
+        : ''
+    }`;
+  }
+
+  /** Ce que la ligne D libre imprimera, quand la table y ajoute une phrase. */
+  function imprime(l: { libre: boolean; texte: string }, base: string): string {
+    return l.libre && l.texte !== (base.trim() || LIGNE_VIDE)
+      ? `Imprimé : ${echapper(l.texte)}`
+      : '';
+  }
+
+  /**
+   * Met à jour les marques « diffère » et la ligne « Imprimé » SANS redessiner
+   * les champs. Un redessin complet à la sortie d'un champ remplaçait le
+   * bouton que l'agent était en train de cliquer : le premier clic sur
+   * « Télécharger le Word » se perdait (relevé au navigateur le 13/12/2026).
+   */
+  function majMarques(): void {
+    recompose();
+    const b = compose;
+    if (!b) return;
+    const r = ctx.racine;
+    for (const l of b.equipage) {
+      const cellule = r.querySelector(`#bj-ma-${l.ligne}`);
+      if (cellule) cellule.innerHTML = marque(l.differe, 'diffère du planning', `a-${l.ligne}`);
+      r.querySelector(`#bj-a-${l.ligne}`)?.classList.toggle('bj-deduit', !saisie.equipage[l.ligne]);
+    }
+    b.d.forEach((l, k) => {
+      const base = l.libre
+        ? (saisie.lignes_d[l.libelle] ?? veille?.lignes_d[l.libelle] ?? '')
+        : (saisie.lignes_d[l.libelle] ?? '');
+      const cellule = r.querySelector(`#bj-md-${k}`);
+      if (cellule) cellule.innerHTML = marque(l.differe, 'diffère de l’affichage', `d-${k}`);
+      const ligne = r.querySelector(`#bj-di-${k}`);
+      if (ligne) ligne.innerHTML = imprime(l, base);
+      if (!l.libre) {
+        r.querySelector(`#bj-d-${k}`)?.classList.toggle(
+          'bj-deduit',
+          saisie.lignes_d[l.libelle] === undefined,
+        );
+      }
+    });
+    brancheReprendre();
+  }
+
+  const IDS_BARRE = {
+    precedent: 'bj-jour-prec',
+    champ: 'bj-date',
+    suivant: 'bj-jour-suiv',
+    aujourdhui: 'bj-auj',
+    demain: 'bj-dem',
+  };
+
+  /**
+   * Le squelette de l'onglet, posé UNE fois. La barre de date y vit et n'est
+   * JAMAIS redessinée : un rendu complet remplaçait le champ date pendant
+   * qu'on le tapait au clavier, et la saisie se perdait d'un segment à
+   * l'autre (« 20122026 » donnait 2012-12-19, mesuré au navigateur le
+   * 13/12/2026). Dans Circulations, le champ est statique : même geste, même
+   * résultat, ici aussi. Le reste est redessiné dans les zones prévues.
+   */
+  let monSquelette: HTMLElement | null = null;
+
+  function squelette(): void {
+    // Le SIEN, pas seulement « un » squelette : une instance réinitialisée
+    // ne doit pas réutiliser une barre câblée sur l'ancienne.
+    if (monSquelette && ctx.racine.contains(monSquelette)) return;
+    ctx.racine.innerHTML = `<div id="bj-squelette">
+      <div class="carte bj-tete">
+        <h2>
+          Bulletin journalier
+          <span class="sous">préparé depuis la journée publiée et le planning — n’atteint aucun écran</span>
+          <span class="sous" id="bj-etat"></span>
+        </h2>
+        <div class="bj-barre">
+          <div class="bj-date">
+            <span>Date du bulletin</span>
+            <div class="bj-date-rang">${htmlBarreDate(IDS_BARRE, date, ctx.dateDecalee(0), ctx.dateDecalee(1), 'Date du bulletin')}</div>
+          </div>
+          <div class="bj-barre-suite" id="bj-barre-suite"></div>
+        </div>
+        <div id="bj-tete-suite"></div>
+      </div>
+      <div id="bj-rubriques"></div>
+    </div>`;
+    monSquelette = ctx.racine.querySelector<HTMLElement>('#bj-squelette');
+    // Même barre, mêmes gestes que Circulations ; la date reste la SIENNE.
+    const r = ctx.racine;
+    r.querySelector<HTMLInputElement>('#bj-date')?.addEventListener('change', (e) => {
+      const v = (e.target as HTMLInputElement).value;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) void changeDate(v);
+    });
+    r.querySelector('#bj-jour-prec')?.addEventListener(
+      'click',
+      () => void changeDate(decaleDate(date, -1)),
+    );
+    r.querySelector('#bj-jour-suiv')?.addEventListener(
+      'click',
+      () => void changeDate(decaleDate(date, 1)),
+    );
+    r.querySelector('#bj-auj')?.addEventListener(
+      'click',
+      () => void changeDate(ctx.dateDecalee(0)),
+    );
+    r.querySelector('#bj-dem')?.addEventListener(
+      'click',
+      () => void changeDate(ctx.dateDecalee(1)),
+    );
+  }
+
+  /** Remet la barre sur `date` (même rôle que `majBarresDate` en Circulations). */
+  function majBarreDate(): void {
+    const r = ctx.racine;
+    const champ = r.querySelector<HTMLInputElement>('#bj-date');
+    if (champ && champ.value !== date) champ.value = date;
+    r.querySelector('#bj-auj')?.classList.toggle('on', date === ctx.dateDecalee(0));
+    r.querySelector('#bj-dem')?.classList.toggle('on', date === ctx.dateDecalee(1));
+  }
+
+  function mentionNonPublie(): string {
+    return '<span class="bj-non-publie">non publié : les écrans montrent encore l’ancien choix</span>';
+  }
+
+  function sousTitreMachines(publie: string): string {
+    if (enAttente) return mentionNonPublie();
+    return `<span class="sous">${repriseVeille ? 'reprises de la veille, journée pas encore ouverte' : publie}</span>`;
+  }
+
+  function rendu(): void {
+    recompose();
+    const b = compose;
+    if (!b) return;
+    const ecrit = peutEcrire();
+    const focus = document.activeElement instanceof HTMLElement ? document.activeElement.id : '';
+
+    const changements =
+      saisie.exporte_le && saisie.export_instantane
+        ? changementsDepuisExport(saisie.export_instantane, instantane(b.trains), machines)
+        : [];
+    const initialesExport = initialesSaisies ?? saisie.redacteur ?? initialesProfil(ctx.profil());
+    const nomFichier = nomFichierBulletin(ctx.dateDecalee(0), initialesExport, date);
+
+    const avertissements: string[] = [];
+    if (!jour)
+      avertissements.push('Aucun service ce jour-là : les rubriques B, C, D et F sont vides.');
+    else if (jour.enregistre === false) {
+      avertissements.push(
+        repriseVeille
+          ? 'Journée pas encore ouverte en supervision : B et F suivent la grille théorique ; C et D, les machines reprises de la veille.'
+          : 'Journée pas encore ouverte en supervision : B, C, D et F suivent la grille théorique.',
+      );
+    }
+    if (affectations.length === 0) {
+      avertissements.push(
+        'Aucune affectation pour cette date : importez le planning d’exploitation pour remplir la rubrique A.',
+      );
+    }
+    if (b.service === null) {
+      avertissements.push('Choisissez le service du jour : les lignes D restent « / » d’ici là.');
+    }
+
+    const services = SERVICES_BULLETIN.map(
+      (s) =>
+        `<option value="${s}"${b.service === s ? ' selected' : ''}>${echapper(LIBELLE_SERVICE[s])}</option>`,
+    ).join('');
+
+    squelette();
+    majBarreDate();
+    const etat = ctx.racine.querySelector('#bj-etat');
+    if (etat) etat.textContent = '';
+    (ctx.racine.querySelector('#bj-barre-suite') as HTMLElement).innerHTML = `
+          <label>Service
+            <select id="bj-service"${ecrit ? '' : ' disabled'}>
+              <option value=""${b.service === null ? ' selected' : ''}>— à choisir —</option>${services}
+            </select>
+          </label>
+          <label>Initiales <input type="text" id="bj-initiales" maxlength="10" value="${echapper(initialesExport)}" /></label>
+          ${
+            ecrit
+              ? `<button class="leger" id="bj-importer">Importer le planning d’exploitation…</button>
+                 <input type="file" id="bj-fichier" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />`
+              : ''
+          }
+          <button class="principal" id="bj-word">Télécharger le Word</button>
+`;
+    (ctx.racine.querySelector('#bj-tete-suite') as HTMLElement).innerHTML = `
+        <p class="note bj-depot">
+          <strong>${echapper(nomFichier)}</strong> — à déposer dans SharePoint,
+          <code>${echapper(DOSSIER_BULLETINS)}</code>, dossier du mois (ex. « 1-Décembre 2026 »).
+          ${
+            saisie.exporte_le
+              ? `Dernier export : ${echapper(new Date(saisie.exporte_le).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' }))}${saisie.exporte_par ? ` par ${echapper(saisie.exporte_par)}` : ''}.`
+              : 'Jamais exporté.'
+          }
+        </p>
+        ${
+          changements.length > 0
+            ? `<p class="note bj-alerte">La journée publiée a changé depuis le dernier export (${echapper(changements.join(', '))}). Réexportez le Word.</p>`
+            : ''
+        }
+        ${avertissements.map((a) => `<p class="note bj-avert">${echapper(a)}</p>`).join('')}
+        <div id="bj-import"></div>
+        <p class="note bj-legende"><span class="bj-deduit-exemple">Texte en italique</span> : déduit de l’affichage ou du planning. Texte droit : saisi à la main.</p>
+`;
+    (ctx.racine.querySelector('#bj-rubriques') as HTMLElement).innerHTML = `
+      <div class="carte">
+        <h2>A — Équipages du jour <span class="sous">planning d’exploitation${affectations[0]?.source ? ` « ${echapper(affectations[0].source)} »` : ''}</span></h2>
+        <table class="bj-table">
+          <thead><tr><th>Affectation</th><th>Nom-Prénom</th><th></th></tr></thead>
+          <tbody>${b.equipage
+            .map(
+              (l) => `<tr>
+                <th>${echapper(l.libelle)}</th>
+                <td>${champ(
+                  `bj-a-${l.ligne}`,
+                  l.valeur === LIGNE_VIDE && !saisie.equipage[l.ligne] ? '' : l.valeur,
+                  {
+                    placeholder: l.ligne === 'autre' ? 'ligne libre' : l.planning,
+                    deduit: !saisie.equipage[l.ligne],
+                  },
+                )}</td>
+                <td id="bj-ma-${l.ligne}">${marque(l.differe, 'diffère du planning', `a-${l.ligne}`)}</td>
+              </tr>`,
+            )
+            .join('')}</tbody>
+        </table>
+      </div>
+
+      <div class="carte">
+        <h2>B — Graphique d’exploitation
+          ${ecrit && saisie.texte_b !== null ? '<span class="actions"><button class="leger" data-reprendre="b">Revenir au texte généré</button></span>' : ''}
+        </h2>
+        <div class="bj-corps">${champ('bj-b', b.b.join('\n'), { lignes: Math.max(3, b.b.length + 1), deduit: saisie.texte_b === null })}</div>
+      </div>
+
+      <div class="carte">
+        <h2>C — Machines au roulement ${sousTitreMachines('machines du jour publiées')}</h2>
+        <div class="bj-corps bj-deduit">${b.c.length > 0 ? b.c.map((l) => `<div>${echapper(l)}</div>`).join('') : '<div>—</div>'}</div>
+        ${
+          ctx.machines && jour
+            ? `<div class="bj-machines" id="bj-machines">${htmlChoixMachines(vueMachines(ctx.machines, jour), 'bj-cm')}</div>
+               <p class="note">Choisir les machines recalcule tout de suite les rames de la journée, ici (C et D) et dans Circulations. Rien n’atteint les écrans avant « Publier ».</p>`
+            : ''
+        }
+      </div>
+
+      <div class="carte">
+        <h2>D — Affectations du jour <span class="sous">${b.service ? `service ${echapper(LIBELLE_SERVICE[b.service].toLocaleLowerCase('fr'))}` : 'aucun service choisi'}</span>${enAttente ? ` ${mentionNonPublie()}` : ''}</h2>
+        <table class="bj-table">
+          <thead><tr><th>Roulement</th><th>Opérations à réaliser</th><th></th></tr></thead>
+          <tbody>${b.d
+            .map((l, k) => {
+              const base = l.libre
+                ? (saisie.lignes_d[l.libelle] ?? veille?.lignes_d[l.libelle] ?? '')
+                : (saisie.lignes_d[l.libelle] ?? '');
+              return `<tr>
+                <th>${echapper(l.libelle)}</th>
+                <td>${champ(
+                  `bj-d-${k}`,
+                  l.libre ? base : (saisie.lignes_d[l.libelle] ?? l.calcule),
+                  {
+                    placeholder: l.libre ? 'texte libre (repris de la veille)' : l.calcule,
+                    deduit: !l.libre && saisie.lignes_d[l.libelle] === undefined,
+                  },
+                )}
+                <div class="bj-imprime" id="bj-di-${k}">${imprime(l, base)}</div></td>
+                <td id="bj-md-${k}">${marque(l.differe, 'diffère de l’affichage', `d-${k}`)}</td>
+              </tr>`;
+            })
+            .join('')}</tbody>
+        </table>
+        <details class="bj-roulements">
+          <summary>Roulements — table « roulement → train(s) » par service</summary>
+          <p class="note">Un train par virgule, dans l’ordre : le premier qui circule ce jour-là fait la phrase. « T20 descente » pour un train pris à la descente.</p>
+          ${SERVICES_BULLETIN.map(
+            (s) => `<h3>${echapper(LIBELLE_SERVICE[s])}</h3>
+              <table class="bj-table"><tbody>${LIBELLES_ROULEMENTS[s]
+                .map((lib) => {
+                  const r = roulements.find((x) => x.service === s && x.libelle === lib);
+                  return `<tr><th>${echapper(lib)}${ROULEMENTS_LIBRES.has(lib) ? ' <span class="sous">(libre)</span>' : ''}</th>
+                    <td><input type="text" data-roulement="${s}|${echapper(lib)}" value="${echapper(trainsRoulementEnTexte(r?.trains ?? []))}"${ecrit && r ? '' : ' disabled'} placeholder="aucun train" /></td></tr>`;
+                })
+                .join('')}</tbody></table>`,
+          ).join('')}
+        </details>
+      </div>
+
+      <div class="carte">
+        <h2>E — Consignes particulières <span class="sous">${b.consignesReprises ? 'reprises du dernier bulletin — ' : ''}cochez « nouvelle » : elle sort en rouge</span></h2>
+        <div class="bj-corps">${EQUIPES_CONSIGNES.map(
+          (q) => `<div class="bj-equipe">
+            <h3>${echapper(LIBELLE_EQUIPE[q])}</h3>
+            ${b.consignes[q]
+              .map(
+                (c, k) => `<div class="bj-consigne${c.nouvelle ? ' nouvelle' : ''}">
+                  ${champ(`bj-e-${q}-${k}`, c.texte, { lignes: 2 })}
+                  <label><input type="checkbox" id="bj-en-${q}-${k}"${c.nouvelle ? ' checked' : ''}${ecrit ? '' : ' disabled'} /> nouvelle</label>
+                  ${ecrit ? `<button class="leger" data-retire="${q}|${k}">Retirer</button>` : ''}
+                </div>`,
+              )
+              .join('')}
+            ${ecrit ? `<button class="leger" data-ajoute="${q}">+ Consigne</button>` : ''}
+          </div>`,
+        ).join('')}</div>
+      </div>
+
+      <div class="carte">
+        <h2>F — Groupes et circulations spéciales</h2>
+        <table class="bj-table">
+          <thead><tr><th>Train</th><th>Gare</th><th>Depuis l’affichage</th><th>Groupe et nombre de personnes</th></tr></thead>
+          <tbody>${b.f
+            .map(
+              (l) => `<tr>
+                <th>${echapper(l.train)}</th>
+                <td class="bj-deduit">${echapper(l.gare)}</td>
+                <td class="bj-deduit">${echapper(l.automatique)}</td>
+                <td>${champ(`bj-f-${l.numero}`, l.note)}</td>
+              </tr>`,
+            )
+            .join('')}</tbody>
+        </table>
+        <p class="note">Visa : <strong>${echapper(b.visa || '—')}</strong> (responsable en FX, sinon JO, sinon OX).</p>
+      </div>`;
+
+    if (lecture) rendImport();
+    branche();
+    if (focus) {
+      const el = document.getElementById(focus);
+      // Un champ qui a GARDÉ le focus (le champ date, qui n'est pas redessiné)
+      // n'est pas re-focalisé : `focus()` sur un champ date déjà actif vide
+      // sa saisie en cours — « 12 » tapé au clavier devenait « 02 » (mesuré
+      // au navigateur le 13/12/2026).
+      if (
+        (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) &&
+        document.activeElement !== el
+      ) {
+        el.focus();
+        curseurEnFin(el);
+      }
+    }
+  }
+
+  function rendImport(): void {
+    const zone = ctx.racine.querySelector('#bj-import');
+    if (!zone || !lecture) return;
+    const r = lecture.resultat;
+    const premiere = r.dates[0];
+    const derniere = r.dates[r.dates.length - 1];
+    zone.innerHTML = `
+      <div class="note bj-compte-rendu">
+        <strong>Compte rendu de lecture — ${echapper(lecture.fichier)}</strong>
+        <ul>
+          <li>Onglets de mois lus : ${r.mois.length > 0 ? echapper(r.mois.join(', ')) : 'aucun'}</li>
+          <li>Dates : ${premiere && derniere ? `${dateCourteFr(premiere)} → ${dateCourteFr(derniere)} (${r.dates.length})` : 'aucune'} ; ${r.affectations.length} affectation(s)</li>
+          <li>Agents par section : conducteurs ${r.agentsParSection.conducteurs}, chefs de bord ${r.agentsParSection.chefs_de_bord}, caisses ${r.agentsParSection.caisses}, responsables ${r.agentsParSection.responsables}</li>
+          <li>Codes inconnus : ${r.codesInconnus.length > 0 ? echapper(r.codesInconnus.map((c) => `${c.code} (${c.nom}, ${dateCourteFr(c.date)})`).join(' ; ')) : 'aucun'}</li>
+          <li>Dates sans responsable d’exploitation : ${r.datesSansResponsable.length > 0 ? echapper(r.datesSansResponsable.map(dateCourteFr).join(', ')) : 'aucune'}</li>
+        </ul>
+        ${r.alertes.map((a) => `<p class="bj-alerte">${echapper(a)}</p>`).join('')}
+        <p>L’import remplace les affectations de ces dates, et seulement de celles-là.</p>
+        <button class="principal" id="bj-confirmer"${r.dates.length === 0 ? ' disabled' : ''}>Confirmer l’import</button>
+        <button class="leger" id="bj-annuler">Annuler</button>
+      </div>`;
+    zone.querySelector('#bj-confirmer')?.addEventListener('click', () => void confirmeImport());
+    zone.querySelector('#bj-annuler')?.addEventListener('click', () => {
+      lecture = null;
+      zone.innerHTML = '';
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Gestes
+  // -------------------------------------------------------------------------
+
+  function branche(): void {
+    const r = ctx.racine;
+    const blocMachines = r.querySelector<HTMLElement>('#bj-machines');
+    const pilote = ctx.machines;
+    const base = jour;
+    if (blocMachines && pilote && base) {
+      brancheChoixMachines(blocMachines, {
+        geste: (g) => void gesteSurMachines(g),
+        recalcule: () => void gesteSurMachines('recalcule'),
+        ouvre: () => void gesteSurMachines('ouvre'),
+      });
+    }
+    r.querySelector<HTMLSelectElement>('#bj-service')?.addEventListener('change', (e) => {
+      const v = (e.target as HTMLSelectElement).value;
+      saisie.service = v === '' ? null : (v as ServiceBulletin);
+      void enregistre();
+      rendu();
+    });
+    r.querySelector<HTMLInputElement>('#bj-initiales')?.addEventListener('input', (e) => {
+      initialesSaisies = (e.target as HTMLInputElement).value.trim();
+      if (peutEcrire()) {
+        saisie.redacteur = initialesSaisies || null;
+        enregistreBientot();
+      }
+    });
+    r.querySelector('#bj-importer')?.addEventListener('click', () =>
+      r.querySelector<HTMLInputElement>('#bj-fichier')?.click(),
+    );
+    r.querySelector<HTMLInputElement>('#bj-fichier')?.addEventListener('change', (e) => {
+      const f = (e.target as HTMLInputElement).files?.[0];
+      if (f) void litFichier(f);
+      (e.target as HTMLInputElement).value = '';
+    });
+    r.querySelector('#bj-word')?.addEventListener('click', () => void exporte());
+
+    // A — surcharges d'équipage
+    r.querySelectorAll<HTMLInputElement>('input[id^="bj-a-"]').forEach((el) => {
+      const ligne = el.id.slice('bj-a-'.length) as LigneEquipage;
+      el.addEventListener('input', () => {
+        const v = el.value.trim();
+        if (v === '') delete saisie.equipage[ligne];
+        else saisie.equipage[ligne] = v;
+        enregistreBientot();
+        majMarques();
+      });
+    });
+    // B
+    const champB = r.querySelector<HTMLTextAreaElement>('#bj-b');
+    champB?.addEventListener('input', () => {
+      saisie.texte_b = champB.value;
+      enregistreBientot();
+    });
+    // D
+    compose?.d.forEach((l, k) => {
+      const el = r.querySelector<HTMLInputElement>(`#bj-d-${k}`);
+      el?.addEventListener('input', () => {
+        const v = el.value.trim();
+        if (v === '' && !l.libre) delete saisie.lignes_d[l.libelle];
+        else saisie.lignes_d[l.libelle] = v;
+        enregistreBientot();
+        majMarques();
+      });
+    });
+    // Roulements
+    r.querySelectorAll<HTMLInputElement>('input[data-roulement]').forEach((el) => {
+      el.addEventListener('change', () => void regleRoulement(el));
+    });
+    // E
+    for (const q of EQUIPES_CONSIGNES) {
+      (compose?.consignes[q] ?? []).forEach((_c, k) => {
+        const texte = r.querySelector<HTMLTextAreaElement>(`#bj-e-${q}-${k}`);
+        const nouvelle = r.querySelector<HTMLInputElement>(`#bj-en-${q}-${k}`);
+        texte?.addEventListener('input', () => {
+          modifieConsignes(q, (liste) => {
+            if (liste[k]) liste[k].texte = texte.value;
+          });
+          enregistreBientot();
+        });
+        nouvelle?.addEventListener('change', () => {
+          modifieConsignes(q, (liste) => {
+            if (liste[k]) liste[k].nouvelle = nouvelle.checked;
+          });
+          void enregistre();
+          rendu();
+        });
+      });
+    }
+    r.querySelectorAll<HTMLButtonElement>('button[data-ajoute]').forEach((bt) =>
+      bt.addEventListener('click', () => {
+        modifieConsignes(bt.dataset.ajoute as EquipeConsigne, (liste) =>
+          liste.push({ texte: '', nouvelle: true }),
+        );
+        void enregistre();
+        rendu();
+      }),
+    );
+    r.querySelectorAll<HTMLButtonElement>('button[data-retire]').forEach((bt) =>
+      bt.addEventListener('click', () => {
+        const [q, k] = (bt.dataset.retire ?? '').split('|');
+        modifieConsignes(q as EquipeConsigne, (liste) => liste.splice(Number(k), 1));
+        void enregistre();
+        rendu();
+      }),
+    );
+    // F
+    compose?.f.forEach((l) => {
+      const el = r.querySelector<HTMLInputElement>(`#bj-f-${l.numero}`);
+      el?.addEventListener('input', () => {
+        const v = el.value.trim();
+        if (v === '') delete saisie.notes_trains[String(l.numero)];
+        else saisie.notes_trains[String(l.numero)] = v;
+        enregistreBientot();
+      });
+    });
+    brancheReprendre();
+  }
+
+  /** « Reprendre » : abandonner une surcharge et revenir au déduit. */
+  function brancheReprendre(): void {
+    ctx.racine.querySelectorAll<HTMLButtonElement>('button[data-reprendre]').forEach((bt) => {
+      if (bt.dataset.branche === '1') return;
+      bt.dataset.branche = '1';
+      bt.addEventListener('click', () => {
+        const cle = bt.dataset.reprendre ?? '';
+        if (cle === 'b') saisie.texte_b = null;
+        else if (cle.startsWith('a-')) delete saisie.equipage[cle.slice(2) as LigneEquipage];
+        else if (cle.startsWith('d-')) {
+          const l = compose?.d[Number(cle.slice(2))];
+          if (l) delete saisie.lignes_d[l.libelle];
+        }
+        void enregistre();
+        rendu();
+      });
+    });
+  }
+
+  /**
+   * Les consignes affichées peuvent venir de la VEILLE (rien saisi ce jour) :
+   * la première modification les recopie dans la saisie du jour, toutes
+   * équipes ensemble, pour qu'aucune ne disparaisse.
+   */
+  function modifieConsignes(q: EquipeConsigne, geste: (liste: Consigne[]) => void): void {
+    if (
+      compose?.consignesReprises ||
+      EQUIPES_CONSIGNES.every((x) => !saisie.consignes[x]?.length)
+    ) {
+      for (const x of EQUIPES_CONSIGNES) {
+        saisie.consignes[x] = (compose?.consignes[x] ?? []).map((c) => ({ ...c }));
+      }
+    }
+    const liste = (saisie.consignes[q] ??= []);
+    geste(liste);
+  }
+
+  async function regleRoulement(el: HTMLInputElement): Promise<void> {
+    const [service, libelle] = (el.dataset.roulement ?? '').split('|') as [ServiceBulletin, string];
+    const trains = trainsRoulementDepuisTexte(el.value);
+    if (trains === null) {
+      ctx.toast('Liste de trains illisible : écrivez par exemple « T1, T20 descente ».');
+      return;
+    }
+    try {
+      await ctx.provider.saveRoulement(service, libelle, trains);
+      const r = roulements.find((x) => x.service === service && x.libelle === libelle);
+      if (r) r.trains = trains;
+      ctx.toast(
+        `Roulement ${libelle} (${LIBELLE_SERVICE[service].toLocaleLowerCase('fr')}) enregistré.`,
+      );
+      rendu();
+    } catch (erreur) {
+      ctx.erreurVersToast(erreur);
+    }
+  }
+
+  async function changeDate(nouvelle: string): Promise<void> {
+    // La date change AVANT l'attente : deux clics rapprochés sur une flèche
+    // avancent de deux jours, pas d'un. La saisie enregistrée est encore
+    // celle de l'ancienne date (elle porte sa date) : rien ne se mélange.
+    date = nouvelle;
+    initialesSaisies = null;
+    erreurOuverture = null;
+    await enregistre();
+    await ouvrir();
+  }
+
+  async function litFichier(f: File): Promise<void> {
+    try {
+      const { lireClasseur } = await import('../core/lecture-xlsx');
+      const feuilles = lireClasseur(new Uint8Array(await f.arrayBuffer()), { italiques: true });
+      lecture = { resultat: lirePlanningExploitation(feuilles, f.name), fichier: f.name };
+      rendImport();
+    } catch (erreur) {
+      ctx.erreurVersToast(erreur);
+    }
+  }
+
+  async function confirmeImport(): Promise<void> {
+    if (!lecture) return;
+    const { resultat } = lecture;
+    try {
+      await ctx.provider.remplacerAffectationsPlanning(resultat.dates, resultat.affectations);
+      ctx.toast(
+        `Planning importé : ${resultat.affectations.length} affectation(s) sur ${resultat.dates.length} date(s).`,
+      );
+      lecture = null;
+      await ouvrir();
+    } catch (erreur) {
+      ctx.erreurVersToast(erreur);
+    }
+  }
+
+  async function exporte(): Promise<void> {
+    try {
+      // Recalculé AU MOMENT de l'export : la journée publiée a pu changer.
+      await enregistre();
+      await charge();
+      recompose();
+      if (!compose) return;
+      const [{ genererBulletinDocx }, gabarit] = await Promise.all([
+        import('../core/bulletin-docx'),
+        fetch(new URL('../assets/gabarit-bulletin-journalier.docx', import.meta.url).href).then(
+          async (rep) => {
+            if (!rep.ok) throw new Error(`Gabarit du bulletin introuvable (${rep.status}).`);
+            return new Uint8Array(await rep.arrayBuffer());
+          },
+        ),
+      ]);
+      const octets = genererBulletinDocx(gabarit, donneesWord(compose, date));
+      const initialesExport = initialesSaisies ?? saisie.redacteur ?? initialesProfil(ctx.profil());
+      const nom = nomFichierBulletin(ctx.dateDecalee(0), initialesExport, date);
+      const lien = document.createElement('a');
+      lien.href = URL.createObjectURL(
+        new Blob([octets as BlobPart], {
+          type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        }),
+      );
+      lien.download = nom;
+      document.body.appendChild(lien);
+      lien.click();
+      lien.remove();
+      window.setTimeout(() => URL.revokeObjectURL(lien.href), 10_000);
+      if (peutEcrire()) {
+        saisie.redacteur = initialesExport || null;
+        saisie.exporte_le = new Date().toISOString();
+        saisie.export_instantane = instantane(compose.trains);
+        await ctx.provider.saveBulletin(saisie);
+        const relu = await ctx.provider.getBulletin(date);
+        if (relu) saisie = relu;
+      }
+      ctx.toast(`Word téléchargé : ${nom}`);
+      rendu();
+    } catch (erreur) {
+      ctx.erreurVersToast(erreur);
+    }
+  }
+
+  async function ouvrir(): Promise<void> {
+    try {
+      // Lecture dépassée par une autre date : c'est la plus récente qui rend.
+      if (!(await charge())) return;
+      rendu();
+    } catch (erreur) {
+      // La barre de date reste : on peut toujours changer de date.
+      squelette();
+      majBarreDate();
+      (ctx.racine.querySelector('#bj-barre-suite') as HTMLElement).innerHTML = '';
+      (ctx.racine.querySelector('#bj-tete-suite') as HTMLElement).innerHTML = '';
+      (ctx.racine.querySelector('#bj-rubriques') as HTMLElement).innerHTML =
+        `<div class="carte"><p class="note bj-alerte">Lecture impossible : ${echapper(erreur instanceof Error ? erreur.message : String(erreur))}</p></div>`;
+    }
+  }
+
+  return { ouvrir };
+}
+
+/**
+ * Types d'<input> qui admettent une sélection de texte (norme HTML). Les
+ * autres — date, number, email… — LÈVENT une exception sur
+ * `setSelectionRange` : l'appel optionnel ne protège pas, la méthode existe.
+ * Défaut du 13/12/2026 : choisir la date du bulletin affichait « Lecture
+ * impossible ».
+ */
+const TYPES_AVEC_SELECTION = new Set(['text', 'search', 'url', 'tel', 'password', 'textarea']);
+
+/** Remet le curseur en fin de texte, sur les seuls champs qui l'admettent. */
+export function curseurEnFin(el: {
+  type: string;
+  value: string;
+  setSelectionRange?: (debut: number, fin: number) => void;
+}): void {
+  if (!TYPES_AVEC_SELECTION.has(el.type)) return;
+  const n = el.value.length;
+  el.setSelectionRange?.(n, n);
+}

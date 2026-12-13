@@ -110,6 +110,19 @@ export const DROITS = [
   /** Messages voyageurs, météo du sommet, vitesse du bandeau. */
   'bandeau',
   /**
+   * BULLETIN JOURNALIER : importer le planning d'exploitation, préparer,
+   * modifier et exporter le bulletin (docs/01 §2.13). Implique la lecture.
+   * Aligné sur les politiques RLS « roles: planning ecriture » et « roles:
+   * bulletins ecriture » — admin et supervision, ni plus, ni moins.
+   */
+  'bulletin',
+  /**
+   * Bulletin journalier en LECTURE : le guichet voit le bulletin et
+   * télécharge le Word, il n'y écrit rien. Les deux tables portent des noms
+   * du personnel : AUCUN rôle `anon` ne les lit (revoke en base).
+   */
+  'bulletin.lire',
+  /**
    * Déclarer un train complet ou aux dernières places (table `affluence`).
    * Droit DISTINCT de `circulations` : c'est un fait commercial, constaté au
    * guichet, et la caisse doit pouvoir le poser sans toucher aux horaires.
@@ -205,6 +218,11 @@ const DROITS_PAR_ROLE: Record<Role, readonly Droit[]> = {
     'journal',
     'journal.roles',
     'publier',
+    // Bulletin journalier (13/12/2026) : `bulletin` implique la lecture, les
+    // deux sont portés explicitement pour que `aLeDroit(…, 'bulletin.lire')`
+    // dise vrai sans règle d'implication cachée.
+    'bulletin',
+    'bulletin.lire',
   ],
   supervision: [
     'circulations',
@@ -218,8 +236,19 @@ const DROITS_PAR_ROLE: Record<Role, readonly Droit[]> = {
     'ecrans.commander',
     'journal',
     'publier',
+    'bulletin',
+    'bulletin.lire',
   ],
-  caisse: ['bandeau', 'affluence', 'journal', 'publier', 'medias', 'ecrans.commander'],
+  // Le guichet LIT le bulletin et télécharge le Word ; il n'y écrit rien.
+  caisse: [
+    'bandeau',
+    'affluence',
+    'journal',
+    'publier',
+    'medias',
+    'ecrans.commander',
+    'bulletin.lire',
+  ],
 };
 
 /** Union des droits portés par un ensemble de rôles. */
@@ -248,6 +277,10 @@ export const ONGLETS = [
   // Circulations aurait obligé à conditionner chaque AUTRE commande de cet
   // onglet à un droit, une par une, pour toujours.
   'affluence',
+  // « Bulletin journalier » (13/12/2026), juste après Places : c'est encore
+  // de l'exploitation du jour. Il n'utilise PAS la barre « Publier » — rien
+  // de ce qu'il écrit n'atteint un écran.
+  'bulletin',
   'horaires',
   'bandeau',
   'medias',
@@ -278,6 +311,8 @@ const DROITS_DE_L_ONGLET: Record<Onglet, readonly Droit[]> = {
   // Il s'ouvre donc à admin, supervision et caisse — exactement la politique
   // RLS « roles: affluence » — et reste fermé au technique.
   affluence: ['affluence'],
+  // `bulletin` est un sur-ensemble de `bulletin.lire` : les deux ouvrent.
+  bulletin: ['bulletin', 'bulletin.lire'],
   // La caisse voit les horaires en LECTURE SEULE (« Voir » uniquement) : la
   // grille du jour lui sert au guichet.
   horaires: ['grilles', 'circulations', 'bandeau'],

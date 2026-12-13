@@ -13,7 +13,10 @@
 // nombres (les heures Excel sont des fractions de jour), textes (chaînes
 // partagées, texte enrichi concaténé, texte en ligne), booléens, erreurs.
 // Ce qui est ignoré : styles, formules (leur valeur calculée est lue),
-// fusions, images.
+// fusions, images. UNE exception sur demande : l'ITALIQUE d'une cellule
+// (`{ italiques: true }`), qui porte un sens dans le planning d'exploitation
+// — agent en double, en formation. Les grilles ne le demandent pas : leur
+// lecture reste exactement celle d'avant.
 import { strFromU8, unzipSync } from 'fflate';
 
 import type { Cellule, FeuilleCellules } from './import-grille';
@@ -23,7 +26,12 @@ export { lettreColonne } from './import-grille';
 /** Signature d'un ancien classeur binaire .xls (OLE2), qui n'est pas un zip. */
 const SIGNATURE_XLS = [0xd0, 0xcf, 0x11, 0xe0];
 
-export function lireClasseur(octets: Uint8Array): FeuilleCellules[] {
+export interface OptionsLecture {
+  /** Relever les cellules en italique (FeuilleCellules.italiques). */
+  italiques?: boolean;
+}
+
+export function lireClasseur(octets: Uint8Array, options: OptionsLecture = {}): FeuilleCellules[] {
   if (SIGNATURE_XLS.every((o, i) => octets[i] === o)) {
     throw new Error(
       'Ce fichier est un ancien classeur .xls : enregistrez-le au format .xlsx (Excel → Enregistrer sous) puis recommencez.',
@@ -40,6 +48,8 @@ export function lireClasseur(octets: Uint8Array): FeuilleCellules[] {
 
   const relations = lireRelations(texte(fichiers, 'xl/_rels/workbook.xml.rels') ?? '');
   const chaines = lireChainesPartagees(texte(fichiers, 'xl/sharedStrings.xml') ?? '');
+  const stylesItaliques =
+    options.italiques === true ? lireStylesItaliques(texte(fichiers, 'xl/styles.xml') ?? '') : null;
 
   const feuilles: FeuilleCellules[] = [];
   for (const balise of workbook.match(/<sheet\b[^>]*\/?>/g) ?? []) {
@@ -52,7 +62,9 @@ export function lireClasseur(octets: Uint8Array): FeuilleCellules[] {
     const chemin = cible.startsWith('/') ? cible.slice(1) : `xl/${cible}`;
     const xml = texte(fichiers, chemin);
     if (xml === null) continue;
-    feuilles.push({ nom, lignes: lireFeuille(xml, chaines) });
+    const feuille: FeuilleCellules = { nom, lignes: lireFeuille(xml, chaines) };
+    if (stylesItaliques) feuille.italiques = lireItaliques(xml, stylesItaliques);
+    feuilles.push(feuille);
   }
   return feuilles;
 }
@@ -124,6 +136,37 @@ export function decodeReference(ref: string): [number, number] | null {
   let colonne = 0;
   for (const lettre of m[1] ?? '') colonne = colonne * 26 + (lettre.charCodeAt(0) - 64);
   return [Number(m[2]) - 1, colonne - 1];
+}
+
+/**
+ * Index des styles de cellule (`cellXfs`) dont la police est en italique.
+ * Une cellule porte `s="N"` → `cellXfs[N].fontId` → `fonts[fontId]` → `<i/>`.
+ */
+function lireStylesItaliques(xml: string): Set<number> {
+  const polices = (/<fonts\b[^>]*>([\s\S]*?)<\/fonts>/.exec(xml)?.[1] ?? '').match(
+    /<font\b[\s\S]*?<\/font>|<font\b[^>]*\/>/g,
+  );
+  const italiques = (polices ?? []).map((f) => /<i\s*\/>|<i\s+val="(1|true)"\s*\/>/.test(f));
+  const xfs = (/<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(xml)?.[1] ?? '').match(/<xf\b[^>]*/g);
+  const resultat = new Set<number>();
+  (xfs ?? []).forEach((xf, i) => {
+    if (italiques[Number(attribut(xf, 'fontId') ?? '0')] === true) resultat.add(i);
+  });
+  return resultat;
+}
+
+/** Cellules NON VIDES dont le style est en italique, [ligne, colonne] en index 0. */
+function lireItaliques(xml: string, styles: Set<number>): Array<[number, number]> {
+  const resultat: Array<[number, number]> = [];
+  for (const cellule of xml.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+    const attributs = cellule[1] ?? '';
+    if (!(cellule[2] ?? '').includes('<v>') && !(cellule[2] ?? '').includes('<t')) continue;
+    const s = attribut(attributs, 's');
+    if (s === null || !styles.has(Number(s))) continue;
+    const position = decodeReference(attribut(attributs, 'r') ?? '');
+    if (position) resultat.push(position);
+  }
+  return resultat;
 }
 
 function lireFeuille(xml: string, chaines: string[]): Cellule[][] {

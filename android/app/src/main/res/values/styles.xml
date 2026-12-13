@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Marine de la charte (#213B57) pour les barres système. -->
+    <style name="Theme.Supervision" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#213B57</item>
+        <item name="android:navigationBarColor">#213B57</item>
+        <item name="android:windowBackground">@android:color/white</item>
+    </style>
+</resources>

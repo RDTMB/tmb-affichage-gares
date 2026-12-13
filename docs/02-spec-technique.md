@@ -34,6 +34,7 @@ export interface DataProvider {
   creerTrainSup(date, montee, descente): Promise<void>;   // rotation de renfort (docs/01 §2.7)
   supprimerTrainSup(date, numeroMontee): Promise<void>;   // REFUSÉ sur un train de grille
   setTerminusBellevue(date: string, v: TerminusFlag): Promise<void>;
+  setMachinesJour(date: string, machines: string[] | null): Promise<void>; // jours.machines seule (docs/01 §2.2)
   saveMessage(m: Message): Promise<void>; deleteMessage(id: string): Promise<void>;
   uploadMedia(file: File, meta: MediaMeta): Promise<void>; saveMedia(m: Media): Promise<void>; deleteMedia(id: string): Promise<void>;
   saveParams(p: Partial<Params>): Promise<void>;
@@ -82,6 +83,8 @@ create table jours (
   terminus_bellevue_a_partir_du_train int,      -- bascule PAR ROTATION (docs/01 §2.3) :
                                                 -- numéro de MONTÉE (impair, pair normalisé N−1) ;
                                                 -- null = pas de bascule ; 1 = journée entière (hiver)
+  machines text[],                              -- MACHINES DU JOUR, liste ORDONNÉE (13/12/2026) ;
+                                                -- null = non choisies (migrations/2026-12-machines-du-jour.sql)
   genere_le timestamptz default now()
 );
 
@@ -386,6 +389,24 @@ quelques dizaines de lignes par jour, sans effet sur l'offre gratuite.
   l'enveloppe `(select …)` fait évaluer la fonction une fois par requête et
   non par ligne, et la liste des rôles reste lisible telle quelle dans
   `pg_policies` — sans indirection, pour qui reprendra le projet.
+- **Bulletin journalier** (docs/01 §2.13, migration
+  `2026-12-bulletin-journalier.sql`, bloc recopié tel quel dans `schema.sql`) :
+  - `planning_affectations (date, nom, section, code, formation, rang, source,
+    importe_le, importe_par)`, clé `(date, nom, code)` : une ligne par
+    affectation du planning d'exploitation. Import = relire, supprimer les
+    dates du fichier, insérer, et restaurer ce qui a été relu si l'insertion
+    échoue (`src/data/bulletin-supabase.ts`) — pas de fonction RPC, aucune
+    fonction `public` n'étant admise hors liste.
+  - `bulletins (date, service, consignes, notes_trains, lignes_d, equipage,
+    texte_b, redacteur, exporte_le, exporte_par, export_instantane, maj_le,
+    maj_par)` : UNIQUEMENT la saisie humaine ; tout le déduit est recalculé
+    (`src/core/bulletin.ts`). `exporte_par` suit `exporte_le` (déclencheur).
+  - `roulements (service, libelle, ordre, trains)`, clé `(service, libelle)` :
+    table réglable « roulement → train(s) » ; libellés fixes, seule la colonne
+    `trains` est accordée en UPDATE.
+  - Les trois : RLS, `revoke all … from anon, authenticated`, lecture
+    `admin`/`supervision`/`caisse`, écriture `admin`/`supervision`, signatures
+    par déclencheur `SECURITY DEFINER` dans `private`.
 - `onglets_par_role` : quels onglets chaque rôle AFFICHE (docs/01 §5.5).
   Table de liaison (une ligne = un rôle × un onglet), et non une colonne
   `text[]` : RLS s'évalue ligne à ligne, et le journal doit recevoir une ligne

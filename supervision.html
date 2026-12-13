@@ -127,6 +127,7 @@
         <div class="groupe-onglets groupe-exploitation" id="groupe-exploitation">
           <button data-t="circulations" class="on">Circulations</button>
           <button data-t="affluence">Places</button>
+          <button data-t="bulletin">Bulletin journalier</button>
           <button data-t="horaires">Horaires</button>
           <button data-t="bandeau">Bandeau <span class="badge" id="badge-msgs">0</span></button>
           <button data-t="medias">Médias</button>
@@ -281,6 +282,10 @@
               </span>
             </div>
           </div>
+          <!-- MACHINES DU JOUR (13/12/2026) : choix ordonné, rendu par
+               src/pages/choix-machines.ts ; le même contrôle vit dans la
+               rubrique C du bulletin. -->
+          <div class="bloc-machines" id="bloc-machines"></div>
           <div class="carte-section" id="bloc-section" style="display: none">
             <div class="ligne">
               <button class="leger" id="btn-section-complete">Rétablir la ligne entière</button>
@@ -613,6 +618,13 @@
       </section>
 
       <!-- ================= HORAIRES (grilles) ================= -->
+      <!-- BULLETIN JOURNALIER : rempli par src/pages/onglet-bulletin.ts, chargé
+           au premier clic. Il n'utilise pas la barre « Publier » : rien de
+           ce qu'il écrit n'atteint un écran. -->
+      <section class="onglet" id="t-bulletin">
+        <div id="bulletin-racine"></div>
+      </section>
+
       <section class="onglet" id="t-horaires">
         <div class="carte">
           <h2>

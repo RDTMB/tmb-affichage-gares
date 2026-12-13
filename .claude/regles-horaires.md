@@ -152,6 +152,28 @@ Voisins : `.claude/regles-affichage.md` (ce que l'écran en fait),
     aucune heure, et remplacer la grille pour ça serait disproportionné
 - **Rotation** : la rame d'une montée assure la descente suivante (ex.
   T1 07:00 → arrivée 08:05:30 → repart T2 08:13:30).
+- **Attribution des rames = MACHINES DU JOUR + « PREMIÈRE REVENUE AU
+  FAYET »** (13/12/2026, `src/core/machines-du-jour.ts`, PUR et testé). Le
+  tour de rôle sur `RAMES_DEFAUT` par position dans la grille
+  (`generationJour()`) n'est plus qu'un REPLI pour une journée sans machines
+  choisies (`jours.machines` NULL) : il faisait rouler quatre rames l'hiver
+  quand le graphique n'en demande que deux. La rame dépend de la
+  disponibilité PHYSIQUE au Fayet : montées dans l'ordre des départs, heures
+  théoriques APRÈS section et terminus (`trainsDuJour()` sur une copie où
+  `sans_voyageurs` est neutralisé — une course à vide roule), retards
+  ignorés, supprimés exclus et jamais réécrits ; machine disponible si elle
+  n'a rien fait ou si sa dernière descente arrive au plus tard au départ
+  (AUCUNE marge) ; d'abord les machines jamais parties, dans l'ordre de la
+  liste, puis la première revenue. Descente sans montée AVANT la première
+  montée (T20) : machines depuis la FIN de la liste, disponible à son
+  arrivée. Aucune machine : rame `''` + alerte « il en faut une de plus ».
+  Une limite de terminus TRONQUE et ne recalcule aucune heure : la descente
+  appariée d'une montée limitée au Col de Voza arrive au Fayet à son heure
+  de grille — seul un renfort, qui porte ses passages, revient plus tôt.
+  Création d'une journée : reprise des machines de la dernière journée
+  ANTÉRIEURE qui en a (`machinesReprises()`), rames calculées sur la
+  section reportée. Le module n'entre PAS dans les bundles des écrans
+  (import dynamique depuis les fournisseurs) : mesurer à chaque lot.
 - **Jours de circulation** (`TrainGrille.jours`, jours ISO 1 = lundi … 7 =
   dimanche ; ABSENT = tous les jours) : « Samedi » dans la ligne des lettres
   (TRAIN 20 d'hiver). UNE règle, `circuleLe()`, lue à DEUX endroits qui ne
@@ -163,7 +185,8 @@ Voisins : `.claude/regles-affichage.md` (ce que l'écran en fait),
 - **Descente sans montée** : admise SEULEMENT si elle part d'une gare
   intermédiaire (ni le sommet de la feuille — lu sur la grille, jamais une
   constante —, ni Le Fayet) → avertissement ; depuis le sommet, erreur.
-  Elle n'hérite d'aucune rame et n'en reçoit PAS d'office (`rame = ''`,
-  « à attribuer » en supervision, où elle se choisit comme une montée). En
+  Elle n'hérite d'aucune rame et n'en reçoit PAS d'office du tour de rôle
+  (`rame = ''`, « à attribuer » en supervision, où elle se choisit comme une
+  montée) ; avec des machines du jour, la règle ci-dessus lui en donne une. En
   supervision elle est une rotation à elle seule (`rotationsDeGrille()`).
   Au document, sa gare d'origine porte `-` en A et l'heure en D

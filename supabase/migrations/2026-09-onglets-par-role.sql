@@ -95,7 +95,7 @@ begin;
 create table if not exists onglets_par_role (
   role text not null references roles(code) on delete cascade,
   onglet text not null check (onglet in (
-    'circulations','affluence','horaires','bandeau','medias','ecrans',
+    'circulations','affluence','bulletin','horaires','bandeau','medias','ecrans',
     'parametres','utilisateurs','journal')),
   regle_le timestamptz not null default now(),
   -- Adresse de l'agent, FORCÉE par déclencheur depuis son jeton.
@@ -248,6 +248,7 @@ insert into onglets_par_role (role, onglet) values
   -- 'circulations.special', 11/09/2026).
   ('admin', 'circulations'),
   ('admin', 'affluence'),
+  ('admin', 'bulletin'),
   ('admin', 'horaires'),
   ('admin', 'bandeau'),
   ('admin', 'medias'),
@@ -256,12 +257,14 @@ insert into onglets_par_role (role, onglet) values
   ('admin', 'journal'),
   ('supervision', 'circulations'),
   ('supervision', 'affluence'),
+  ('supervision', 'bulletin'),
   ('supervision', 'horaires'),
   ('supervision', 'bandeau'),
   ('supervision', 'medias'),
   ('supervision', 'ecrans'),
   ('supervision', 'journal'),
   ('caisse', 'affluence'),
+  ('caisse', 'bulletin'),
   ('caisse', 'bandeau'),
   ('caisse', 'medias'),
   ('caisse', 'ecrans'),

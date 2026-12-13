@@ -157,6 +157,7 @@ describe('Onglets visibles', () => {
     expect(ongletsVisibles(['admin'])).toEqual([
       'circulations',
       'affluence',
+      'bulletin',
       'horaires',
       'bandeau',
       'medias',
@@ -171,6 +172,7 @@ describe('Onglets visibles', () => {
     expect(ongletsVisibles(['supervision'])).toEqual([
       'circulations',
       'affluence',
+      'bulletin',
       'horaires',
       'bandeau',
       'medias',
@@ -191,6 +193,7 @@ describe('Onglets visibles', () => {
     // le plafond dit ce qui est permis, le réglage ce qui est affiché.
     expect(ongletsVisibles(['caisse'])).toEqual([
       'affluence',
+      'bulletin',
       'horaires',
       'bandeau',
       'medias',
@@ -245,6 +248,7 @@ describe('Onglets visibles', () => {
     expect(ongletsVisibles(['technique', 'admin'])).toEqual([
       'circulations',
       'affluence',
+      'bulletin',
       'horaires',
       'bandeau',
       'medias',
@@ -258,6 +262,7 @@ describe('Onglets visibles', () => {
     expect(ongletsVisibles(['admin', 'supervision'])).toEqual([
       'circulations',
       'affluence',
+      'bulletin',
       'horaires',
       'bandeau',
       'medias',
@@ -652,6 +657,8 @@ describe('Lot 2 : Horaires masqué pour la caisse', () => {
     // remplissage, et c'est le seul onglet du lot. Horaires reste masqué.
     expect(ongletsVisibles(['caisse'], SEED)).toEqual([
       'affluence',
+      // Bulletin journalier (13/12/2026) : le guichet le LIT et télécharge le Word.
+      'bulletin',
       'bandeau',
       'medias',
       'ecrans',
@@ -715,5 +722,31 @@ describe('Onglet « Simulation » : adossé à « Écrans »', () => {
   it('suit Écrans dans la barre, et le cumul le garde', () => {
     expect(ONGLETS.indexOf('simulation')).toBe(ONGLETS.indexOf('ecrans') + 1);
     expect(ongletsVisibles(['admin', 'technique'])).toContain('simulation');
+  });
+});
+
+describe('Bulletin journalier : droits et onglet (13/12/2026)', () => {
+  it('supervision et admin préparent, modifient et exportent', () => {
+    for (const r of ['supervision', 'admin'] as Role[]) {
+      expect(aLeDroit([r], 'bulletin')).toBe(true);
+      expect(aLeDroit([r], 'bulletin.lire')).toBe(true);
+    }
+  });
+
+  it('la caisse LIT seulement', () => {
+    expect(aLeDroit(['caisse'], 'bulletin.lire')).toBe(true);
+    expect(aLeDroit(['caisse'], 'bulletin')).toBe(false);
+  });
+
+  it('le technique seul ne voit rien du bulletin', () => {
+    expect(aLeDroit(['technique'], 'bulletin')).toBe(false);
+    expect(aLeDroit(['technique'], 'bulletin.lire')).toBe(false);
+    expect(ongletsVisibles(['technique'])).not.toContain('bulletin');
+  });
+
+  it('l’onglet suit Places dans la barre, et il se règle par rôle', () => {
+    expect(ONGLETS.indexOf('bulletin')).toBe(ONGLETS.indexOf('affluence') + 1);
+    expect(ONGLETS_REGLABLES).toContain('bulletin');
+    expect(ongletsVisibles(['caisse'])).toContain('bulletin');
   });
 });

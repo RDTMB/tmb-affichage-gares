@@ -1,0 +1,201 @@
+// Export WORD du bulletin journalier — module PUR (docs/01 §2.13).
+//
+// Le gabarit (`src/assets/gabarit-bulletin-journalier.docx`) est dérivé du
+// bulletin réel : même en-tête (« VERSION 1 », logo, « Page 1 de 2 »), même
+// pied (« CEX01 »), même mise en page sur deux pages — et AUCUN nom de
+// personne, métadonnées comprises. Il porte des marqueurs `{{…}}`, UN PAR
+// RUN : Word découpe librement le texte d'un paragraphe en plusieurs runs, et
+// un marqueur coupé en deux ne se retrouverait plus.
+//
+// Écriture : dézipper (fflate, déjà en dépendance — cf. ecriture-xlsx.ts),
+// remplacer les marqueurs dans le XML en ÉCHAPPANT le texte, dupliquer les
+// lignes modèles (rubriques A, D, F) et les paragraphes modèles (B, C, E),
+// rezipper. Aucune nouvelle dépendance. Ce module n'est chargé que par la
+// supervision, à la demande.
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+
+import type { Consigne, EquipeConsigne } from './types';
+import { EQUIPES_CONSIGNES } from './types';
+
+/** Tout ce que le Word imprime, déjà calculé. */
+export interface DonneesWord {
+  /** « DIMANCHE 13 DECEMBRE 2026 ». */
+  dateTitre: string;
+  /** Rubrique A, lignes dans l'ordre du bulletin. */
+  equipage: { libelle: string; valeur: string }[];
+  /** Rubrique B, un paragraphe par ligne. */
+  b: string[];
+  /** Rubrique C, « 1 : JEANNE »… */
+  c: string[];
+  /** Rubrique D. */
+  d: { libelle: string; texte: string }[];
+  /** Rubrique E : une consigne nouvelle sort EN ROUGE. */
+  consignes: Partial<Record<EquipeConsigne, Consigne[]>>;
+  /** Rubrique F, une ligne par train du jour. */
+  f: { train: string; gare: string; texte: string }[];
+  /** Responsable en FX, sinon JO, sinon OX. */
+  visa: string;
+}
+
+/** Rouge des consignes nouvelles (« consignes nouvelles ou particulières inscrites en rouge »). */
+export const ROUGE_CONSIGNE = 'FF0000';
+
+const XML_DOCUMENT = 'word/document.xml';
+
+/** Échappe un texte pour un nœud `<w:t>`. */
+export function echapperXml(texte: string): string {
+  return texte
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/** Début de l'élément `<w:tag>` qui contient `index` (balise ouvrante exacte, pas `<w:tagPr>`). */
+function debutElement(xml: string, index: number, tag: string): number {
+  const avecAttributs = xml.lastIndexOf(`<w:${tag} `, index);
+  const nu = xml.lastIndexOf(`<w:${tag}>`, index);
+  return Math.max(avecAttributs, nu);
+}
+
+function finElement(xml: string, index: number, tag: string): number {
+  const fin = xml.indexOf(`</w:${tag}>`, index);
+  return fin < 0 ? -1 : fin + `</w:${tag}>`.length;
+}
+
+/** Portée [début, fin[ de l'élément `<w:tag>` qui contient le marqueur, ou null. */
+function portee(xml: string, marqueur: string, tag: string): [number, number] | null {
+  const i = xml.indexOf(marqueur);
+  if (i < 0) return null;
+  const debut = debutElement(xml, i, tag);
+  const fin = finElement(xml, i, tag);
+  return debut < 0 || fin < 0 ? null : [debut, fin];
+}
+
+/** Met le run qui porte `marqueur` en rouge. */
+function rougir(xml: string, marqueur: string): string {
+  const i = xml.indexOf(marqueur);
+  if (i < 0) return xml;
+  const debut = debutElement(xml, i, 'r');
+  if (debut < 0) return xml;
+  const run = xml.slice(debut, i);
+  const couleur = `<w:color w:val="${ROUGE_CONSIGNE}"/>`;
+  let nouveau: string;
+  if (/<w:color\b[^>]*\/>/.test(run)) nouveau = run.replace(/<w:color\b[^>]*\/>/, couleur);
+  else if (run.includes('</w:rPr>')) nouveau = run.replace('</w:rPr>', `${couleur}</w:rPr>`);
+  else nouveau = run.replace(/^(<w:r\b[^>]*>)/, `$1<w:rPr>${couleur}</w:rPr>`);
+  return xml.slice(0, debut) + nouveau + xml.slice(i);
+}
+
+/** Remplace un marqueur (première occurrence) par un texte échappé. */
+function remplace(xml: string, marqueur: string, texte: string): string {
+  const i = xml.indexOf(marqueur);
+  if (i < 0) return xml;
+  return xml.slice(0, i) + echapperXml(texte) + xml.slice(i + marqueur.length);
+}
+
+/**
+ * Duplique l'élément modèle (`p` ou `tr`) qui porte le premier marqueur :
+ * une copie par entrée, chaque marqueur remplacé par sa valeur. Aucune
+ * entrée : une copie VIDE est gardée (la rubrique reste à sa place).
+ */
+function duplique(
+  xml: string,
+  tag: 'p' | 'tr',
+  marqueurs: readonly string[],
+  entrees: readonly { valeurs: readonly string[]; rouge?: boolean }[],
+): string {
+  const p = portee(xml, marqueurs[0] ?? '', tag);
+  if (!p) return xml;
+  const modele = xml.slice(p[0], p[1]);
+  const liste = entrees.length > 0 ? entrees : [{ valeurs: marqueurs.map(() => '') }];
+  const copies = liste.map((e) => {
+    let copie = modele;
+    marqueurs.forEach((m, k) => {
+      if (e.rouge === true) copie = rougir(copie, m);
+      copie = remplace(copie, m, e.valeurs[k] ?? '');
+    });
+    return copie;
+  });
+  return xml.slice(0, p[0]) + copies.join('') + xml.slice(p[1]);
+}
+
+/** Marqueurs restants dans un XML (un export ne doit en laisser AUCUN). */
+export function marqueursRestants(xml: string): string[] {
+  return [...xml.matchAll(/\{\{[a-z_]+\}\}/g)].map((m) => m[0]);
+}
+
+/** Remplit le document principal. Exporté pour les tests. */
+export function remplirDocument(xml: string, d: DonneesWord): string {
+  let r = xml;
+  r = duplique(
+    r,
+    'tr',
+    ['{{a_libelle}}', '{{a_valeur}}'],
+    d.equipage.map((l) => ({ valeurs: [l.libelle, l.valeur] })),
+  );
+  r = duplique(
+    r,
+    'p',
+    ['{{b_ligne}}'],
+    d.b.map((t) => ({ valeurs: [t] })),
+  );
+  r = duplique(
+    r,
+    'p',
+    ['{{c_ligne}}'],
+    d.c.map((t) => ({ valeurs: [t] })),
+  );
+  r = duplique(
+    r,
+    'tr',
+    ['{{d_libelle}}', '{{d_texte}}'],
+    d.d.map((l) => ({ valeurs: [l.libelle, l.texte] })),
+  );
+  for (const equipe of EQUIPES_CONSIGNES) {
+    const consignes = (d.consignes[equipe] ?? []).filter((c) => c.texte.trim() !== '');
+    r = duplique(
+      r,
+      'p',
+      [`{{e_${equipe}}}`],
+      consignes.map((c) => ({ valeurs: [c.texte.trim()], rouge: c.nouvelle })),
+    );
+  }
+  r = duplique(
+    r,
+    'tr',
+    ['{{f_train}}', '{{f_gare}}', '{{f_texte}}'],
+    d.f.map((l) => ({ valeurs: [l.train, l.gare, l.texte] })),
+  );
+  r = remplace(r, '{{visa}}', d.visa);
+  return r;
+}
+
+/**
+ * Le .docx du bulletin, prêt à télécharger. Lève si le gabarit n'est pas un
+ * .docx, ou si un marqueur survit au remplissage — un Word portant
+ * « {{d_texte}} » ne doit jamais partir en exploitation.
+ */
+export function genererBulletinDocx(gabarit: Uint8Array, d: DonneesWord): Uint8Array {
+  const fichiers = unzipSync(gabarit);
+  const document = fichiers[XML_DOCUMENT];
+  if (!document) throw new Error('Gabarit du bulletin invalide : word/document.xml manque.');
+  fichiers[XML_DOCUMENT] = strToU8(remplirDocument(strFromU8(document), d));
+  for (const nom of Object.keys(fichiers)) {
+    if (!/^word\/(header|footer)\d*\.xml$/.test(nom)) continue;
+    const xml = strFromU8(fichiers[nom] as Uint8Array);
+    if (xml.includes('{{date_titre}}')) {
+      fichiers[nom] = strToU8(remplace(xml, '{{date_titre}}', d.dateTitre));
+    }
+  }
+  for (const [nom, octets] of Object.entries(fichiers)) {
+    if (!nom.endsWith('.xml')) continue;
+    const restants = marqueursRestants(strFromU8(octets));
+    if (restants.length > 0) {
+      throw new Error(
+        `Export interrompu : marqueur(s) non remplacé(s) dans ${nom} : ${restants.join(', ')}.`,
+      );
+    }
+  }
+  return zipSync(fichiers, { level: 6 });
+}

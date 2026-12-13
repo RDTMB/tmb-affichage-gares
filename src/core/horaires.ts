@@ -275,6 +275,11 @@ export function vueJournee(
  * montées, héritées par la descente appariée (rotation), facultatifs non
  * activés, tout le monde à l'heure, terminus Nid d'Aigle.
  *
+ * Le cycle des rames n'est plus qu'un REPLI (13/12/2026) : une journée qui a
+ * des MACHINES DU JOUR voit ses rames recalculées par la règle « première
+ * revenue au Fayet » (`src/core/machines-du-jour.ts`), à sa création comme à
+ * chaque choix en supervision.
+ *
  * Un train à `jours` n'est créé que les jours où il circule (`circuleLe()`).
  * Le cycle des rames garde l'index de la montée dans la GRILLE : un train du
  * samedi ne décale pas les rames des autres jours.
@@ -1557,6 +1562,93 @@ export function avancementsTrains(
   }
 
   return avancements;
+}
+
+/**
+ * Sortie du dépôt sur le profil de la ligne : une machine apparaît à quai sur
+ * l'origine de son PREMIER train du jour ce délai avant son départ de grille
+ * (décision de l'exploitant du 13/12/2026). Avant, elle est au dépôt et n'est
+ * pas dessinée. Sans rapport avec `a_quai_origine_s`, qui règle l'état
+ * « À QUAI » des écrans de gare.
+ */
+export const SORTIE_DEPOT_PROFIL_S = 10 * 60;
+
+/**
+ * Les machines SUR LA LIGNE, pour le profil de la ligne seulement : les trains
+ * en ligne (`avancementsTrains`), plus chaque machine qui attend à quai
+ * (décision de l'exploitant du 13/12/2026) :
+ * - ENTRE DEUX TRAINS : de l'arrivée réelle d'un de ses trains (retard déclaré
+ *   compris) au départ de son train suivant du jour, non supprimé, sur la
+ *   gare d'ARRIVÉE — terminus limité compris (Col de Voza sous une bascule) ;
+ * - AVANT SON PREMIER TRAIN : `SORTIE_DEPOT_PROFIL_S` avant le départ de
+ *   grille, sur l'origine de ce train.
+ * Après l'arrivée de son dernier train, la machine est au dépôt : rien.
+ *
+ * Une machine qui attend porte le numéro et le sens du train qu'elle va
+ * assurer. Si l'origine de ce train n'est pas la gare où elle est arrivée
+ * (machine changée, train supprimé entre les deux), elle reste dessinée sur
+ * sa gare d'arrivée : rien n'est inventé.
+ *
+ * NE PASSE JAMAIS par `positionsTrains` : la grille du jour et l'embed ne
+ * montrent que les trains en ligne (règle du 05/11/2026).
+ */
+export function machinesSurLaLigne(
+  grille: Grille,
+  jour: Jour,
+  maintenant_s: number,
+): AvancementTrain[] {
+  const enLigne = avancementsTrains(grille, jour, maintenant_s);
+  const dejaDessinees = new Set(enLigne.map((a) => a.rame));
+
+  // Les trains de chaque machine, dans l'ordre de leurs départs.
+  const parMachine = new Map<string, { train: TrainJour; depart: number; arrivee: number }[]>();
+  for (const train of trainsDuJour(grille, jour)) {
+    if (train.statut === 'supprime' || !train.rame) continue;
+    const premier = train.passages[0];
+    const dernier = train.passages[train.passages.length - 1];
+    if (!premier || !dernier) continue;
+    const depart = premier.depart_s ?? premier.arrivee_s;
+    const arrivee = dernier.arrivee_s ?? dernier.depart_s;
+    if (depart === null || arrivee === null) continue;
+    const liste = parMachine.get(train.rame) ?? [];
+    liste.push({ train, depart, arrivee: arrivee + decalageSecondes(train) });
+    parMachine.set(train.rame, liste);
+  }
+
+  const aQuai: AvancementTrain[] = [];
+  for (const [rame, trains] of parMachine) {
+    if (dejaDessinees.has(rame)) continue;
+    trains.sort((a, b) => a.depart - b.depart);
+    const premier = trains[0];
+    if (!premier) continue;
+
+    let attente: { gare: GareId; prochain: TrainJour } | null = null;
+    if (maintenant_s >= premier.depart - SORTIE_DEPOT_PROFIL_S && maintenant_s < premier.depart) {
+      const origine = premier.train.passages[0];
+      if (origine) attente = { gare: origine.gare, prochain: premier.train };
+    }
+    for (let i = 0; attente === null && i + 1 < trains.length; i++) {
+      const arrive = trains[i];
+      const suivant = trains[i + 1];
+      if (!arrive || !suivant) continue;
+      if (maintenant_s > arrive.arrivee && maintenant_s < suivant.depart) {
+        const terminus = arrive.train.passages[arrive.train.passages.length - 1];
+        if (terminus) attente = { gare: terminus.gare, prochain: suivant.train };
+      }
+    }
+    if (attente) {
+      aQuai.push({
+        numero: attente.prochain.numero,
+        sens: attente.prochain.sens,
+        rame,
+        gare: attente.gare,
+        vers: null,
+        part: 0,
+      });
+    }
+  }
+
+  return [...enLigne, ...aQuai];
 }
 
 /**
