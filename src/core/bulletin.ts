@@ -691,6 +691,40 @@ export function saisieVide(date: string): SaisieBulletin {
   };
 }
 
+/**
+ * Journée sur laquelle le bulletin se calcule : la journée PUBLIÉE, à
+ * laquelle on superpose les MACHINES DU JOUR et les RAMES en attente de
+ * publication (`enAttente` = la même journée, brouillon de la supervision
+ * appliqué). PUR.
+ *
+ * Seules machines et rames sont reprises : ce sont elles que C et D lisent
+ * (demande de l'exploitant du 13/12/2026, « une fois qu'on valide les
+ * machines, ça doit mettre à jour C et D »). Une suppression ou un retard
+ * en attente, eux, n'atteignent pas le bulletin avant « Publier ».
+ * Sans journée en attente — ou sans différence —, la journée publiée est
+ * rendue TELLE QUELLE (même objet).
+ */
+export function jourDuBulletin(publie: Jour | null, enAttente: Jour | null): Jour | null {
+  if (!publie || !enAttente || enAttente === publie) return publie;
+  const rames = new Map(enAttente.circulations.map((c) => [c.numero, c.rame]));
+  const machines = enAttente.machines ?? null;
+  const memeListe =
+    (publie.machines ?? null) === machines ||
+    JSON.stringify(publie.machines ?? null) === JSON.stringify(machines);
+  const memesRames = publie.circulations.every(
+    (c) => !rames.has(c.numero) || rames.get(c.numero) === c.rame,
+  );
+  if (memeListe && memesRames) return publie;
+  return {
+    ...publie,
+    machines,
+    circulations: publie.circulations.map((c) => {
+      const rame = rames.get(c.numero);
+      return rame === undefined || rame === c.rame ? c : { ...c, rame };
+    }),
+  };
+}
+
 /** Le bulletin complet d'une date : déduit + saisi. PUR. */
 export function composerBulletin(e: EntreesBulletin): BulletinCompose {
   const trains = e.grille && e.jour ? trainsBulletin(e.grille, e.jour) : [];

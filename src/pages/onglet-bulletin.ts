@@ -17,14 +17,19 @@
 //    MACHINES DU JOUR de la rubrique C. Ce n'est pas ce fichier qui l'écrit :
 //    le contrôle est servi par la supervision (`ctx.machines`), et le choix
 //    passe par SON brouillon et SA barre « Publier », comme dans l'onglet
-//    Circulations. Les rubriques C, D et F lisent toujours la journée
-//    PUBLIÉE ; le contrôle dit « machines modifiées, non publiées ».
+//    Circulations. Le bulletin ne publie rien lui-même.
+//  - C et D suivent le choix TOUT DE SUITE (retouches du 13/12/2026) : elles
+//    se calculent sur la journée publiée + machines et rames EN ATTENTE
+//    (`jourDuBulletin`), et une mention dit « non publié » tant que c'est le
+//    cas. Le Word imprime ce que l'onglet affiche. B et F, elles, ne lisent
+//    que la journée PUBLIÉE.
 //  - La caisse (`bulletin.lire`) voit tout en lecture seule et télécharge le
 //    Word ; la base lui refuse toute écriture de toute façon (RLS).
 import {
   changementsDepuisExport,
   composerBulletin,
   DOSSIER_BULLETINS,
+  jourDuBulletin,
   donneesWord,
   instantane,
   LIBELLE_SERVICE,
@@ -61,6 +66,7 @@ import type {
 import { EQUIPES_CONSIGNES, SERVICES_BULLETIN } from '../core/types';
 import type { DataProvider } from '../data/provider';
 import { echapper } from './affichage-commun';
+import { decaleDate, htmlBarreDate } from './barre-date';
 import {
   brancheChoixMachines,
   htmlChoixMachines,
@@ -92,6 +98,8 @@ export interface ContexteBulletin {
   machines?: {
     vue: (base: Jour) => VueChoixMachines;
     geste: (base: Jour, g: GesteMachines | 'recalcule') => void;
+    /** La même journée, brouillon de la supervision appliqué. */
+    jour: (base: Jour) => Jour;
   };
 }
 
@@ -113,12 +121,6 @@ const ANTI_REBOND_MS = 800;
 /** Journées lues après la date pour dater une fermeture (rubrique B). */
 const HORIZON_FERMETURE_JOURS = 31;
 
-function dateApres(date: string, jours: number): string {
-  const d = new Date(`${date}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + jours);
-  return d.toISOString().slice(0, 10);
-}
-
 function dateCourteFr(date: string): string {
   return `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`;
 }
@@ -135,6 +137,8 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   let affectations: AffectationPlanning[] = [];
   let roulements: Roulement[] = [];
   let compose: BulletinCompose | null = null;
+  /** C et D sont calculées sur des machines ou des rames NON PUBLIÉES. */
+  let enAttente = false;
   let initialesSaisies: string | null = null;
   let lecture: { resultat: LecturePlanning; fichier: string } | null = null;
   let minuterie = 0;
@@ -146,7 +150,8 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   // Données
   // -------------------------------------------------------------------------
 
-  async function charge(): Promise<void> {
+  /** Lit tout pour `date`. false = une autre date a été choisie entre-temps. */
+  async function charge(): Promise<boolean> {
     const ticket = ++chargement;
     const p = ctx.provider;
     // `getJour` SANS `creerSiAbsent` : regarder un bulletin ne doit jamais
@@ -167,12 +172,12 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       // Une fermeture : on lit les journées DÉJÀ ENREGISTRÉES qui suivent, pour
       // en dater la fin. Rien d'enregistré = aucune date écrite.
       const dates = await p.listJoursGeneres(
-        dateApres(date, 1),
-        dateApres(date, HORIZON_FERMETURE_JOURS),
+        decaleDate(date, 1),
+        decaleDate(date, HORIZON_FERMETURE_JOURS),
       );
       suite = await Promise.all(dates.map((d) => p.getJour(d)));
     }
-    if (ticket !== chargement) return; // une autre date a été choisie entre-temps
+    if (ticket !== chargement) return false; // une autre date a été choisie entre-temps
     grille = j.hors_saison ? null : grillePourJour(grilles, j);
     jour = j.hors_saison ? null : j;
     affluence = aff;
@@ -182,13 +187,18 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     saisie = s ?? saisieVide(date);
     veille = v;
     suivants = suite;
+    return true;
   }
 
   function recompose(): void {
+    // Machines et rames EN ATTENTE superposées à la journée publiée : C et D
+    // suivent le choix des machines sans attendre « Publier ».
+    const calcul = jourDuBulletin(jour, jour && ctx.machines ? ctx.machines.jour(jour) : null);
+    enAttente = calcul !== jour;
     compose = composerBulletin({
       date,
       grille,
-      jour,
+      jour: calcul,
       suivants,
       affluence,
       machines,
@@ -285,6 +295,88 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     brancheReprendre();
   }
 
+  const IDS_BARRE = {
+    precedent: 'bj-jour-prec',
+    champ: 'bj-date',
+    suivant: 'bj-jour-suiv',
+    aujourdhui: 'bj-auj',
+    demain: 'bj-dem',
+  };
+
+  /**
+   * Le squelette de l'onglet, posé UNE fois. La barre de date y vit et n'est
+   * JAMAIS redessinée : un rendu complet remplaçait le champ date pendant
+   * qu'on le tapait au clavier, et la saisie se perdait d'un segment à
+   * l'autre (« 20122026 » donnait 2012-12-19, mesuré au navigateur le
+   * 13/12/2026). Dans Circulations, le champ est statique : même geste, même
+   * résultat, ici aussi. Le reste est redessiné dans les zones prévues.
+   */
+  let monSquelette: HTMLElement | null = null;
+
+  function squelette(): void {
+    // Le SIEN, pas seulement « un » squelette : une instance réinitialisée
+    // ne doit pas réutiliser une barre câblée sur l'ancienne.
+    if (monSquelette && ctx.racine.contains(monSquelette)) return;
+    ctx.racine.innerHTML = `<div id="bj-squelette">
+      <div class="carte bj-tete">
+        <h2>
+          Bulletin journalier
+          <span class="sous">préparé depuis la journée publiée et le planning — n’atteint aucun écran</span>
+          <span class="sous" id="bj-etat"></span>
+        </h2>
+        <div class="bj-barre">
+          <div class="bj-date">
+            <span>Date du bulletin</span>
+            <div class="bj-date-rang">${htmlBarreDate(IDS_BARRE, date, ctx.dateDecalee(0), ctx.dateDecalee(1), 'Date du bulletin')}</div>
+          </div>
+          <div class="bj-barre-suite" id="bj-barre-suite"></div>
+        </div>
+        <div id="bj-tete-suite"></div>
+      </div>
+      <div id="bj-rubriques"></div>
+    </div>`;
+    monSquelette = ctx.racine.querySelector<HTMLElement>('#bj-squelette');
+    // Même barre, mêmes gestes que Circulations ; la date reste la SIENNE.
+    const r = ctx.racine;
+    r.querySelector<HTMLInputElement>('#bj-date')?.addEventListener('change', (e) => {
+      const v = (e.target as HTMLInputElement).value;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) void changeDate(v);
+    });
+    r.querySelector('#bj-jour-prec')?.addEventListener(
+      'click',
+      () => void changeDate(decaleDate(date, -1)),
+    );
+    r.querySelector('#bj-jour-suiv')?.addEventListener(
+      'click',
+      () => void changeDate(decaleDate(date, 1)),
+    );
+    r.querySelector('#bj-auj')?.addEventListener(
+      'click',
+      () => void changeDate(ctx.dateDecalee(0)),
+    );
+    r.querySelector('#bj-dem')?.addEventListener(
+      'click',
+      () => void changeDate(ctx.dateDecalee(1)),
+    );
+  }
+
+  /** Remet la barre sur `date` (même rôle que `majBarresDate` en Circulations). */
+  function majBarreDate(): void {
+    const r = ctx.racine;
+    const champ = r.querySelector<HTMLInputElement>('#bj-date');
+    if (champ && champ.value !== date) champ.value = date;
+    r.querySelector('#bj-auj')?.classList.toggle('on', date === ctx.dateDecalee(0));
+    r.querySelector('#bj-dem')?.classList.toggle('on', date === ctx.dateDecalee(1));
+  }
+
+  function mentionNonPublie(): string {
+    return '<span class="bj-non-publie">non publié : les écrans montrent encore l’ancien choix</span>';
+  }
+
+  function sousTitreMachines(publie: string): string {
+    return enAttente ? mentionNonPublie() : `<span class="sous">${publie}</span>`;
+  }
+
   function rendu(): void {
     recompose();
     const b = compose;
@@ -321,15 +413,11 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         `<option value="${s}"${b.service === s ? ' selected' : ''}>${echapper(LIBELLE_SERVICE[s])}</option>`,
     ).join('');
 
-    ctx.racine.innerHTML = `
-      <div class="carte bj-tete">
-        <h2>
-          Bulletin journalier
-          <span class="sous">préparé depuis la journée publiée et le planning — n’atteint aucun écran</span>
-          <span class="sous" id="bj-etat"></span>
-        </h2>
-        <div class="bj-barre">
-          <label>Date du bulletin <input type="date" id="bj-date" value="${date}" /></label>
+    squelette();
+    majBarreDate();
+    const etat = ctx.racine.querySelector('#bj-etat');
+    if (etat) etat.textContent = '';
+    (ctx.racine.querySelector('#bj-barre-suite') as HTMLElement).innerHTML = `
           <label>Service
             <select id="bj-service"${ecrit ? '' : ' disabled'}>
               <option value=""${b.service === null ? ' selected' : ''}>— à choisir —</option>${services}
@@ -343,7 +431,8 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
               : ''
           }
           <button class="principal" id="bj-word">Télécharger le Word</button>
-        </div>
+`;
+    (ctx.racine.querySelector('#bj-tete-suite') as HTMLElement).innerHTML = `
         <p class="note bj-depot">
           <strong>${echapper(nomFichier)}</strong> — à déposer dans SharePoint,
           <code>${echapper(DOSSIER_BULLETINS)}</code>, dossier du mois (ex. « 1-Décembre 2026 »).
@@ -361,8 +450,8 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         ${avertissements.map((a) => `<p class="note bj-avert">${echapper(a)}</p>`).join('')}
         <div id="bj-import"></div>
         <p class="note bj-legende"><span class="bj-deduit-exemple">Texte en italique</span> : déduit de l’affichage ou du planning. Texte droit : saisi à la main.</p>
-      </div>
-
+`;
+    (ctx.racine.querySelector('#bj-rubriques') as HTMLElement).innerHTML = `
       <div class="carte">
         <h2>A — Équipages du jour <span class="sous">planning d’exploitation${affectations[0]?.source ? ` « ${echapper(affectations[0].source)} »` : ''}</span></h2>
         <table class="bj-table">
@@ -394,18 +483,18 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       </div>
 
       <div class="carte">
-        <h2>C — Machines au roulement <span class="sous">machines du jour publiées</span></h2>
+        <h2>C — Machines au roulement ${sousTitreMachines('machines du jour publiées')}</h2>
         <div class="bj-corps bj-deduit">${b.c.length > 0 ? b.c.map((l) => `<div>${echapper(l)}</div>`).join('') : '<div>—</div>'}</div>
         ${
           ctx.machines && jour
             ? `<div class="bj-machines" id="bj-machines">${htmlChoixMachines(ctx.machines.vue(jour), 'bj-cm')}</div>
-               <p class="note">Choisir les machines recalcule les rames de la journée dans Circulations ; rien n’atteint les écrans, ni les rubriques C, D et F, avant « Publier ».</p>`
+               <p class="note">Choisir les machines recalcule tout de suite les rames de la journée, ici (C et D) et dans Circulations. Rien n’atteint les écrans avant « Publier ».</p>`
             : ''
         }
       </div>
 
       <div class="carte">
-        <h2>D — Affectations du jour <span class="sous">${b.service ? `service ${echapper(LIBELLE_SERVICE[b.service].toLocaleLowerCase('fr'))}` : 'aucun service choisi'}</span></h2>
+        <h2>D — Affectations du jour <span class="sous">${b.service ? `service ${echapper(LIBELLE_SERVICE[b.service].toLocaleLowerCase('fr'))}` : 'aucun service choisi'}</span>${enAttente ? ` ${mentionNonPublie()}` : ''}</h2>
         <table class="bj-table">
           <thead><tr><th>Roulement</th><th>Opérations à réaliser</th><th></th></tr></thead>
           <tbody>${b.d
@@ -486,7 +575,14 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     branche();
     if (focus) {
       const el = document.getElementById(focus);
-      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+      // Un champ qui a GARDÉ le focus (le champ date, qui n'est pas redessiné)
+      // n'est pas re-focalisé : `focus()` sur un champ date déjà actif vide
+      // sa saisie en cours — « 12 » tapé au clavier devenait « 02 » (mesuré
+      // au navigateur le 13/12/2026).
+      if (
+        (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) &&
+        document.activeElement !== el
+      ) {
         el.focus();
         curseurEnFin(el);
       }
@@ -542,10 +638,6 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         },
       });
     }
-    r.querySelector<HTMLInputElement>('#bj-date')?.addEventListener('change', (e) => {
-      const v = (e.target as HTMLInputElement).value;
-      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) void changeDate(v);
-    });
     r.querySelector<HTMLSelectElement>('#bj-service')?.addEventListener('change', (e) => {
       const v = (e.target as HTMLSelectElement).value;
       saisie.service = v === '' ? null : (v as ServiceBulletin);
@@ -709,9 +801,12 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   }
 
   async function changeDate(nouvelle: string): Promise<void> {
-    await enregistre();
+    // La date change AVANT l'attente : deux clics rapprochés sur une flèche
+    // avancent de deux jours, pas d'un. La saisie enregistrée est encore
+    // celle de l'ancienne date (elle porte sa date) : rien ne se mélange.
     date = nouvelle;
     initialesSaisies = null;
+    await enregistre();
     await ouvrir();
   }
 
@@ -788,10 +883,17 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
 
   async function ouvrir(): Promise<void> {
     try {
-      await charge();
+      // Lecture dépassée par une autre date : c'est la plus récente qui rend.
+      if (!(await charge())) return;
       rendu();
     } catch (erreur) {
-      ctx.racine.innerHTML = `<div class="carte"><h2>Bulletin journalier</h2><p class="note bj-alerte">Lecture impossible : ${echapper(erreur instanceof Error ? erreur.message : String(erreur))}</p></div>`;
+      // La barre de date reste : on peut toujours changer de date.
+      squelette();
+      majBarreDate();
+      (ctx.racine.querySelector('#bj-barre-suite') as HTMLElement).innerHTML = '';
+      (ctx.racine.querySelector('#bj-tete-suite') as HTMLElement).innerHTML = '';
+      (ctx.racine.querySelector('#bj-rubriques') as HTMLElement).innerHTML =
+        `<div class="carte"><p class="note bj-alerte">Lecture impossible : ${echapper(erreur instanceof Error ? erreur.message : String(erreur))}</p></div>`;
     }
   }
 
