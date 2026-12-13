@@ -37,6 +37,7 @@ import {
 } from '../core/roles';
 import { paramsAvecCorrections } from '../core/params';
 import type { CorrectionParam } from '../core/params';
+import type { AffectationPlanning, Roulement, SaisieBulletin, TrainRoulement } from '../core/types';
 import type {
   AccesCourse,
   Affluence,
@@ -303,7 +304,7 @@ const UTILISATEURS_DEMO: User[] = [
 ];
 
 /** État persistant partagé entre onglets. */
-interface EtatMock {
+export interface EtatMock {
   jours: Record<
     string,
     {
@@ -366,6 +367,11 @@ interface EtatMock {
    * ligne vaut « places disponibles ».
    */
   affluence?: Record<string, Record<string, NiveauAffluence>>;
+  /** Bulletin journalier : planning importé, saisies par date, roulements réglés. */
+  planning?: AffectationPlanning[];
+  bulletins?: Record<string, SaisieBulletin>;
+  /** Absent = valeurs initiales de la migration (ROULEMENTS_INITIAUX). */
+  roulements?: Roulement[];
 }
 
 function litEtat(): EtatMock {
@@ -940,6 +946,56 @@ export class MockProvider implements DataProvider {
     if (niveau === null) delete journee[cle];
     else journee[cle] = niveau;
     ecritEtat(etat);
+  }
+
+  // --- Bulletin journalier ------------------------------------------------
+  // Implémentation dans ./bulletin-mock, chargée À LA DEMANDE : ce fichier
+  // entre dans les bundles des écrans, qui n'appellent jamais ces méthodes.
+  // Le mock refuse ce que la base refuserait (lecture `bulletin.lire`,
+  // écriture `bulletin`).
+  private async bulletin(): Promise<import('./bulletin-mock').AccesBulletinMock> {
+    const { accesBulletinMock } = await import('./bulletin-mock');
+    return accesBulletinMock({
+      litEtat,
+      ecritEtat,
+      emailSession,
+      roles: () => this.rolesDeLaSession(),
+    });
+  }
+
+  async listAffectationsPlanning(du: string, au: string): Promise<AffectationPlanning[]> {
+    return (await this.bulletin()).listAffectationsPlanning(du, au);
+  }
+
+  async remplacerAffectationsPlanning(
+    dates: string[],
+    lignes: AffectationPlanning[],
+  ): Promise<void> {
+    return (await this.bulletin()).remplacerAffectationsPlanning(dates, lignes);
+  }
+
+  async getBulletin(date: string): Promise<SaisieBulletin | null> {
+    return (await this.bulletin()).getBulletin(date);
+  }
+
+  async getBulletinPrecedent(date: string): Promise<SaisieBulletin | null> {
+    return (await this.bulletin()).getBulletinPrecedent(date);
+  }
+
+  async saveBulletin(b: SaisieBulletin): Promise<void> {
+    return (await this.bulletin()).saveBulletin(b);
+  }
+
+  async listRoulements(): Promise<Roulement[]> {
+    return (await this.bulletin()).listRoulements();
+  }
+
+  async saveRoulement(
+    service: Roulement['service'],
+    libelle: string,
+    trains: TrainRoulement[],
+  ): Promise<void> {
+    return (await this.bulletin()).saveRoulement(service, libelle, trains);
   }
 
   async getMedias(gare: GareId): Promise<Media[]> {

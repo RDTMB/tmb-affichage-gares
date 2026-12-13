@@ -1648,3 +1648,74 @@ describe('MockProvider — supprimer une grille : deux garde-fous, comme la base
     expect(await provider.listGrilles()).toHaveLength(3);
   });
 });
+
+describe('Bulletin journalier en démonstration : le mock refuse ce que la base refuse', () => {
+  beforeEach(() => {
+    stockage.clear();
+    sessionStockage.clear();
+  });
+
+  const ligne = {
+    date: '2026-12-13',
+    nom: 'AGENT 01',
+    section: 'conducteurs' as const,
+    code: 'R1',
+    formation: false,
+    rang: 3,
+  };
+
+  it('la supervision importe, et l’import ne remplace QUE les dates du fichier', async () => {
+    const provider = new MockProvider({ aujourdhui: '2026-12-12' });
+    await provider.signIn('supervision@demo', 'x');
+    await provider.remplacerAffectationsPlanning(
+      ['2026-12-13', '2026-12-14'],
+      [ligne, { ...ligne, date: '2026-12-14' }],
+    );
+    await provider.remplacerAffectationsPlanning(
+      ['2026-12-14'],
+      [{ ...ligne, date: '2026-12-14', code: 'R2' }],
+    );
+    const toutes = await provider.listAffectationsPlanning('2026-12-01', '2026-12-31');
+    expect(toutes.map((a) => `${a.date} ${a.code}`)).toEqual(['2026-12-13 R1', '2026-12-14 R2']);
+    expect(toutes[0]?.importe_par).toBe('supervision@demo');
+  });
+
+  it('la caisse LIT et n’écrit pas', async () => {
+    const provider = new MockProvider({ aujourdhui: '2026-12-12' });
+    await provider.signIn('caisse@demo', 'x');
+    expect(await provider.listRoulements()).toHaveLength(22);
+    await expect(provider.remplacerAffectationsPlanning(['2026-12-13'], [ligne])).rejects.toThrow(
+      /bulletin/,
+    );
+    await expect(
+      provider.saveRoulement('hiver', 'RV', [{ numero: 1, sens: 'montee' }]),
+    ).rejects.toThrow(/bulletin/);
+  });
+
+  it('le technique seul ne lit rien', async () => {
+    const provider = new MockProvider({ aujourdhui: '2026-12-12' });
+    await provider.signIn('technique@demo', 'x');
+    await expect(provider.getBulletin('2026-12-13')).rejects.toThrow(/bulletin\.lire/);
+  });
+
+  it('roulements initiaux, réglage, et signature de l’export', async () => {
+    const provider = new MockProvider({ aujourdhui: '2026-12-12' });
+    await provider.signIn('admin@demo', 'x');
+    const hiver = (await provider.listRoulements()).filter((r) => r.service === 'hiver');
+    expect(hiver.find((r) => r.libelle === 'OL')?.trains).toEqual([
+      { numero: 20, sens: 'descente' },
+    ]);
+    await provider.saveRoulement('hiver', 'RV', [{ numero: 7, sens: 'montee' }]);
+    expect(
+      (await provider.listRoulements()).find((r) => r.service === 'hiver' && r.libelle === 'RV')
+        ?.trains,
+    ).toEqual([{ numero: 7, sens: 'montee' }]);
+    const { saisieVide } = await import('../core/bulletin');
+    await provider.saveBulletin({
+      ...saisieVide('2026-12-13'),
+      exporte_le: '2026-12-12T17:00:00Z',
+    });
+    expect((await provider.getBulletin('2026-12-13'))?.exporte_par).toBe('admin@demo');
+    expect((await provider.getBulletinPrecedent('2026-12-14'))?.date).toBe('2026-12-13');
+  });
+});

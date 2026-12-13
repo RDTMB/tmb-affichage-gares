@@ -1042,6 +1042,106 @@ begin
   execute 'reset role';
 
   -------------------------------------------------------------------------
+  -- 4 ter. Bulletin journalier (13/12/2026) — trois tables qui portent des
+  --        noms du personnel : `anon` ne lit RIEN, la caisse lit et n'écrit
+  --        pas, le technique seul ne voit rien. Après
+  --        migrations/2026-12-bulletin-journalier.sql.
+  -------------------------------------------------------------------------
+  -- (a) La supervision importe une ligne de planning et écrit un bulletin.
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', u_sup, 'role', 'authenticated',
+                      'email', 'test-supervision@exemple.invalid')::text, true);
+  execute 'set local role authenticated';
+  insert into public.planning_affectations (date, nom, section, code, formation, rang, source)
+    values ('2099-12-31', 'AGENT RECETTE', 'conducteurs', 'R1', false, 3, 'recette');
+  insert into public.bulletins (date, service, redacteur, exporte_le)
+    values ('2099-12-31', 'hiver', 'TS', now())
+    on conflict (date) do update set date = excluded.date, service = excluded.service,
+      redacteur = excluded.redacteur, exporte_le = excluded.exporte_le;
+  if (select importe_par from public.planning_affectations
+       where date = '2099-12-31' and nom = 'AGENT RECETTE') = 'test-supervision@exemple.invalid'
+     and (select exporte_par from public.bulletins where date = '2099-12-31')
+         = 'test-supervision@exemple.invalid'
+  then raise notice 'OK — supervision : importe et exporte, signatures posées depuis le jeton';
+  else raise exception 'ÉCHEC — supervision : signature du planning ou du bulletin absente'; end if;
+  update public.roulements set trains = trains where service = 'hiver' and libelle = 'RV';
+  get diagnostics touchees = row_count;
+  if touchees = 1 then raise notice 'OK — supervision : règle la table des roulements';
+  else raise exception 'ÉCHEC — supervision : ne peut pas régler les roulements'; end if;
+  execute 'reset role';
+
+  -- (b) La caisse LIT…
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', u_caisse, 'role', 'authenticated',
+                      'email', 'test-caisse@exemple.invalid')::text, true);
+  execute 'set local role authenticated';
+  select count(*) into n from public.planning_affectations where date = '2099-12-31';
+  if n = 1 and exists (select 1 from public.bulletins where date = '2099-12-31')
+     and exists (select 1 from public.roulements where service = 'hiver')
+  then raise notice 'OK — caisse : lit le planning, le bulletin et les roulements';
+  else raise exception 'ÉCHEC — caisse : ne lit pas le bulletin (% ligne(s) de planning)', n; end if;
+  -- …et la BASE lui refuse toute écriture (pas seulement l'interface).
+  begin
+    insert into public.planning_affectations (date, nom, section, code)
+      values ('2099-12-31', 'AGENT CAISSE', 'caisses', 'FA');
+    raise exception 'ÉCHEC — caisse : a pu écrire dans le planning';
+  exception when insufficient_privilege then
+    raise notice 'OK — caisse : écrire dans le planning lui est refusé';
+  end;
+  delete from public.planning_affectations where date = '2099-12-31';
+  get diagnostics touchees = row_count;
+  if touchees = 0 then raise notice 'OK — caisse : supprimer le planning lui est refusé (0 ligne)';
+  else raise exception 'ÉCHEC — caisse : a supprimé % ligne(s) du planning', touchees; end if;
+  update public.bulletins set redacteur = 'XX' where date = '2099-12-31';
+  get diagnostics touchees = row_count;
+  if touchees = 0 then raise notice 'OK — caisse : modifier le bulletin lui est refusé (0 ligne)';
+  else raise exception 'ÉCHEC — caisse : a modifié le bulletin'; end if;
+  begin
+    insert into public.bulletins (date, redacteur) values ('2099-12-30', 'XX');
+    raise exception 'ÉCHEC — caisse : a pu créer un bulletin';
+  exception when insufficient_privilege then
+    raise notice 'OK — caisse : créer un bulletin lui est refusé';
+  end;
+  update public.roulements set trains = '[]' where service = 'hiver';
+  get diagnostics touchees = row_count;
+  if touchees = 0 then raise notice 'OK — caisse : régler les roulements lui est refusé (0 ligne)';
+  else raise exception 'ÉCHEC — caisse : a modifié % roulement(s)', touchees; end if;
+  execute 'reset role';
+
+  -- (c) Le technique SEUL ne voit rien.
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', u_technique, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  select (select count(*) from public.planning_affectations)
+       + (select count(*) from public.bulletins)
+       + (select count(*) from public.roulements) into n;
+  if n = 0 then raise notice 'OK — technique seul : ne voit ni planning, ni bulletin, ni roulements';
+  else raise exception 'ÉCHEC — technique seul : voit % ligne(s) du bulletin', n; end if;
+  execute 'reset role';
+
+  -- (d) L'anonyme (les écrans de gare) : RIEN, pas même la forme.
+  execute 'set local role anon';
+  begin
+    perform 1 from public.planning_affectations limit 1;
+    raise exception 'ÉCHEC — anonyme : a pu lire le planning (des noms du personnel)';
+  exception when insufficient_privilege then
+    raise notice 'OK — anonyme : le planning lui est refusé';
+  end;
+  begin
+    perform 1 from public.bulletins limit 1;
+    raise exception 'ÉCHEC — anonyme : a pu lire les bulletins';
+  exception when insufficient_privilege then
+    raise notice 'OK — anonyme : les bulletins lui sont refusés';
+  end;
+  begin
+    perform 1 from public.roulements limit 1;
+    raise exception 'ÉCHEC — anonyme : a pu lire les roulements';
+  exception when insufficient_privilege then
+    raise notice 'OK — anonyme : les roulements lui sont refusés';
+  end;
+  execute 'reset role';
+
+  -------------------------------------------------------------------------
   -- 5. Garde-fou : il reste toujours un technique et un admin
   -------------------------------------------------------------------------
   -- ⚠ REDEVENIR « SANS VISAGE ». `reset role` remet le rôle Postgres, mais
@@ -1237,6 +1337,8 @@ begin
   perform set_config('tmb.attribution_systeme', 'secours', true);
 
   delete from public.jours where date = '2099-12-31';
+  delete from public.planning_affectations where date = '2099-12-31';
+  delete from public.bulletins where date in ('2099-12-30', '2099-12-31');
   -- Grilles de test du §6 bis : les trois autorisées sont déjà supprimées (c'est
   -- le cas testé) ; il reste celles que la recette a refusé de supprimer.
   delete from public.grilles where version like 'recette-roles-suppr-%';
@@ -1270,6 +1372,8 @@ end $$;
 --   select count(*) from auth.users where email like 'test-%@exemple.invalid';
 --   select count(*) from profils      where email like 'test-%@exemple.invalid';
 --   select count(*) from jours        where date = '2099-12-31';
+--   select count(*) from planning_affectations where date = '2099-12-31';
+--   select count(*) from bulletins    where date in ('2099-12-30', '2099-12-31');
 --   select count(*) from ecrans       where id like 'recette-roles-%';
 --   select count(*) from grilles      where version like 'recette-roles-suppr-%';
 --   select count(*) from journal_exploitation where cle like 'recette-roles-suppr-%';

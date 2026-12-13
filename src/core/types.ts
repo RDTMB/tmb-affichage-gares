@@ -851,3 +851,168 @@ export interface ResultatTerminusBellevue {
   /** Rotations express de la plage (numéros de MONTÉE), signalées « à traiter » en supervision. */
   aTraiter: number[];
 }
+
+// ---------------------------------------------------------------------------
+// Bulletin journalier (docs/01 §2.13)
+// ---------------------------------------------------------------------------
+//
+// Deux natures de données, et le partage est TOUT le sujet du chantier :
+//  - ce qui se DÉDUIT de la journée publiée (grille, section, rames, trains
+//    spéciaux, trains complets) n'est JAMAIS stocké : on le recalcule à chaque
+//    ouverture et à chaque export, si bien que le bulletin suit tout seul un
+//    train supprimé ou une rame changée ;
+//  - ce que l'humain a SAISI ou FORCÉ vit dans `SaisieBulletin` (table
+//    `bulletins`), et l'affectation du personnel dans `planning_affectations`.
+//
+// Ces deux tables portent des noms du personnel : aucune lecture `anon`.
+
+/** Section d'origine d'une ligne du planning d'exploitation (en-têtes en capitales). */
+export type SectionPlanning = 'conducteurs' | 'chefs_de_bord' | 'caisses' | 'responsables';
+
+export const SECTIONS_PLANNING: readonly SectionPlanning[] = [
+  'conducteurs',
+  'chefs_de_bord',
+  'caisses',
+  'responsables',
+];
+
+/** Une affectation du planning : (date, agent, code). */
+export interface AffectationPlanning {
+  /** « AAAA-MM-JJ ». */
+  date: string;
+  /** Nom TEL QU'ÉCRIT dans l'Excel (colonne A) — aucune table de prénoms. */
+  nom: string;
+  section: SectionPlanning;
+  /** Code brut, normalisé en capitales (« OL1* », « CB2 », « FX »). */
+  code: string;
+  /** Code en ITALIQUE dans l'Excel : agent en double (formation). */
+  formation: boolean;
+  /** Rang de la ligne dans l'onglet du mois (0 = première) : ordre des noms. */
+  rang: number;
+  /** Nom du fichier importé. Posé à l'import. */
+  source?: string | null;
+  /** Posés par la base (déclencheur), jamais par le client. */
+  importe_le?: string;
+  importe_par?: string | null;
+}
+
+/** Lignes de la rubrique A, dans l'ordre du bulletin papier. */
+export const LIGNES_EQUIPAGE = [
+  'responsable',
+  'supervision',
+  'ol',
+  'r1',
+  'r2',
+  'r3',
+  // Lignes d'ÉTÉ (R4/CB4, AT-R5/CB5, AT-R6/CB6) : prévues, le format du
+  // planning d'été n'est pas lu dans ce lot. Elles ne s'affichent que pour
+  // un service d'été.
+  'r4',
+  'at_r5',
+  'at_r6',
+  'pm',
+  'rv',
+  'fayet',
+  'st_gervais',
+  'cv',
+  'bv',
+  'autre',
+] as const;
+
+export type LigneEquipage = (typeof LIGNES_EQUIPAGE)[number];
+
+/** Équipes de la rubrique E, dans l'ordre du bulletin papier. */
+export const EQUIPES_CONSIGNES = [
+  'conducteurs',
+  'chefs_de_bord',
+  'caisses',
+  'agents_de_gare',
+] as const;
+
+export type EquipeConsigne = (typeof EQUIPES_CONSIGNES)[number];
+
+/** Une consigne particulière. `nouvelle` = elle sort EN ROUGE dans le Word. */
+export interface Consigne {
+  texte: string;
+  nouvelle: boolean;
+}
+
+/**
+ * Photographie de la journée publiée au moment de l'export : sert à dire, à
+ * la réouverture, « la journée a changé depuis le dernier export ».
+ */
+export interface InstantaneTrain {
+  numero: number;
+  /** Libellé court au moment de l'export (« T7 », « SPÉ »). */
+  libelle: string;
+  statut: Statut;
+  rame: string;
+}
+
+/**
+ * SERVICE d'exploitation du bulletin : il choisit les roulements de la
+ * rubrique D (table `roulements`). Choisi dans l'onglet, gardé dans
+ * `bulletins.service`.
+ */
+export type ServiceBulletin = 'hiver' | 'petit-service' | 'grand-service';
+
+export const SERVICES_BULLETIN: readonly ServiceBulletin[] = [
+  'hiver',
+  'petit-service',
+  'grand-service',
+];
+
+/** Un train d'une entrée de la table des roulements. */
+export interface TrainRoulement {
+  numero: number;
+  /** Montée par défaut ; descente possible (TRAIN 20 du samedi d'hiver). */
+  sens: Sens;
+}
+
+/**
+ * Une entrée de la table RÉGLABLE « roulement → train(s) » (table
+ * `roulements`) : un libellé fixe du service (« R1-CB1 », « OL ») et la
+ * liste ORDONNÉE de ses trains — le premier qui circule ce jour-là fait la
+ * phrase de la rubrique D.
+ */
+export interface Roulement {
+  service: ServiceBulletin;
+  libelle: string;
+  /** Rang de la ligne dans la rubrique D. */
+  ordre: number;
+  trains: TrainRoulement[];
+  maj_le?: string;
+  maj_par?: string | null;
+}
+
+/** Ce que l'humain a saisi ou forcé pour UNE date (table `bulletins`). */
+export interface SaisieBulletin {
+  /** « AAAA-MM-JJ », jour du bulletin. */
+  date: string;
+  /** Rubrique E : consignes par équipe. */
+  consignes: Partial<Record<EquipeConsigne, Consigne[]>>;
+  /** Rubrique F : note libre par train, clé = numéro du train. */
+  notes_trains: Record<string, string>;
+  /** Service du jour (rubrique D) ; null = pas encore choisi. */
+  service: ServiceBulletin | null;
+  /**
+   * Rubrique D, clé = libellé du roulement (« OL », « R1-CB1 »…). Pour une
+   * ligne LIBRE (OL, PM1/PM2, RV, Voie), c'est le texte de base — la phrase
+   * d'un train de la table s'y AJOUTE, sans l'écraser (« Ouverture de ligne
+   * avec D31 + Étrave »). Pour un roulement R*, c'est une réécriture
+   * complète, marquée « diffère de l'affichage » si elle s'en écarte.
+   */
+  lignes_d: Record<string, string>;
+  /** Rubrique A : surcharges, clé = ligne d'équipage. */
+  equipage: Partial<Record<LigneEquipage, string>>;
+  /** Rubrique B : texte réécrit à la main ; null = texte généré. */
+  texte_b: string | null;
+  /** Initiales du rédacteur (nom du fichier exporté). */
+  redacteur: string | null;
+  /** Dernier export — `exporte_par` est posé par la base depuis le jeton. */
+  exporte_le: string | null;
+  exporte_par?: string | null;
+  export_instantane: InstantaneTrain[] | null;
+  maj_le?: string;
+  maj_par?: string | null;
+}

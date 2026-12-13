@@ -4235,3 +4235,141 @@ body.en-apercu {
 .sim-liens-groupe a {
   color: var(--bleu);
 }
+
+/* ---------------------------------------------------------------------------
+   BULLETIN JOURNALIER (src/pages/onglet-bulletin.ts)
+   Le DÉDUIT (affichage, planning) se lit en italique couleur secondaire ; le
+   SAISI en romain, couleur du texte. La couleur reste une information :
+   ambre pour « diffère », rouge pour une consigne nouvelle — comme sur le
+   Word, où la consigne nouvelle sort en rouge.
+   --------------------------------------------------------------------------- */
+.bj-barre {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: flex-end;
+  padding: 0 18px 12px;
+}
+
+.bj-barre label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--sec);
+}
+
+.bj-barre #bj-initiales {
+  width: 6em;
+}
+
+.carte > .note,
+.bj-tete .note {
+  margin: 0 18px 10px;
+}
+
+.bj-depot code {
+  font-size: 12px;
+}
+
+.bj-alerte {
+  color: var(--alerte);
+  background: var(--alerte-bg);
+  padding: 6px 10px;
+}
+
+.bj-avert {
+  color: var(--retard);
+  background: var(--retard-bg);
+  padding: 6px 10px;
+}
+
+.bj-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.bj-table th,
+.bj-table td {
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--bord);
+  text-align: left;
+  vertical-align: top;
+}
+
+.bj-table tbody th {
+  width: 13em;
+  white-space: nowrap;
+}
+
+.bj-table input[type='text'],
+.bj-corps textarea,
+.bj-consigne textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+}
+
+.bj-deduit,
+.bj-deduit-exemple,
+.bj-table input.bj-deduit,
+.bj-corps textarea.bj-deduit {
+  /* Spécificité au moins égale à `.bj-table input[type='text']`, dont le
+     `font: inherit` remettrait sinon le romain. */
+  font-style: italic;
+  color: var(--sec);
+}
+
+.bj-differe {
+  display: inline-block;
+  color: var(--retard);
+  background: var(--retard-bg);
+  padding: 2px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  margin-right: 6px;
+}
+
+.bj-imprime {
+  font-size: 12px;
+  color: var(--sec);
+  margin-top: 3px;
+}
+
+.bj-corps {
+  padding: 0 18px 14px;
+}
+
+.bj-equipe h3,
+.bj-roulements h3 {
+  font-size: 15px;
+  margin: 12px 0 6px;
+  color: var(--titre);
+}
+
+.bj-consigne {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 8px;
+  align-items: start;
+  margin-bottom: 6px;
+}
+
+.bj-consigne.nouvelle textarea {
+  color: var(--alerte);
+  border-left: 3px solid var(--alerte);
+}
+
+.bj-roulements {
+  padding: 8px 18px 14px;
+}
+
+.bj-roulements summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--titre);
+}
+
+.bj-compte-rendu ul {
+  margin: 6px 0 8px 18px;
+}

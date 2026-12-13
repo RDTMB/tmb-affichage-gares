@@ -2002,6 +2002,8 @@ const LIBELLE_ONGLET: Record<Onglet, string> = {
   // complets » tiendraient dans la barre, mais pas au téléphone, où les neuf
   // onglets défilent horizontalement.
   affluence: 'Places',
+  // Libellé demandé par l'exploitant (13/12/2026), en entier.
+  bulletin: 'Bulletin journalier',
   horaires: 'Horaires',
   bandeau: 'Bandeau',
   medias: 'Médias',

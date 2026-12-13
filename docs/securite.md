@@ -60,6 +60,7 @@ contournerait l'interface se heurte aux mêmes politiques. Ce que chaque rôle p
 | `ecrans` (rechargement, veille du poste) | — | — | ✔ | — | ✔ |
 | `ecrans` (déclarer, oublier, changer de gare) | — | — | — | — | ✔ |
 | `publications` (journal des publications) | — | ✔ | ✔ | ✔ | ✔ |
+| `planning_affectations`, `bulletins`, `roulements` (bulletin journalier) | — (ni lecture ni écriture) | lecture seule | ✔ | ✔ | — (rien, pas même la lecture) |
 | `journal_exploitation` | écrit par déclencheur uniquement | | | | |
 
 Trois droits sont **délibérément partagés** avec l'exploitation — grilles, rechargement d'un
@@ -107,6 +108,17 @@ select p.email, array_agg(pr.role order by pr.role)
   from profils p join profils_roles pr using (user_id)
  group by p.email;
 ```
+
+**Bulletin journalier — trois tables FERMÉES à `anon`** _(13/12/2026, docs/01 §2.13)_.
+`planning_affectations` porte les noms du personnel tels qu'écrits dans le planning
+d'exploitation ; `bulletins` et `roulements` le travail de l'exploitation. Les écrans de gare ne
+doivent jamais pouvoir lire un nom : `revoke all … from anon` sur les trois, aucune politique
+publique, aucun `grant` à `anon` (verrouillé par `src/data/securite.test.ts`, éprouvé par
+`supabase/tests/roles-rls.sql` §4 ter). Lecture : admin, supervision, caisse (`bulletin.lire`) ;
+écriture : admin et supervision (`bulletin`) ; le technique seul ne voit rien. Les signatures
+(`importe_par`, `maj_par`, `exporte_par`) sont posées par déclencheur depuis le jeton, jamais par
+le client. Le dépôt étant public, les fixtures de test du planning sont **anonymisées**
+(AGENT 01…), et le gabarit Word ne porte aucun nom, métadonnées comprises.
 
 **Lecture publique assumée.** Les tables d'affichage sont lisibles anonymement (`anon SELECT`) :
 les écrans lisent sans compte. C'est un choix, pas un oubli — leur contenu est destiné au public.

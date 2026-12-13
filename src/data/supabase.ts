@@ -54,7 +54,13 @@ import type {
   FiltreJournal,
 } from '../core/types';
 import { GARE_DEBUT_DEFAUT, GARE_FIN_DEFAUT, horsGrille } from '../core/types';
-import type { NatureCirculation } from '../core/types';
+import type {
+  AffectationPlanning,
+  NatureCirculation,
+  Roulement,
+  SaisieBulletin,
+  TrainRoulement,
+} from '../core/types';
 import { ROLES, aLeDroit } from '../core/roles';
 import { paramsAvecCorrections } from '../core/params';
 import type { CorrectionParam } from '../core/params';
@@ -624,6 +630,49 @@ export class SupabaseProvider implements DataProvider {
       .from('affluence')
       .upsert({ date, numero, niveau }, { onConflict: 'date,numero' });
     verifie(error);
+  }
+
+  // --- Bulletin journalier ------------------------------------------------
+  // Implémentation dans ./bulletin-supabase, chargée À LA DEMANDE : cette
+  // classe entre dans les bundles des écrans, qui n'appellent jamais ces
+  // méthodes (tables fermées à `anon`). Ne garder ici que la délégation.
+  private bulletin(): Promise<typeof import('./bulletin-supabase')> {
+    return import('./bulletin-supabase');
+  }
+
+  async listAffectationsPlanning(du: string, au: string): Promise<AffectationPlanning[]> {
+    return (await this.bulletin()).listAffectationsPlanning(this.client, du, au);
+  }
+
+  async remplacerAffectationsPlanning(
+    dates: string[],
+    lignes: AffectationPlanning[],
+  ): Promise<void> {
+    return (await this.bulletin()).remplacerAffectationsPlanning(this.client, dates, lignes);
+  }
+
+  async getBulletin(date: string): Promise<SaisieBulletin | null> {
+    return (await this.bulletin()).getBulletin(this.client, date);
+  }
+
+  async getBulletinPrecedent(date: string): Promise<SaisieBulletin | null> {
+    return (await this.bulletin()).getBulletinPrecedent(this.client, date);
+  }
+
+  async saveBulletin(b: SaisieBulletin): Promise<void> {
+    return (await this.bulletin()).saveBulletin(this.client, b);
+  }
+
+  async listRoulements(): Promise<Roulement[]> {
+    return (await this.bulletin()).listRoulements(this.client);
+  }
+
+  async saveRoulement(
+    service: Roulement['service'],
+    libelle: string,
+    trains: TrainRoulement[],
+  ): Promise<void> {
+    return (await this.bulletin()).saveRoulement(this.client, service, libelle, trains);
   }
 
   async getMedias(gare: GareId): Promise<Media[]> {
