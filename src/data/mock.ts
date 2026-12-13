@@ -304,7 +304,7 @@ const UTILISATEURS_DEMO: User[] = [
 ];
 
 /** État persistant partagé entre onglets. */
-interface EtatMock {
+export interface EtatMock {
   jours: Record<
     string,
     {
@@ -949,88 +949,45 @@ export class MockProvider implements DataProvider {
   }
 
   // --- Bulletin journalier ------------------------------------------------
-  // Le mock refuse ce que la base refuserait : lecture `bulletin.lire`,
-  // écriture `bulletin` (politiques « roles: planning / bulletins /
-  // roulements »). Les valeurs initiales des roulements sont chargées À LA
-  // DEMANDE : ce fichier entre dans les bundles des écrans, le module du
-  // bulletin ne doit pas les suivre.
-
-  private exigeBulletin(ecriture: boolean): void {
-    const roles = this.rolesDeLaSession();
-    if (!aLeDroit(roles, ecriture ? 'bulletin' : 'bulletin.lire')) {
-      throw new Error(
-        ecriture
-          ? 'Droit « bulletin » requis (admin ou supervision).'
-          : 'Droit « bulletin.lire » requis.',
-      );
-    }
+  // Implémentation dans ./bulletin-mock, chargée À LA DEMANDE : ce fichier
+  // entre dans les bundles des écrans, qui n'appellent jamais ces méthodes.
+  // Le mock refuse ce que la base refuserait (lecture `bulletin.lire`,
+  // écriture `bulletin`).
+  private async bulletin(): Promise<import('./bulletin-mock').AccesBulletinMock> {
+    const { accesBulletinMock } = await import('./bulletin-mock');
+    return accesBulletinMock({
+      litEtat,
+      ecritEtat,
+      emailSession,
+      roles: () => this.rolesDeLaSession(),
+    });
   }
 
   async listAffectationsPlanning(du: string, au: string): Promise<AffectationPlanning[]> {
-    this.exigeBulletin(false);
-    return (litEtat().planning ?? [])
-      .filter((a) => a.date >= du && a.date <= au)
-      .sort((a, b) => a.date.localeCompare(b.date) || a.rang - b.rang);
+    return (await this.bulletin()).listAffectationsPlanning(du, au);
   }
 
   async remplacerAffectationsPlanning(
     dates: string[],
     lignes: AffectationPlanning[],
   ): Promise<void> {
-    this.exigeBulletin(true);
-    const etat = litEtat();
-    const visees = new Set(dates);
-    const importe_le = new Date().toISOString();
-    etat.planning = [
-      ...(etat.planning ?? []).filter((a) => !visees.has(a.date)),
-      ...lignes
-        .filter((l) => visees.has(l.date))
-        .map((l) => ({ ...l, importe_le, importe_par: emailSession() })),
-    ];
-    ecritEtat(etat);
+    return (await this.bulletin()).remplacerAffectationsPlanning(dates, lignes);
   }
 
   async getBulletin(date: string): Promise<SaisieBulletin | null> {
-    this.exigeBulletin(false);
-    return litEtat().bulletins?.[date] ?? null;
+    return (await this.bulletin()).getBulletin(date);
   }
 
   async getBulletinPrecedent(date: string): Promise<SaisieBulletin | null> {
-    this.exigeBulletin(false);
-    const avant = Object.keys(litEtat().bulletins ?? {})
-      .filter((d) => d < date)
-      .sort();
-    const derniere = avant[avant.length - 1];
-    return derniere ? (litEtat().bulletins?.[derniere] ?? null) : null;
+    return (await this.bulletin()).getBulletinPrecedent(date);
   }
 
   async saveBulletin(b: SaisieBulletin): Promise<void> {
-    this.exigeBulletin(true);
-    const etat = litEtat();
-    etat.bulletins ??= {};
-    const avant = etat.bulletins[b.date];
-    const qui = emailSession();
-    etat.bulletins[b.date] = {
-      ...b,
-      maj_le: new Date().toISOString(),
-      maj_par: qui,
-      // Même règle que le déclencheur `bulletin_signe`.
-      exporte_par:
-        b.exporte_le === null
-          ? null
-          : b.exporte_le !== avant?.exporte_le
-            ? qui
-            : (avant?.exporte_par ?? null),
-    };
-    ecritEtat(etat);
+    return (await this.bulletin()).saveBulletin(b);
   }
 
   async listRoulements(): Promise<Roulement[]> {
-    this.exigeBulletin(false);
-    const regles = litEtat().roulements;
-    if (regles) return regles;
-    const { ROULEMENTS_INITIAUX } = await import('../core/roulements');
-    return ROULEMENTS_INITIAUX.map((r) => ({ ...r, trains: [...r.trains] }));
+    return (await this.bulletin()).listRoulements();
   }
 
   async saveRoulement(
@@ -1038,16 +995,7 @@ export class MockProvider implements DataProvider {
     libelle: string,
     trains: TrainRoulement[],
   ): Promise<void> {
-    this.exigeBulletin(true);
-    const roulements = await this.listRoulements();
-    const cible = roulements.find((r) => r.service === service && r.libelle === libelle);
-    if (!cible) throw new Error(`Roulement « ${libelle} » inconnu pour ce service.`);
-    cible.trains = trains;
-    cible.maj_le = new Date().toISOString();
-    cible.maj_par = emailSession();
-    const etat = litEtat();
-    etat.roulements = roulements;
-    ecritEtat(etat);
+    return (await this.bulletin()).saveRoulement(service, libelle, trains);
   }
 
   async getMedias(gare: GareId): Promise<Media[]> {

@@ -1572,6 +1572,33 @@ function badgesRoles(liste: readonly Role[]): string {
     .join('');
 }
 
+/**
+ * Onglet « Bulletin journalier » : son module (et, derrière lui, l'écriture
+ * Word et le lecteur Excel) n'est chargé qu'au premier clic. Le reste de la
+ * supervision n'en porte pas un octet.
+ */
+let ongletBulletin: Promise<{ ouvrir(): Promise<void> }> | null = null;
+
+async function ouvreBulletin(): Promise<void> {
+  ongletBulletin ??= import('./onglet-bulletin').then(({ initOngletBulletin }) =>
+    initOngletBulletin({
+      provider,
+      racine: $('bulletin-racine'),
+      toast,
+      erreurVersToast,
+      roles: () => roles,
+      profil: () => profilConnecte,
+      dateDecalee: dateISO,
+    }),
+  );
+  try {
+    await (await ongletBulletin).ouvrir();
+  } catch (erreur) {
+    ongletBulletin = null;
+    erreurVersToast(erreur);
+  }
+}
+
 function initOnglets(): void {
   // `[data-t]` : le bouton rond du thème vit AUSSI dans la barre, et n'est
   // pas un onglet — ni ce clic ni la visibilité par rôle ne le concernent.
@@ -1590,6 +1617,7 @@ function initOnglets(): void {
       if (b.dataset.t === 'bandeau' && params) {
         majApercuTicker(vitesseTickerValide(params.vitesse_ticker_px_s));
       }
+      if (b.dataset.t === 'bulletin') void ouvreBulletin();
     });
   });
 }

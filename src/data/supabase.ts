@@ -127,29 +127,6 @@ function traduitErreurMotDePasse(message: string): string {
   return message;
 }
 
-/** Ligne de `bulletins` → saisie, objets JSON assainis (une colonne nulle vaut vide). */
-function saisieDepuisLigne(l: Record<string, unknown>): SaisieBulletin {
-  const objet = <T>(v: unknown): T =>
-    (v !== null && typeof v === 'object' && !Array.isArray(v) ? v : {}) as T;
-  return {
-    date: String(l.date),
-    service: (l.service as SaisieBulletin['service']) ?? null,
-    consignes: objet(l.consignes),
-    notes_trains: objet(l.notes_trains),
-    lignes_d: objet(l.lignes_d),
-    equipage: objet(l.equipage),
-    texte_b: (l.texte_b as string | null) ?? null,
-    redacteur: (l.redacteur as string | null) ?? null,
-    exporte_le: (l.exporte_le as string | null) ?? null,
-    exporte_par: (l.exporte_par as string | null) ?? null,
-    export_instantane: Array.isArray(l.export_instantane)
-      ? (l.export_instantane as SaisieBulletin['export_instantane'])
-      : null,
-    maj_le: (l.maj_le as string | undefined) ?? undefined,
-    maj_par: (l.maj_par as string | null) ?? null,
-  };
-}
-
 function verifie(erreur: { message: string } | null): void {
   if (erreur) throw new Error(erreur.message);
 }
@@ -656,127 +633,38 @@ export class SupabaseProvider implements DataProvider {
   }
 
   // --- Bulletin journalier ------------------------------------------------
-  // Tables fermées à `anon` : ces lectures n'ont de sens qu'en supervision
-  // connectée (droit `bulletin.lire`). Un écran de gare ne les appelle pas.
+  // Implémentation dans ./bulletin-supabase, chargée À LA DEMANDE : cette
+  // classe entre dans les bundles des écrans, qui n'appellent jamais ces
+  // méthodes (tables fermées à `anon`). Ne garder ici que la délégation.
+  private bulletin(): Promise<typeof import('./bulletin-supabase')> {
+    return import('./bulletin-supabase');
+  }
 
   async listAffectationsPlanning(du: string, au: string): Promise<AffectationPlanning[]> {
-    const { data, error } = await this.client
-      .from('planning_affectations')
-      .select('date, nom, section, code, formation, rang, source, importe_le, importe_par')
-      .gte('date', du)
-      .lte('date', au)
-      .order('date')
-      .order('rang');
-    verifie(error);
-    return (data ?? []) as AffectationPlanning[];
+    return (await this.bulletin()).listAffectationsPlanning(this.client, du, au);
   }
 
   async remplacerAffectationsPlanning(
     dates: string[],
     lignes: AffectationPlanning[],
   ): Promise<void> {
-    if (dates.length === 0) return;
-    // Pas de fonction RPC (aucune fonction `public` hors liste, cf.
-    // securite.test.ts) : relire, supprimer, insérer — et RESTAURER ce qu'on
-    // a relu si l'insertion échoue, pour qu'une coupure ne vide jamais des
-    // dates sans leur rendre leurs lignes.
-    const table = this.client.from('planning_affectations');
-    const colonnes = 'date, nom, section, code, formation, rang, source';
-    const avant = await table.select(colonnes).in('date', dates);
-    verifie(avant.error);
-    const suppression = await this.client.from('planning_affectations').delete().in('date', dates);
-    verifie(suppression.error);
-    const aEcrire = lignes.map(({ date, nom, section, code, formation, rang, source }) => ({
-      date,
-      nom,
-      section,
-      code,
-      formation,
-      rang,
-      source: source ?? null,
-    }));
-    const insertion =
-      aEcrire.length > 0
-        ? await this.client.from('planning_affectations').insert(aEcrire)
-        : { error: null };
-    if (insertion.error) {
-      if ((avant.data ?? []).length > 0) {
-        await this.client.from('planning_affectations').insert(avant.data ?? []);
-      }
-      verifie(insertion.error);
-    }
-    // RLS FILTRE sans lever : une suppression refusée « réussit » sur zéro
-    // ligne. On relit donc ce qui est en base pour ne jamais annoncer un
-    // import qui n'a pas eu lieu.
-    const apres = await this.client
-      .from('planning_affectations')
-      .select('date', { count: 'exact', head: true })
-      .in('date', dates);
-    verifie(apres.error);
-    if ((apres.count ?? 0) !== aEcrire.length) {
-      throw new Error(
-        `Import incomplet : ${apres.count ?? 0} affectation(s) en base pour ${aEcrire.length} lue(s). Droits insuffisants ?`,
-      );
-    }
+    return (await this.bulletin()).remplacerAffectationsPlanning(this.client, dates, lignes);
   }
 
   async getBulletin(date: string): Promise<SaisieBulletin | null> {
-    const { data, error } = await this.client
-      .from('bulletins')
-      .select('*')
-      .eq('date', date)
-      .maybeSingle();
-    verifie(error);
-    return data ? saisieDepuisLigne(data as Record<string, unknown>) : null;
+    return (await this.bulletin()).getBulletin(this.client, date);
   }
 
   async getBulletinPrecedent(date: string): Promise<SaisieBulletin | null> {
-    const { data, error } = await this.client
-      .from('bulletins')
-      .select('*')
-      .lt('date', date)
-      .order('date', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    verifie(error);
-    return data ? saisieDepuisLigne(data as Record<string, unknown>) : null;
+    return (await this.bulletin()).getBulletinPrecedent(this.client, date);
   }
 
   async saveBulletin(b: SaisieBulletin): Promise<void> {
-    // Les signatures (maj_par, exporte_par) ne sont PAS envoyées : le
-    // déclencheur les pose depuis le jeton, et elles ne nous sont pas
-    // accordées en écriture.
-    const { data, error } = await this.client
-      .from('bulletins')
-      .upsert(
-        {
-          date: b.date,
-          service: b.service,
-          consignes: b.consignes,
-          notes_trains: b.notes_trains,
-          lignes_d: b.lignes_d,
-          equipage: b.equipage,
-          texte_b: b.texte_b,
-          redacteur: b.redacteur,
-          exporte_le: b.exporte_le,
-          export_instantane: b.export_instantane,
-        },
-        { onConflict: 'date' },
-      )
-      .select('date');
-    verifie(error);
-    if (!data || data.length === 0)
-      throw new Error('Bulletin non enregistré : droits insuffisants.');
+    return (await this.bulletin()).saveBulletin(this.client, b);
   }
 
   async listRoulements(): Promise<Roulement[]> {
-    const { data, error } = await this.client
-      .from('roulements')
-      .select('service, libelle, ordre, trains, maj_le, maj_par')
-      .order('service')
-      .order('ordre');
-    verifie(error);
-    return (data ?? []) as Roulement[];
+    return (await this.bulletin()).listRoulements(this.client);
   }
 
   async saveRoulement(
@@ -784,18 +672,7 @@ export class SupabaseProvider implements DataProvider {
     libelle: string,
     trains: TrainRoulement[],
   ): Promise<void> {
-    const { data, error } = await this.client
-      .from('roulements')
-      .update({ trains })
-      .eq('service', service)
-      .eq('libelle', libelle)
-      .select('libelle');
-    verifie(error);
-    if (!data || data.length === 0) {
-      throw new Error(
-        `Roulement « ${libelle} » non enregistré : droits insuffisants ou libellé inconnu.`,
-      );
-    }
+    return (await this.bulletin()).saveRoulement(this.client, service, libelle, trains);
   }
 
   async getMedias(gare: GareId): Promise<Media[]> {
