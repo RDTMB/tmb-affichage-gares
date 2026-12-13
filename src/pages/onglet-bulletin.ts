@@ -488,8 +488,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       const el = document.getElementById(focus);
       if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
         el.focus();
-        const n = el.value.length;
-        el.setSelectionRange?.(n, n);
+        curseurEnFin(el);
       }
     }
   }
@@ -797,4 +796,24 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   }
 
   return { ouvrir };
+}
+
+/**
+ * Types d'<input> qui admettent une sélection de texte (norme HTML). Les
+ * autres — date, number, email… — LÈVENT une exception sur
+ * `setSelectionRange` : l'appel optionnel ne protège pas, la méthode existe.
+ * Défaut du 13/12/2026 : choisir la date du bulletin affichait « Lecture
+ * impossible ».
+ */
+const TYPES_AVEC_SELECTION = new Set(['text', 'search', 'url', 'tel', 'password', 'textarea']);
+
+/** Remet le curseur en fin de texte, sur les seuls champs qui l'admettent. */
+export function curseurEnFin(el: {
+  type: string;
+  value: string;
+  setSelectionRange?: (debut: number, fin: number) => void;
+}): void {
+  if (!TYPES_AVEC_SELECTION.has(el.type)) return;
+  const n = el.value.length;
+  el.setSelectionRange?.(n, n);
 }
