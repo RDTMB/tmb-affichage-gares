@@ -111,12 +111,23 @@ import {
   stageCirculation,
   videDate,
   type BrouillonCirculations,
+  type BrouillonMachines,
   type BrouillonSection,
   type BrouillonSupSupprimes,
   type BrouillonMessages,
   type BrouillonTerminus,
 } from './brouillon';
 import { poseFavicon } from './favicon';
+import { attribueMachines, changementsDeRames } from '../core/machines-du-jour';
+import {
+  brancheChoixMachines,
+  htmlChoixMachines,
+  listeApresGeste,
+  memesMachines,
+  texteConfirmationMachines,
+  type GesteMachines,
+  type VueChoixMachines,
+} from './choix-machines';
 import { poseMarquePreversion } from './preversion';
 import nouveautes from 'virtual:nouveautes';
 import { libelleVersion, lireVersionApp } from '../core/version';
@@ -412,6 +423,11 @@ const brouillonSupNeufs: BrouillonSupSupprimes = new Map();
 const brouillonTerminus: BrouillonTerminus = new Map();
 /** Section exploitée (travaux) en attente de publication, par date. */
 const brouillonSection: BrouillonSection = new Map();
+/**
+ * MACHINES DU JOUR en attente, par date. Les rames qu'elles recalculent sont
+ * dans `brouillonCirc` : les deux partent ensemble au clic sur « Publier ».
+ */
+const brouillonMachines: BrouillonMachines = new Map();
 const brouillonMessages: BrouillonMessages = new Map();
 let brouillonParams: Partial<Params> = {};
 
@@ -468,6 +484,7 @@ function rafraichitJourEffectif(): void {
       brouillonTerminus,
       brouillonSupSupprimes,
       brouillonSection,
+      brouillonMachines,
     );
 }
 
@@ -491,6 +508,7 @@ function nbEnAttente(): number {
     brouillonCirc.size +
     brouillonTerminus.size +
     brouillonSection.size +
+    brouillonMachines.size +
     brouillonMessages.size +
     Object.keys(brouillonParams).length
   );
@@ -502,6 +520,7 @@ function rienEnAttente(): boolean {
     brouillonCirc.size === 0 &&
     brouillonTerminus.size === 0 &&
     brouillonSection.size === 0 &&
+    brouillonMachines.size === 0 &&
     brouillonMessages.size === 0 &&
     Object.keys(brouillonParams).length === 0
   );
@@ -570,6 +589,7 @@ function datesPubliables(): string[] {
       ...brouillonCirc.keys(),
       ...brouillonTerminus.keys(),
       ...brouillonSection.keys(),
+      ...brouillonMachines.keys(),
     ]),
   ];
 }
@@ -588,6 +608,7 @@ function joursEffectifs(): JourPubliable[] {
             brouillonTerminus,
             brouillonSupSupprimes,
             brouillonSection,
+            brouillonMachines,
           )
         : null,
     };
@@ -1589,6 +1610,17 @@ async function ouvreBulletin(): Promise<void> {
       roles: () => roles,
       profil: () => profilConnecte,
       dateDecalee: dateISO,
+      // MACHINES DU JOUR : le contrôle de la rubrique C est servi par la
+      // supervision — même brouillon, même barre « Publier ».
+      machines: {
+        vue: (base) => {
+          // La date du bulletin n'est pas forcément celle de Circulations :
+          // sa journée EN BASE sert de référence aux écarts de la barre.
+          if (base.date !== dateSel) joursPublies.set(base.date, copieJour(base));
+          return vueMachines(base);
+        },
+        geste: (base, g) => gesteMachines(base, g),
+      },
     }),
   );
   try {
@@ -1954,6 +1986,152 @@ const rendBlocSection = (): void => {
   $('bandeau-report').textContent = bandeau ?? '';
 };
 
+// -------------------------------------------------------------------------
+// MACHINES DU JOUR (13/12/2026) — choix ORDONNÉ des machines qui roulent ;
+// les rames de TOUTE la journée se recalculent par la règle « première
+// revenue au Fayet » (src/core/machines-du-jour.ts). Le même contrôle vit
+// dans la rubrique C du bulletin : les deux passent par ICI, donc par le
+// même brouillon et la même barre « Publier ».
+// -------------------------------------------------------------------------
+
+/** Journée effective (base + brouillon) d'une journée lue en base. */
+function jourEffectifDe(base: Jour): Jour {
+  if (base.date === dateSel && jour && jour.date === dateSel && !enApercu()) return jour;
+  return appliqueBrouillonJour(
+    base,
+    brouillonCirc,
+    brouillonTerminus,
+    brouillonSupSupprimes,
+    brouillonSection,
+    brouillonMachines,
+  );
+}
+
+/** Le brouillon change-t-il une rame de cette journée ? */
+function ramesModifiees(base: Jour, effectif: Jour): boolean {
+  const publiees = new Map(base.circulations.map((c) => [c.numero, c.rame]));
+  return effectif.circulations.some(
+    (c) => publiees.has(c.numero) && publiees.get(c.numero) !== c.rame,
+  );
+}
+
+/** Pourquoi le contrôle est inerte ; undefined = il ne l'est pas. */
+function raisonMachinesInertes(effectif: Jour): string | undefined {
+  if (!peutModifierCirculations())
+    return 'Choisir les machines du jour demande le droit « circulations » (supervision).';
+  if (effectif.hors_saison === true) return 'Aucun service ne circule à cette date.';
+  if (effectif.enregistre === false)
+    return 'Journée pas encore ouverte : ouvrez-la dans l’onglet Circulations.';
+  if (enApercu()) return 'Aperçu « voir comme » : lecture seule.';
+  return undefined;
+}
+
+/** Ce que le contrôle affiche pour une journée lue en base. */
+function vueMachines(base: Jour): VueChoixMachines {
+  const effectif = jourEffectifDe(base);
+  const grille = grillePourJour(grilles, effectif);
+  const choisies = effectif.machines ?? null;
+  const raison = raisonMachinesInertes(effectif);
+  return {
+    choisies,
+    machines: params?.machines ?? [],
+    lectureSeule: raison !== undefined,
+    raisonLectureSeule: raison,
+    nonPubliees: brouillonMachines.has(base.date) || ramesModifiees(base, effectif),
+    alertes:
+      grille && choisies && choisies.length > 0 && effectif.hors_saison !== true
+        ? attribueMachines(grille, effectif, choisies).alertes
+        : [],
+  };
+}
+
+/**
+ * Propose une liste de machines (ou un recalcul avec la même) pour la
+ * journée `base` (état EN BASE) : confirmation qui liste chaque rame qui
+ * change, puis mise EN ATTENTE de la liste et des rames — rien n'est écrit,
+ * tout part au clic sur « Publier » (règle du 29/08). Renvoie true si
+ * quelque chose a été mis en attente ; l'appelant re-rend dans tous les cas
+ * (un choix annulé doit remettre le sélecteur à sa valeur).
+ */
+function proposeMachines(base: Jour, apres: string[] | null, recalcul: boolean): boolean {
+  const effectif = jourEffectifDe(base);
+  if (raisonMachinesInertes(effectif) !== undefined) return false;
+  const grille = grillePourJour(grilles, effectif);
+  if (!grille) {
+    toast('⚠ Aucune grille pour cette date : rien à recalculer');
+    return false;
+  }
+  const date = base.date;
+  const poseListe = (liste: string[] | null): void => {
+    if (memesMachines(base.machines ?? null, liste)) brouillonMachines.delete(date);
+    else brouillonMachines.set(date, liste);
+  };
+  if (apres === null || apres.length === 0) {
+    if (
+      !window.confirm(
+        'Retirer les machines du jour ?\n\nLes rames de la journée restent telles quelles. Rien n’atteint les écrans avant « Publier ».',
+      )
+    )
+      return false;
+    poseListe(null);
+    rafraichitJourEffectif();
+    bumpEnAttente(`machines du jour ${date} retirées (en attente)`);
+    return true;
+  }
+  const attribution = attribueMachines(grille, effectif, apres);
+  const changements = changementsDeRames(effectif, attribution);
+  if (
+    !window.confirm(
+      texteConfirmationMachines({
+        avant: effectif.machines ?? null,
+        apres,
+        changements,
+        alertes: attribution.alertes,
+        recalcul,
+      }),
+    )
+  )
+    return false;
+  poseListe(apres);
+  for (const ch of changements) {
+    const c = effectif.circulations.find((x) => x.numero === ch.numero);
+    if (c) stageCirculation(brouillonCirc, { ...c, rame: ch.apres });
+  }
+  rafraichitJourEffectif();
+  bumpEnAttente(
+    `machines du jour ${date} : ${apres.join(', ')} — ${changements.length} rame(s) recalculée(s) (en attente)`,
+  );
+  toast(
+    changements.length === 0
+      ? 'Machines du jour en attente de publication (aucune rame ne change)'
+      : `${changements.length} rame(s) recalculée(s), en attente de publication`,
+  );
+  return true;
+}
+
+/**
+ * Geste sur le contrôle, d'où qu'il vienne (Circulations ou bulletin) :
+ * `base` est la journée EN BASE de la date concernée.
+ */
+function gesteMachines(base: Jour, g: GesteMachines | 'recalcule'): void {
+  const effectif = jourEffectifDe(base);
+  const actuelles = effectif.machines ?? null;
+  if (g === 'recalcule') {
+    proposeMachines(base, actuelles, true);
+  } else {
+    const apres = listeApresGeste(actuelles, params?.machines ?? [], g);
+    if (!memesMachines(apres, actuelles)) proposeMachines(base, apres, false);
+  }
+  // Re-rendu dans TOUS les cas : un choix annulé remet le sélecteur à sa valeur.
+  if (base.date === dateSel) rendreCirculations();
+}
+
+/** Geste sur le contrôle de l'onglet Circulations. */
+function gesteMachinesCirculations(g: GesteMachines | 'recalcule'): void {
+  if (!jour || jour.date !== dateSel) return;
+  gesteMachines(joursPublies.get(dateSel) ?? jour, g);
+}
+
 /** Met la section en attente de publication et rafraîchit tout ce qui en dépend. */
 
 function rendreCirculations(): void {
@@ -2059,6 +2237,12 @@ function rendreCirculations(): void {
   ($('msg-troncon-fr') as HTMLInputElement).disabled = horsSaison || lectureSeule;
   ($('msg-troncon-en') as HTMLInputElement).disabled = horsSaison || lectureSeule;
 
+  // Machines du jour : en tête de l'onglet, rendues sur la journée EN BASE
+  // (pour dire « non publiées ») et sa vue effective (brouillon compris).
+  $('bloc-machines').innerHTML = horsSaison
+    ? ''
+    : htmlChoixMachines(vueMachines(joursPublies.get(dateSel) ?? jour), 'cm');
+
   // Action groupée sur les facultatifs + avertissement de rotation
   const btnFac = $('btn-facultatifs') as HTMLButtonElement;
   const groupe = actionGroupeeFacultatifs(jour.circulations, dateSel);
@@ -2158,6 +2342,10 @@ function stageCirculationEtRafraichit(c: Circulation, detail: string): void {
 
 function initCirculations(): void {
   brancheBarreDate('');
+  brancheChoixMachines($('bloc-machines'), {
+    geste: (g) => gesteMachinesCirculations(g),
+    recalcule: () => gesteMachinesCirculations('recalcule'),
+  });
   // Action groupée sur les trains facultatifs de la journée affichée.
   // Même chemin d'écriture que les modifications unitaires : la journée est
   // créée si besoin et le nombre de lignes réellement écrites est contrôlé.
@@ -2910,6 +3098,7 @@ function initCirculations(): void {
           brouillonSupSupprimes,
           brouillonSupNeufs,
         );
+        brouillonMachines.delete(dateSel);
         return rechargeJour();
       })
       .then(() => {
@@ -5627,6 +5816,19 @@ async function publieLeBrouillon(): Promise<boolean> {
     }
   }
 
+  // MACHINES DU JOUR avant les circulations : la liste et les rames qu'elle a
+  // recalculées partent dans la même publication ; si la liste échoue, les
+  // rames partent quand même (elles sont ce que l'agent a relu), et la liste
+  // reste en attente, dite dans le bandeau des causes.
+  for (const [date, machines] of [...brouillonMachines.entries()]) {
+    try {
+      await provider.setMachinesJour(date, machines);
+      brouillonMachines.delete(date);
+    } catch (erreur) {
+      echoue(`machines du jour du ${date}`, erreur);
+    }
+  }
+
   for (const [date, parNumero] of [...brouillonCirc.entries()]) {
     // Rotations sup NEUVES → creerTrainSup (insert des deux lignes) ; tout le
     // reste, modification d'un renfort déjà en base comprise → écriture
@@ -5759,6 +5961,8 @@ function initPublication(): void {
         return chargeTout()
           .then(() => {
             rendreTout();
+            // Le bulletin lit la journée PUBLIÉE : ouvert, il se relit.
+            if (ongletBulletin && $('t-bulletin').classList.contains('on')) void ouvreBulletin();
             return provider.logPublication(resume);
           })
           .then(() => provider.dernierePublication().catch(() => null))

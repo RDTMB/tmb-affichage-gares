@@ -11,8 +11,14 @@
 //    à chaque ouverture et à chaque export (src/core/bulletin.ts).
 //  - Il n'ÉCRIT que dans `bulletins`, `planning_affectations` et
 //    `roulements`. Il ne touche JAMAIS `circulations`, `jours` ni
-//    `affluence`, et n'utilise pas la barre « Publier » : rien de ce qu'il
-//    écrit n'atteint un écran. Enregistrement à la saisie, avec anti-rebond.
+//    `affluence` : rien de ce qu'il écrit n'atteint un écran. Enregistrement
+//    à la saisie, avec anti-rebond.
+//  - UNIQUE EXCEPTION (décision de l'exploitant du 13/12/2026) : le choix des
+//    MACHINES DU JOUR de la rubrique C. Ce n'est pas ce fichier qui l'écrit :
+//    le contrôle est servi par la supervision (`ctx.machines`), et le choix
+//    passe par SON brouillon et SA barre « Publier », comme dans l'onglet
+//    Circulations. Les rubriques C, D et F lisent toujours la journée
+//    PUBLIÉE ; le contrôle dit « machines modifiées, non publiées ».
 //  - La caisse (`bulletin.lire`) voit tout en lecture seule et télécharge le
 //    Word ; la base lui refuse toute écriture de toute façon (RLS).
 import {
@@ -55,6 +61,12 @@ import type {
 import { EQUIPES_CONSIGNES, SERVICES_BULLETIN } from '../core/types';
 import type { DataProvider } from '../data/provider';
 import { echapper } from './affichage-commun';
+import {
+  brancheChoixMachines,
+  htmlChoixMachines,
+  type GesteMachines,
+  type VueChoixMachines,
+} from './choix-machines';
 import { initiales } from './supervision-logique';
 
 /** Initiales du profil, réduites aux LETTRES (« Supervision (démo) » → « S », pas « S( »). */
@@ -72,6 +84,15 @@ export interface ContexteBulletin {
   profil: () => Profil | null;
   /** « AAAA-MM-JJ » décalé de n jours, fuseau Europe/Paris. */
   dateDecalee: (jours: number) => string;
+  /**
+   * Machines du jour (rubrique C) : vue et gestes servis par la supervision,
+   * qui tient le brouillon et la barre « Publier ». `base` = la journée lue
+   * EN BASE par cet onglet. Absent : la rubrique C reste en lecture.
+   */
+  machines?: {
+    vue: (base: Jour) => VueChoixMachines;
+    geste: (base: Jour, g: GesteMachines | 'recalcule') => void;
+  };
 }
 
 export interface OngletBulletin {
@@ -373,8 +394,14 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       </div>
 
       <div class="carte">
-        <h2>C — Machines au roulement <span class="sous">rames des montées du jour</span></h2>
+        <h2>C — Machines au roulement <span class="sous">machines du jour publiées</span></h2>
         <div class="bj-corps bj-deduit">${b.c.length > 0 ? b.c.map((l) => `<div>${echapper(l)}</div>`).join('') : '<div>—</div>'}</div>
+        ${
+          ctx.machines && jour
+            ? `<div class="bj-machines" id="bj-machines">${htmlChoixMachines(ctx.machines.vue(jour), 'bj-cm')}</div>
+               <p class="note">Choisir les machines recalcule les rames de la journée dans Circulations ; rien n’atteint les écrans, ni les rubriques C, D et F, avant « Publier ».</p>`
+            : ''
+        }
       </div>
 
       <div class="carte">
@@ -501,6 +528,21 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
 
   function branche(): void {
     const r = ctx.racine;
+    const blocMachines = r.querySelector<HTMLElement>('#bj-machines');
+    const pilote = ctx.machines;
+    const base = jour;
+    if (blocMachines && pilote && base) {
+      brancheChoixMachines(blocMachines, {
+        geste: (g) => {
+          pilote.geste(base, g);
+          rendu();
+        },
+        recalcule: () => {
+          pilote.geste(base, 'recalcule');
+          rendu();
+        },
+      });
+    }
     r.querySelector<HTMLInputElement>('#bj-date')?.addEventListener('change', (e) => {
       const v = (e.target as HTMLInputElement).value;
       if (/^\d{4}-\d{2}-\d{2}$/.test(v)) void changeDate(v);

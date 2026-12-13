@@ -153,6 +153,9 @@ export function instantaneJours(jours: JourPubliable[]): Instantane {
     instantane[`jour|${date}|gare_fin`] = normalise(jour?.gare_fin);
     instantane[`jour|${date}|message_troncon_fr`] = normalise(jour?.message_troncon_fr);
     instantane[`jour|${date}|message_troncon_en`] = normalise(jour?.message_troncon_en);
+    // MACHINES DU JOUR : la liste ORDONNÉE compte pour UNE modification ; les
+    // rames qu'elle recalcule comptent chacune la leur (clés `rame`).
+    instantane[`jour|${date}|machines`] = normalise((jour?.machines ?? []).join(', '));
   }
   return instantane;
 }
@@ -242,6 +245,8 @@ export function libelleDeCle(cle: string): string {
           return 'message gares fermées (FR)';
         case 'message_troncon_en':
           return 'message gares fermées (EN)';
+        case 'machines':
+          return 'machines du jour';
         default:
           return 'bascule de terminus';
       }
@@ -389,6 +394,8 @@ export function phraseEcart(e: Ecart): string {
         return vers ? 'message gares fermées (FR) modifié' : 'message gares fermées (FR) retiré';
       case 'message_troncon_en':
         return vers ? 'message gares fermées (EN) modifié' : 'message gares fermées (EN) retiré';
+      case 'machines':
+        return vers ? `machines du jour : ${vers}` : 'machines du jour retirées';
       default:
         break;
     }

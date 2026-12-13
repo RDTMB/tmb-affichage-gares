@@ -32,6 +32,13 @@ export type BrouillonTerminus = Map<string, TerminusFlag>;
 export type BrouillonSection = Map<string, SectionJour>;
 
 /**
+ * MACHINES DU JOUR en attente, par date (null = retirer le choix). Les rames
+ * recalculées voyagent à côté, dans `BrouillonCirculations` : la liste et
+ * les rames partent ensemble au clic sur « Publier ».
+ */
+export type BrouillonMachines = Map<string, string[] | null>;
+
+/**
  * Un message en attente, par identifiant :
  * - identifiant réel existant → Message = modification en attente ;
  * - identifiant réel existant → null = suppression en attente ;
@@ -99,15 +106,18 @@ export function appliqueBrouillonJour(
   brouillonTerminus: BrouillonTerminus,
   supSupprimes?: BrouillonSupSupprimes,
   brouillonSection?: BrouillonSection,
+  brouillonMachines?: BrouillonMachines,
 ): Jour {
   const parNumero = brouillonCirc.get(jour.date);
   const terminusEnAttente = brouillonTerminus.get(jour.date);
   const sectionEnAttente = brouillonSection?.get(jour.date);
+  const machinesEnAttente = brouillonMachines?.has(jour.date) === true;
   const retires = supSupprimes?.get(jour.date);
   if (
     !parNumero &&
     terminusEnAttente === undefined &&
     sectionEnAttente === undefined &&
+    !machinesEnAttente &&
     !retires?.size
   ) {
     return jour;
@@ -149,6 +159,7 @@ export function appliqueBrouillonJour(
     ...jour,
     terminus_bellevue: terminusEnAttente === undefined ? jour.terminus_bellevue : terminusEnAttente,
     ...(sectionEnAttente ?? {}),
+    ...(machinesEnAttente ? { machines: brouillonMachines?.get(jour.date) ?? null } : {}),
     circulations,
   };
 }
