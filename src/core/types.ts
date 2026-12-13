@@ -425,6 +425,15 @@ export interface Jour {
    */
   message_troncon_fr?: string | null;
   message_troncon_en?: string | null;
+  /**
+   * MACHINES DU JOUR (`jours.machines`, 13/12/2026) : liste ORDONNÉE de noms
+   * de `params.machines` — « 1 : JEANNE », « 2 : ANNE » de la rubrique C du
+   * bulletin. null ou absent = pas encore choisies : les rames restent celles
+   * de la génération (tour de rôle) et la supervision le signale. Les rames
+   * de la journée se recalculent depuis cette liste
+   * (`src/core/machines-du-jour.ts`).
+   */
+  machines?: string[] | null;
   circulations: Circulation[];
   /**
    * false = journée pas encore enregistrée côté données (aperçu théorique) :

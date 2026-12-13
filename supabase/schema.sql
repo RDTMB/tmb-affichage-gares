@@ -1661,12 +1661,30 @@ create trigger trg_journal_affluence
   after insert or update or delete on affluence
   for each row execute function private.tracer_ecriture('date,numero', 'date', 'niveau');
 
-drop trigger if exists trg_journal_jours on jours;
-create trigger trg_journal_jours
-  after insert or update or delete on jours
-  for each row execute function private.tracer_ecriture(
-    'date', 'date', 'terminus_bellevue_a_partir_du_train', 'terminus_bascule_gare'
+-- MACHINES DU JOUR (13/12/2026) : la colonne `jours.machines` et le journal
+-- de `jours`, qui la suit — bloc recopié TEL QUEL de
+-- migrations/2026-12-machines-du-jour.sql (src/data/securite.test.ts).
+-- >>> MACHINES DU JOUR
+alter table public.jours add column if not exists machines text[];
+alter table public.jours drop constraint if exists jours_machines_forme;
+alter table public.jours
+  add constraint jours_machines_forme
+  check (
+    machines is null
+    or (
+      cardinality(machines) between 1 and 12
+      and array_position(machines, null) is null
+      and array_position(machines, '') is null
+    )
   );
+
+drop trigger if exists trg_journal_jours on public.jours;
+create trigger trg_journal_jours
+  after insert or update or delete on public.jours
+  for each row execute function private.tracer_ecriture(
+    'date', 'date', 'terminus_bellevue_a_partir_du_train', 'terminus_bascule_gare', 'machines'
+  );
+-- <<< MACHINES DU JOUR
 
 drop trigger if exists trg_journal_messages on messages;
 create trigger trg_journal_messages
