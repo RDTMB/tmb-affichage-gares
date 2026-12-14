@@ -955,12 +955,20 @@ export const LIGNES_EQUIPAGE = [
 
 export type LigneEquipage = (typeof LIGNES_EQUIPAGE)[number];
 
-/** Équipes de la rubrique E, dans l'ordre du bulletin papier. */
+/**
+ * Équipes de la rubrique E, dans l'ordre du bulletin papier. « ol »
+ * (ouverture de ligne) et « pm » (permanences PM1/PM2) ont été ajoutées le
+ * 14/12/2026 d'après les bulletins faits à la main : le Word n'imprime leur
+ * ligne que si elle porte au moins une consigne. Un bulletin enregistré
+ * avant n'a pas ces clés : `consignes` est partiel, lu avec `?? []`.
+ */
 export const EQUIPES_CONSIGNES = [
+  'ol',
   'conducteurs',
   'chefs_de_bord',
   'caisses',
   'agents_de_gare',
+  'pm',
 ] as const;
 
 export type EquipeConsigne = (typeof EQUIPES_CONSIGNES)[number];

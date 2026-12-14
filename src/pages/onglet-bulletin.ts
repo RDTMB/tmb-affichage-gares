@@ -111,10 +111,12 @@ export interface OngletBulletin {
 }
 
 const LIBELLE_EQUIPE: Record<EquipeConsigne, string> = {
+  ol: 'OL',
   conducteurs: 'Conducteurs',
   chefs_de_bord: 'Chefs de bord',
   caisses: 'Caisses',
   agents_de_gare: 'Agents de gare',
+  pm: 'PM1/PM2',
 };
 
 /** Délai de l'anti-rebond d'enregistrement (même ordre que l'onglet Bandeau). */
@@ -650,7 +652,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         <h2>E — Consignes particulières <span class="sous">${b.consignesReprises ? 'reprises du dernier bulletin — ' : ''}cochez « nouvelle » : elle sort en rouge</span></h2>
         <div class="bj-corps">${EQUIPES_CONSIGNES.map(
           (q) => `<div class="bj-equipe">
-            <h3>${echapper(LIBELLE_EQUIPE[q])}</h3>
+            <h3>${echapper(LIBELLE_EQUIPE[q])}${q === 'ol' || q === 'pm' ? ' <span class="sous">(imprimée seulement si elle a une consigne)</span>' : ''}</h3>
             ${b.consignes[q]
               .map(
                 (c, k) => `<div class="bj-consigne${c.nouvelle ? ' nouvelle' : ''}">

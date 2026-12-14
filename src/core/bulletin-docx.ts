@@ -10,7 +10,7 @@
 // Écriture : dézipper (fflate, déjà en dépendance — cf. ecriture-xlsx.ts),
 // remplacer les marqueurs dans le XML en ÉCHAPPANT le texte, dupliquer les
 // lignes modèles (rubriques A, D, F) et les paragraphes modèles (B, C, E),
-// rezipper. Aucune nouvelle dépendance. Ce module n'est chargé que par la
+// retirer les lignes E facultatives restées vides (OL, PM1/PM2), rezipper. Aucune nouvelle dépendance. Ce module n'est chargé que par la
 // supervision, à la demande.
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
@@ -120,6 +120,19 @@ function duplique(
   return xml.slice(0, p[0]) + copies.join('') + xml.slice(p[1]);
 }
 
+/**
+ * Équipes de la rubrique E dont la ligne n'est imprimée que si elle porte au
+ * moins une consigne : sans elles, le tableau garde ses quatre lignes
+ * d'origine (Conducteurs, Chefs de bord, Caisses, Agents de gare).
+ */
+const EQUIPES_FACULTATIVES: ReadonlySet<EquipeConsigne> = new Set<EquipeConsigne>(['ol', 'pm']);
+
+/** Retire l'élément (`p` ou `tr`) qui porte le marqueur, marqueur compris. */
+function retire(xml: string, tag: 'p' | 'tr', marqueur: string): string {
+  const p = portee(xml, marqueur, tag);
+  return p ? xml.slice(0, p[0]) + xml.slice(p[1]) : xml;
+}
+
 /** Marqueurs restants dans un XML (un export ne doit en laisser AUCUN). */
 export function marqueursRestants(xml: string): string[] {
   return [...xml.matchAll(/\{\{[a-z_]+\}\}/g)].map((m) => m[0]);
@@ -154,6 +167,10 @@ export function remplirDocument(xml: string, d: DonneesWord): string {
   );
   for (const equipe of EQUIPES_CONSIGNES) {
     const consignes = (d.consignes[equipe] ?? []).filter((c) => c.texte.trim() !== '');
+    if (consignes.length === 0 && EQUIPES_FACULTATIVES.has(equipe)) {
+      r = retire(r, 'tr', `{{e_${equipe}}}`);
+      continue;
+    }
     r = duplique(
       r,
       'p',

@@ -4460,6 +4460,12 @@ body.en-apercu {
   color: var(--titre);
 }
 
+.bj-equipe h3 .sous {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--sec);
+}
+
 .bj-consigne {
   display: grid;
   grid-template-columns: 1fr auto auto;
