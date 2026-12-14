@@ -186,6 +186,7 @@ export function instantanePubliable(e: EntreesPubliables): Instantane {
     pose('params|meteo|t', e.params.meteo_sommet.t);
     pose('params|meteo|ciel_fr', e.params.meteo_sommet.ciel_fr);
     pose('params|meteo|ciel_en', e.params.meteo_sommet.ciel_en);
+    pose('params|meteo|lieu', e.params.meteo_sommet.lieu ?? 'nid-daigle');
     // heure_releve est VOLONTAIREMENT absente : c'est une métadonnée qui
     // accompagne la température, pas une décision d'exploitation. La compter
     // ferait annoncer « 2 modifications » pour un simple changement de

@@ -49,6 +49,8 @@ import {
   GARE_DEBUT_DEFAUT,
   GARE_FIN_DEFAUT,
   horsGrille,
+  LIEU_METEO_DEFAUT,
+  LIEUX_METEO,
   ORDRE_GARES,
 } from '../core/types';
 import type { NatureCirculation } from '../core/types';
@@ -5043,6 +5045,7 @@ function rendreParametres(): void {
     Number.isFinite(params.meteo_sommet.t) ? String(params.meteo_sommet.t) : '',
   );
   rendreSelectCiel(params);
+  rendreSelectLieuMeteo(params);
   majChampSansGener($('meteo-heure') as HTMLInputElement, params.meteo_sommet.heure_releve ?? '');
   majChampSansGener(
     $('a-quai-origine') as HTMLInputElement,
@@ -5058,6 +5061,22 @@ function rendreParametres(): void {
 function majChampSansGener(champ: HTMLInputElement, valeur: string): void {
   if (document.activeElement === champ) return;
   champ.value = valeur;
+}
+
+/**
+ * Sélecteur du lieu de relevé de la température (onglet Bandeau). Liste
+ * fixe : Nid d'Aigle (par défaut), Bellevue, Col de Voza. Pas reconstruit
+ * pendant que l'agent l'a ouvert.
+ */
+function rendreSelectLieuMeteo(p: Params): void {
+  const select = $('meteo-lieu') as HTMLSelectElement;
+  if (document.activeElement === select) return;
+  const actuel = p.meteo_sommet.lieu ?? LIEU_METEO_DEFAUT;
+  select.innerHTML = LIEUX_METEO.map(
+    (l) =>
+      `<option value="${echapper(l.id)}"${l.id === actuel ? ' selected' : ''}>` +
+      `${echapper(l.nom)} (${l.altitude_m.toLocaleString('fr-FR')} m)</option>`,
+  ).join('');
 }
 
 /**
@@ -5286,6 +5305,7 @@ function initBandeau(): void {
 
   const champMeteo = (id: string): HTMLInputElement => $(id) as HTMLInputElement;
   const selectCiel = (): HTMLSelectElement => $('meteo-ciel') as HTMLSelectElement;
+  const selectLieu = (): HTMLSelectElement => $('meteo-lieu') as HTMLSelectElement;
   // L'option choisie porte le `fr` en valeur et l'`en` en attribut : un seul
   // choix renseigne ciel_fr ET ciel_en.
   const cielEnChoisi = (): string => selectCiel().selectedOptions[0]?.dataset.en ?? '';
@@ -5301,6 +5321,7 @@ function initBandeau(): void {
       ciel_fr: selectCiel().value || '—',
       ciel_en: cielEnChoisi() || '—',
       heure_releve: champMeteo('meteo-heure').value || undefined,
+      lieu: LIEUX_METEO.find((l) => l.id === selectLieu().value)?.id ?? LIEU_METEO_DEFAUT,
     };
     rafraichitParamsEffectifs();
     bumpEnAttente('météo du sommet modifiée (en attente)');
@@ -5328,6 +5349,8 @@ function initBandeau(): void {
   selectCiel().addEventListener('change', horodateEtSauve);
   // Le champ d'heure lui-même : enregistrement direct, sans réhorodater.
   $('meteo-heure').addEventListener('change', sauveMeteo);
+  // Changer de lieu n'est pas un nouveau relevé : pas de réhorodatage.
+  selectLieu().addEventListener('change', sauveMeteo);
 }
 
 /** « HH:MM » à l'instant présent, fuseau Europe/Paris. */

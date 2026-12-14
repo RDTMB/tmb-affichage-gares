@@ -10,7 +10,7 @@ import type {
   Params,
   PassageGare,
 } from '../core/types';
-import { courseFermee } from '../core/types';
+import { courseFermee, LIEU_METEO_DEFAUT, LIEUX_METEO } from '../core/types';
 import { dureeDefilementS, VITESSE_TICKER_DEFAUT, vitesseTickerValide } from '../core/ticker';
 
 // ---------------------------------------------------------------------------
@@ -567,11 +567,21 @@ export function creeTicker(
   };
 }
 
-/** Pavé météo sommet : température + « Nid d'Aigle · 2 412 m » + ciel FR/EN. */
+/**
+ * Pavé météo : température + « Nid d'Aigle · 2 412 m » (ou Bellevue, ou
+ * Col de Voza, selon le lieu choisi en supervision) + ciel FR/EN.
+ */
 export function meteoHtml(params: Params, grille: Grille): string {
   const meteo = params.meteo_sommet;
-  const sommet = grille.gares.find((g) => g.id === 'nid-daigle');
-  const lieu = sommet ? `${sommet.nom} · ${sommet.altitude_m.toLocaleString('fr-FR')} m` : '';
+  // Le lieu vient du jsonb : on ne garde qu'un identifiant de la liste
+  // prévue, jamais le texte reçu. La grille fait foi pour le nom et
+  // l'altitude ; la liste fixe sert de repli — une grille d'hiver peut ne
+  // plus contenir le Nid d'Aigle, ni même la gare choisie.
+  const choisi =
+    LIEUX_METEO.find((l) => l.id === meteo.lieu) ??
+    LIEUX_METEO.find((l) => l.id === LIEU_METEO_DEFAUT);
+  const gare = choisi ? (grille.gares.find((g) => g.id === choisi.id) ?? choisi) : undefined;
+  const lieu = gare ? `${gare.nom} · ${gare.altitude_m.toLocaleString('fr-FR')} m` : '';
   // L'heure du relevé dit au voyageur si la température date de dix minutes
   // ou de la veille. Discrète : elle ne concurrence pas le chiffre.
   const releve =

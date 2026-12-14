@@ -633,10 +633,35 @@ export interface AvancementTrain extends PositionTrain {
 
 export type ModeMedias = 'alterne' | 'serie';
 
+/**
+ * Gares où la température peut être relevée et annoncée sur les écrans.
+ * Le Nid d'Aigle n'est pas desservi l'hiver : l'exploitation annonce alors
+ * la température de Bellevue ou du Col de Voza.
+ */
+export type LieuMeteo = 'nid-daigle' | 'bellevue' | 'col-de-voza';
+
+/** Lieu affiché quand aucun n'a été choisi (comportement historique). */
+export const LIEU_METEO_DEFAUT: LieuMeteo = 'nid-daigle';
+
+/**
+ * Nom et altitude de chaque lieu de relevé, dans l'ordre du sélecteur.
+ * Mêmes valeurs que `GARES_LIGNE` (import-grille.ts), recopiées ici pour ne
+ * pas tirer le module d'import dans le bundle des écrans.
+ */
+export const LIEUX_METEO: readonly { id: LieuMeteo; nom: string; altitude_m: number }[] = [
+  { id: 'nid-daigle', nom: "Nid d'Aigle", altitude_m: 2412 },
+  { id: 'bellevue', nom: 'Bellevue', altitude_m: 1794 },
+  { id: 'col-de-voza', nom: 'Col de Voza', altitude_m: 1653 },
+];
+
 export interface MeteoSommet {
   t: number;
   ciel_fr: string;
   ciel_en: string;
+  /**
+   * Gare du relevé, affichée sous la température. Absente = Nid d'Aigle.
+   */
+  lieu?: LieuMeteo;
   /**
    * Heure du relevé (« HH:MM »), pré-remplie à l'heure de la modification et
    * modifiable : une température sans heure ne dit pas si elle date de dix

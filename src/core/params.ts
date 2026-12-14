@@ -21,6 +21,7 @@
 import { A_QUAI_ORIGINE_DEFAUT_S } from './horaires';
 import { periodesValides } from './periodes-exploitation';
 import { VITESSE_TICKER_DEFAUT, vitesseTickerValide } from './ticker';
+import { LIEUX_METEO } from './types';
 import type { Ciel, Machine, MeteoSommet, Motif, Params, VeilleNuit } from './types';
 import type { ModeMedias } from './cycle-medias';
 
@@ -132,6 +133,10 @@ function meteoValide(brut: unknown): MeteoSommet {
   if (typeof o.heure_releve === 'string' && HHMM.test(o.heure_releve)) {
     valide.heure_releve = o.heure_releve;
   }
+  // Lieu du relevé : seulement l'une des gares prévues. Toute autre valeur
+  // est ignorée (repli sur le Nid d'Aigle) — elle n'atteint jamais l'écran.
+  const lieu = LIEUX_METEO.find((l) => l.id === o.lieu);
+  if (lieu) valide.lieu = lieu.id;
   return valide;
 }
 
