@@ -916,9 +916,15 @@ samedi). Petit et grand service : vides, à remplir. Le **service du jour** est
 pré-sélectionné depuis le libellé de la grille (« hiver », « petit »,
 « grand »), sinon celui de la veille, sinon à choisir.
 
-**E — Consignes particulières** : une zone par équipe (conducteurs, chefs de
-bord, caisses, agents de gare), reprises du dernier bulletin. Une consigne
-cochée « nouvelle » sort **en rouge** dans le Word.
+**E — Consignes particulières** : une zone par équipe, dans l'ordre du
+bulletin papier — OL (ouverture de ligne), conducteurs, chefs de bord,
+caisses, agents de gare, PM1/PM2 (permanences) —, reprises du dernier
+bulletin. Une consigne cochée « nouvelle » sort **en rouge** dans le Word.
+Les lignes **OL** et **PM1/PM2** (ajoutées le 14/12/2026 d'après les
+bulletins faits à la main des 15 et 16/12) ne sont imprimées que si elles
+portent au moins une consigne : sinon, le tableau E garde ses quatre lignes.
+Clés en base (`bulletins.consignes`, jsonb) : `ol` et `pm` ; un bulletin
+enregistré avant, sans ces clés, se lit sans changement.
 
 **F — Groupes et circulations spéciales** : une ligne par train du jour,
 pré-remplie (train spécial, course privée ou mixte et son commanditaire,
