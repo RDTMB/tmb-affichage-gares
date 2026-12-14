@@ -785,10 +785,14 @@
         </div>
         <div class="carte">
           <h2>
-            Météo au sommet
-            <span class="sous">affichée en haut des écrans, avec l'heure du relevé</span>
+            Météo
+            <span class="sous">affichée sur les écrans, avec le lieu et l'heure du relevé</span>
           </h2>
           <div class="note" style="display: flex; gap: 18px; flex-wrap: wrap; align-items: center">
+            <label style="font-weight: 700; color: var(--texte)"
+              >Lieu :
+              <select id="meteo-lieu" style="min-width: 150px"></select>
+            </label>
             <label style="font-weight: 700; color: var(--texte)"
               >Température : <input type="number" id="meteo-t" style="width: 68px" />°C</label
             >

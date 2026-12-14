@@ -203,6 +203,44 @@ describe('meteoHtml — la charge d’attaque n’atteint jamais le DOM', () => 
   });
 });
 
+describe('meteoHtml — lieu du relevé réglable', () => {
+  it('sans lieu choisi : Nid d’Aigle, comme avant', () => {
+    const html = meteoHtml(paramsMeteo({ t: 2, ciel_fr: 'A', ciel_en: 'B' }), GRILLE);
+    expect(html).toContain('Nid d&#39;Aigle · 2');
+  });
+
+  it('Bellevue et Col de Voza s’affichent avec leur altitude', () => {
+    const bellevue = meteoHtml(
+      paramsMeteo({ t: 2, ciel_fr: 'A', ciel_en: 'B', lieu: 'bellevue' }),
+      GRILLE,
+    );
+    expect(bellevue).toMatch(/Bellevue · 1\s?794 m/);
+    expect(bellevue).not.toContain('Aigle');
+    const voza = meteoHtml(
+      paramsMeteo({ t: 2, ciel_fr: 'A', ciel_en: 'B', lieu: 'col-de-voza' }),
+      GRILLE,
+    );
+    expect(voza).toMatch(/Col de Voza · 1\s?653 m/);
+  });
+
+  it('un lieu inconnu ou forgé n’atteint pas l’écran : repli sur le Nid d’Aigle', () => {
+    const p = paramsMeteo({ t: 2, ciel_fr: 'A', ciel_en: 'B', lieu: '<img src=x>' });
+    expect(p.meteo_sommet.lieu).toBeUndefined();
+    const html = meteoHtml(p, GRILLE);
+    expect(html).not.toContain('<img');
+    expect(html).toContain('Aigle');
+  });
+
+  it('une grille sans la gare choisie affiche quand même son nom (repli fixe)', () => {
+    const sansGares = { ...GRILLE, gares: [] } as Grille;
+    const html = meteoHtml(
+      paramsMeteo({ t: 2, ciel_fr: 'A', ciel_en: 'B', lieu: 'bellevue' }),
+      sansGares,
+    );
+    expect(html).toMatch(/Bellevue · 1\s?794 m/);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // C-06 — ?cache= est une commande de TEST, pas une porte ouverte.
 // ---------------------------------------------------------------------------
