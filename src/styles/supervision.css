@@ -4899,3 +4899,48 @@ body.en-apercu {
 .bj-dos-liste tbody tr.on > td {
   background: var(--bleu-bg);
 }
+
+/* Verrou du bulletin signé (18/12/2026). */
+.bj-verrou .note {
+  margin: 0;
+  padding: 14px 18px 0;
+}
+
+.bj-verrou-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 18px 14px;
+}
+
+.bj-verrou .note:last-child {
+  padding-bottom: 14px;
+}
+
+.bj-verrou-actions button {
+  min-height: 40px;
+}
+
+/* Sections repliables du bulletin (18/12/2026). */
+.bj-repli {
+  width: 32px;
+  height: 32px;
+  margin-right: 8px;
+  padding: 0;
+  border: 1px solid var(--bord);
+  border-radius: 8px;
+  background: var(--bouton-bg);
+  color: var(--titre);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.bj-repli:hover {
+  border-color: var(--bord-survol);
+}
+
+.carte.bj-replie > :not(h2) {
+  display: none;
+}
