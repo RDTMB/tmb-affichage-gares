@@ -4924,8 +4924,9 @@ body.en-apercu {
   display: none;
 }
 
-/* Verrou EN HAUT, à côté de la date (18/12/2026) — remplace le bandeau placé
-   entre la feuille et les rubriques, jugé peu visible. */
+/* Verrou EN HAUT, à côté de la date, et dans la liste des bulletins
+   (18/12/2026). TROIS COULEURS, les mêmes aux deux endroits :
+   orange = à signer, vert = signé encore modifiable, rouge = définitif. */
 #bj-verrou:empty {
   display: none;
 }
@@ -4936,14 +4937,27 @@ body.en-apercu {
   align-items: center;
   gap: 8px 12px;
   padding: 6px 12px;
-  border: 2px solid var(--ok);
+  border: 2px solid var(--verrou);
   border-radius: 10px;
-  background: var(--ok-bg);
+  background: var(--verrou-bg);
 }
 
-.bj-verrou-ouvert {
-  border-color: var(--retard);
-  background: var(--retard-bg);
+.bj-verrou-vert,
+.bj-etat-signe {
+  --verrou: var(--ok);
+  --verrou-bg: var(--ok-bg);
+}
+
+.bj-verrou-orange,
+.bj-etat-a-signer {
+  --verrou: var(--retard-fonce);
+  --verrou-bg: var(--retard-bg);
+}
+
+.bj-verrou-rouge,
+.bj-etat-fige {
+  --verrou: var(--alerte);
+  --verrou-bg: var(--alerte-bg);
 }
 
 .bj-verrou-question {
@@ -4956,11 +4970,7 @@ body.en-apercu {
   gap: 6px;
   font-size: 15px;
   font-weight: 700;
-  color: var(--ok);
-}
-
-.bj-verrou-ouvert .bj-verrou-etat {
-  color: var(--retard-fonce);
+  color: var(--verrou);
 }
 
 .bj-verrou-texte {
@@ -4970,4 +4980,43 @@ body.en-apercu {
 
 .bj-verrou button {
   min-height: 36px;
+}
+
+.bj-etat-signe,
+.bj-etat-a-signer,
+.bj-etat-fige {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--verrou-bg);
+  color: var(--verrou);
+}
+
+.bj-etat .bj-cadenas {
+  width: 15px;
+  height: 15px;
+}
+
+.bj-dos-telecharger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--bord);
+  border-radius: 8px;
+  background: var(--bouton-bg);
+  color: var(--titre);
+  cursor: pointer;
+}
+
+.bj-dos-telecharger:hover {
+  border-color: var(--bord-survol);
+}
+
+.bj-bouton-word {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }

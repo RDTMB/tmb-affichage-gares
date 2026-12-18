@@ -45,6 +45,16 @@ export function imageSignatureSure(image: string | null): string | null {
 // HTML pur
 // ---------------------------------------------------------------------------
 
+/** Cadenas, fermé ou ouvert (SVG en ligne : aucune image, aucune police d'icônes). */
+function cadenas(ouvert: boolean): string {
+  return `<svg class="bj-cadenas" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="${ouvert ? 'M8 11V8a4 4 0 0 1 7.5-2' : 'M8 11V8a4 4 0 0 1 8 0v3'}"/></svg>`;
+}
+
+/** Flèche de téléchargement (même principe : SVG en ligne). */
+export function iconeTelecharger(): string {
+  return '<svg class="bj-icone-telecharger" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>';
+}
+
 export interface VueDossiers {
   arbre: readonly DossierSaison[];
   /** Saisons dépliées. */
@@ -58,9 +68,15 @@ export interface VueDossiers {
 
 const CLASSE_ETAT: Record<LigneDossier['etat'], string> = {
   signe: 'bj-etat-signe',
+  fige: 'bj-etat-fige',
   'a-signer': 'bj-etat-a-signer',
   'a-preparer': 'bj-etat-a-preparer',
 };
+
+/** Le cadenas de la liste : le même code couleur que le verrou du haut. */
+function cadenasEtat(etat: LigneDossier['etat']): string {
+  return etat === 'a-preparer' ? '' : cadenas(etat === 'a-signer');
+}
 
 /** La carte des dossiers : arborescence à gauche, bulletins du mois à droite. */
 export function htmlDossiers(v: VueDossiers): string {
@@ -96,7 +112,7 @@ export function htmlDossiers(v: VueDossiers): string {
     .join('');
   const lignes =
     v.lignes.length === 0
-      ? '<tr><td colspan="4" class="bj-dos-vide">Aucun bulletin dans ce dossier.</td></tr>'
+      ? '<tr><td colspan="5" class="bj-dos-vide">Aucun bulletin dans ce dossier.</td></tr>'
       : v.lignes
           .map(
             (
@@ -107,9 +123,14 @@ export function htmlDossiers(v: VueDossiers): string {
                 <span class="sous">${echapper(l.jour)}</span>
                 ${l.repere ? `<span class="bj-dos-repere">${l.repere === 'aujourdhui' ? 'aujourd’hui' : 'demain'}</span>` : ''}
               </th>
-              <td><span class="bj-etat ${CLASSE_ETAT[l.etat]}">${echapper(l.libelleEtat)}</span></td>
+              <td><span class="bj-etat ${CLASSE_ETAT[l.etat]}">${cadenasEtat(l.etat)}${echapper(l.libelleEtat)}</span></td>
               <td>${echapper(l.signePar || '—')}</td>
               <td>${echapper(l.modifie || '—')}</td>
+              <td>${
+                l.etat === 'a-preparer'
+                  ? ''
+                  : `<button type="button" class="bj-dos-telecharger" data-telecharge="${echapper(l.date)}" aria-label="Télécharger le Word du ${echapper(l.nom)}" title="Télécharger le Word">${iconeTelecharger()}</button>`
+              }</td>
             </tr>`,
           )
           .join('');
@@ -120,7 +141,7 @@ export function htmlDossiers(v: VueDossiers): string {
       <ul class="bj-dos-arbre" aria-label="Dossiers">${arbre}</ul>
       <div class="bj-dos-liste">
         <table class="bj-table">
-          <thead><tr><th scope="col">Nom</th><th scope="col">État</th><th scope="col">Signé par</th><th scope="col">Modifié le</th></tr></thead>
+          <thead><tr><th scope="col">Nom</th><th scope="col">État</th><th scope="col">Signé par</th><th scope="col">Modifié le</th><th scope="col">Word</th></tr></thead>
           <tbody>${lignes}</tbody>
         </table>
       </div>
@@ -230,34 +251,32 @@ export interface VueVerrou {
   peutEcrire: boolean;
 }
 
-/** Cadenas, fermé ou ouvert (SVG en ligne : aucune image, aucune police d'icônes). */
-function cadenas(ouvert: boolean): string {
-  return `<svg class="bj-cadenas" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="${ouvert ? 'M8 11V8a4 4 0 0 1 7.5-2' : 'M8 11V8a4 4 0 0 1 8 0v3'}"/></svg>`;
-}
-
 /**
- * Le VERROU, en haut de l'onglet à côté de la date (décisions de l'exploitant
- * du 18/12/2026) : un bulletin signé est verrouillé. Pour le changer, il faut
- * le demander, et lire avant qu'il est déjà signé et qu'il faudra le faire
- * signer de nouveau. Journée passée : verrou définitif, sans bouton.
+ * Le VERROU, en haut de l'onglet à côté de la date, en TROIS COULEURS
+ * (décision de l'exploitant du 18/12/2026) :
+ *  - ORANGE, cadenas ouvert : à signer (ou déverrouillé pour modification) ;
+ *  - VERT, cadenas fermé : signé, encore modifiable sur demande ;
+ *  - ROUGE, cadenas fermé : signé et journée passée, verrou définitif.
  */
 export function htmlVerrou(v: VueVerrou): string {
-  if (!v.signe) return '';
+  if (!v.signe) {
+    return `<div class="bj-verrou bj-verrou-orange"><span class="bj-verrou-etat">${cadenas(true)} À signer</span></div>`;
+  }
   if (v.definitif) {
-    return `<div class="bj-verrou bj-verrou-ferme"><span class="bj-verrou-etat">${cadenas(false)} Signé · verrouillé définitivement</span>
+    return `<div class="bj-verrou bj-verrou-rouge"><span class="bj-verrou-etat">${cadenas(false)} Signé · verrouillé définitivement</span>
       <span class="bj-verrou-texte">Journée passée : ce bulletin ne se modifie plus.</span></div>`;
   }
   if (v.deverrouille) {
-    return `<div class="bj-verrou bj-verrou-ouvert"><span class="bj-verrou-etat">${cadenas(true)} Déverrouillé</span>
+    return `<div class="bj-verrou bj-verrou-orange"><span class="bj-verrou-etat">${cadenas(true)} Déverrouillé</span>
       <span class="bj-verrou-texte">Dès votre première modification, la signature sera retirée et il faudra le faire signer de nouveau.</span></div>`;
   }
   if (v.confirmation && v.peutEcrire) {
-    return `<div class="bj-verrou bj-verrou-ouvert bj-verrou-question"><span class="bj-verrou-etat">${cadenas(false)} Ce bulletin est déjà signé.</span>
+    return `<div class="bj-verrou bj-verrou-orange bj-verrou-question"><span class="bj-verrou-etat">${cadenas(false)} Ce bulletin est déjà signé.</span>
       <span class="bj-verrou-texte">Si vous le modifiez, la signature sera retirée, une nouvelle version sera créée et il faudra la faire signer de nouveau par un responsable d’exploitation.</span>
       <button type="button" class="principal" id="bj-verrou-confirmer">Modifier quand même</button>
       <button type="button" id="bj-verrou-annuler">Annuler</button></div>`;
   }
-  return `<div class="bj-verrou bj-verrou-ferme"><span class="bj-verrou-etat">${cadenas(false)} Signé · verrouillé</span>
+  return `<div class="bj-verrou bj-verrou-vert"><span class="bj-verrou-etat">${cadenas(false)} Signé · encore modifiable</span>
     ${v.peutEcrire ? '<button type="button" id="bj-deverrouiller">Modifier le bulletin…</button>' : ''}</div>`;
 }
 
@@ -287,8 +306,8 @@ export interface ContexteAnnexe {
   surVisa?: (signe: boolean) => void;
   /** Une carte vient d'être redessinée : l'onglet y remet ses replis. */
   apresRendu?: () => void;
-  /** Le bulletin vient d'être signé : l'onglet télécharge le Word à ranger au SharePoint. */
-  apresSignature?: (date: string) => void;
+  /** Télécharge le Word du bulletin d'une date (icône de la liste des dossiers). */
+  telecharger?: (date: string) => void;
 }
 
 /** Clé de stockage des sections repliées (confort du poste, rien de partagé). */
@@ -426,6 +445,12 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
         rendDossiers(date);
       }),
     );
+    ctx.zoneDossiers.querySelectorAll<HTMLElement>('[data-telecharge]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const d = b.dataset.telecharge ?? '';
+        if (/^\d{4}-\d{2}-\d{2}$/.test(d)) ctx.telecharger?.(d);
+      }),
+    );
     ctx.zoneDossiers.querySelectorAll<HTMLElement>('[data-date]').forEach((b) =>
       b.addEventListener('click', () => {
         const d = b.dataset.date ?? '';
@@ -502,10 +527,13 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
       await ctx.enregistrer();
       await ctx.provider.signerBulletin(e.date, e.donnees);
       await charge(e.date);
-      if (erreurLecture === '') ctx.toast(`Bulletin signé (version ${visa?.version ?? 1}).`);
+      if (erreurLecture === '') {
+        ctx.toast(
+          `Bulletin signé (version ${visa?.version ?? 1}). Pensez à télécharger le Word pour le ranger au SharePoint.`,
+        );
+      }
       if (dernier) rend(dernier);
       ctx.surVisa?.(estSigne(e.date));
-      if (estSigne(e.date)) ctx.apresSignature?.(e.date);
     } catch (erreur) {
       ctx.erreurVersToast(erreur);
     } finally {

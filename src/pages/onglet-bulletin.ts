@@ -71,6 +71,7 @@ import {
   CLE_REPLIS,
   cleSection,
   dateHeureLongue,
+  iconeTelecharger,
   htmlVerrou,
   initAnnexe,
   replisDepuisTexte,
@@ -553,8 +554,10 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       enregistrer: () => enregistre(true),
       logo: ctx.logo,
       apresRendu: appliqueReplis,
-      // Signé : le Word part tout de suite, au bon nom, à ranger au SharePoint.
-      apresSignature: () => void exporte(),
+      // Icône de la liste : le Word de N'IMPORTE quel bulletin enregistré. On
+      // ouvre sa date, puis on exporte comme le bouton de la barre — un
+      // bulletin signé sort tel qu'il a été signé.
+      telecharger: (d) => void telechargeDate(d),
       surVisa: (estSigne) => {
         // Signé : le verrou retombe, et les champs se ferment (rendu entier).
         // Signature tombée pendant une saisie : seul le bandeau change, pour
@@ -730,7 +733,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
                  <input type="file" id="bj-fichier" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />`
               : ''
           }
-          <button class="principal" id="bj-word">Télécharger le Word</button>
+          <button class="principal bj-bouton-word" id="bj-word">${iconeTelecharger()} Télécharger le Word</button>
 `;
     (ctx.racine.querySelector('#bj-tete-suite') as HTMLElement).innerHTML = `
         <p class="note bj-depot">
@@ -1106,6 +1109,11 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     erreurOuverture = null;
     await enregistre();
     await ouvrir();
+  }
+
+  async function telechargeDate(cible: string): Promise<void> {
+    if (cible !== date) await changeDate(cible);
+    if (date === cible) await exporte();
   }
 
   async function litFichier(f: File): Promise<void> {

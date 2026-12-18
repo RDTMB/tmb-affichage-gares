@@ -141,17 +141,27 @@ describe('Signature du compte et verrou (retours de l’exploitant du 18/12/2026
       ...plus,
     });
 
-  it('non signé : pas de verrou', () => {
-    expect(verrou({ signe: false })).toBe('');
+  it('TROIS COULEURS : orange à signer, vert signé encore modifiable, rouge définitif', () => {
+    expect(verrou({ signe: false })).toContain('bj-verrou-orange');
+    expect(verrou({ signe: false })).toContain('À signer');
+    expect(verrou()).toContain('bj-verrou-vert');
+    expect(verrou({ definitif: true })).toContain('bj-verrou-rouge');
+    // Déverrouillé ou en confirmation : la signature va tomber, donc orange.
+    expect(verrou({ deverrouille: true })).toContain('bj-verrou-orange');
+    expect(verrou({ confirmation: true })).toContain('bj-verrou-orange');
+    // Une seule couleur à la fois.
+    for (const html of [verrou({ signe: false }), verrou(), verrou({ definitif: true })]) {
+      expect(html.match(/bj-verrou-(orange|vert|rouge)/g)).toHaveLength(1);
+    }
   });
 
-  it('signé : « verrouillé » avec son cadenas, et un seul geste proposé à qui peut écrire', () => {
+  it('signé : cadenas fermé, et un seul geste proposé à qui peut écrire', () => {
     const html = verrou();
-    expect(html).toContain('Signé · verrouillé');
+    expect(html).toContain('Signé · encore modifiable');
     expect(html).toContain('class="bj-cadenas"');
     expect(html).toContain('id="bj-deverrouiller"');
     const lecteur = verrou({ peutEcrire: false });
-    expect(lecteur).toContain('Signé · verrouillé');
+    expect(lecteur).toContain('Signé · encore modifiable');
     expect(lecteur).not.toContain('<button');
   });
 
@@ -235,10 +245,46 @@ describe('Carte des dossiers', () => {
     expect(html).not.toContain('data-mois="2026-08"');
   });
 
+  it('le verrou est AUSSI dans la liste, aux mêmes couleurs, avec l’icône de téléchargement', () => {
+    const lignes = lignesDuMois(
+      '2026-12',
+      [
+        { ...resumes[0]!, date: '2026-12-16' },
+        { ...resumes[0]!, date: '2026-12-19' },
+        { ...resumes[1]!, date: '2026-12-18' },
+      ],
+      '2026-12-18',
+      '2026-12-19',
+    );
+    const liste = htmlDossiers({
+      arbre: arborescence(['2026-12-16'], []),
+      ouvertes: new Set(['H2026']),
+      mois: '2026-12',
+      lignes: [...lignes, ...lignesDuMois('2026-12', [], '2026-12-20', '')],
+      date: '2026-12-19',
+    });
+    // Rouge : signé, journée passée. Orange : à signer. Vert : signé, à venir.
+    expect(liste).toMatch(
+      /bj-etat-fige">\s*<svg class="bj-cadenas"[\s\S]*?Signé · définitif · version 2/,
+    );
+    expect(liste).toMatch(
+      /bj-etat-a-signer">\s*<svg class="bj-cadenas"[\s\S]*?À signer · version 1/,
+    );
+    expect(liste).toMatch(/bj-etat-signe">\s*<svg class="bj-cadenas"[\s\S]*?Signé · version 2/);
+    // Un bulletin enregistré se télécharge ; un bulletin « à préparer » non.
+    expect(liste).toContain(
+      'data-telecharge="2026-12-16" aria-label="Télécharger le Word du 16 déc 26"',
+    );
+    expect(liste).toContain('data-telecharge="2026-12-18"');
+    expect(liste).not.toContain('data-telecharge="2026-12-20"');
+    expect(liste).toMatch(/bj-etat-a-preparer">À préparer/);
+  });
+
   it('une ligne par bulletin, avec son état et son signataire', () => {
     expect(html).toContain('data-date="2026-12-18">18 déc 26');
     expect(html).toContain('Signé · version 2');
     expect(html).toContain('CROIZAT Jean');
+    expect(html).toContain('<th scope="col">Word</th>');
     expect(html).toContain('data-date="2026-12-19">19 déc 26');
     expect(html).toContain('À préparer');
     expect(html).toMatch(/<tr class="on bj-dos-demain">/);
