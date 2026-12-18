@@ -611,9 +611,13 @@ export function nomFichierBulletin(
   dateExport: string,
   initiales: string,
   dateBulletin: string,
+  version = 1,
 ): string {
   const propres = initiales.replace(/[\\/:*?"<>|]/g, '').trim() || 'XX';
-  return `${dateExport}-${propres}-${dateEnLettres(dateBulletin)}.docx`;
+  // À partir de la version 2, le nom le dit : dans le dossier du SharePoint,
+  // une version corrigée ne doit pas écraser celle qu'elle remplace.
+  const suffixe = version > 1 ? ` V${Math.trunc(version)}` : '';
+  return `${dateExport}-${propres}-${dateEnLettres(dateBulletin)}${suffixe}.docx`;
 }
 
 /** Où déposer le Word, rappelé sous le bouton d'export. */

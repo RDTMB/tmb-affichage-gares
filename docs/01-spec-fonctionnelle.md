@@ -976,6 +976,18 @@ sortie.
 - **Lecture pour tous.** Tout compte connecté lit le bulletin (le technique
   s'ajoute aux lecteurs). Les écrans de gare, anonymes, ne lisent toujours
   aucun nom du personnel.
+- **Verrou** _(retours du 18/12/2026)_. Un bulletin signé est verrouillé ; le
+  verrou se lit en haut, à côté de la date. Pour le modifier, il faut le
+  demander et lire qu'il est déjà signé et qu'il faudra le faire signer de
+  nouveau. **Journée passée : verrou définitif**, tenu par la base, pour tout
+  le monde — ni contenu, ni signature ne changent plus (trace en cas
+  d'accident). Un bulletin passé resté NON signé peut encore être complété et
+  signé.
+- **Trace au SharePoint.** À la signature, le Word se télécharge au nom des
+  bulletins d'été (`AAAA-MM-JJ-Initiales-JJ MOIS AAAA.docx`, « V2 » à partir
+  de la version 2) avec le signataire, la date, l'heure, l'image de signature
+  et la version. Le dépôt dans le dossier du mois reste un geste manuel :
+  l'application n'a pas d'accès Microsoft.
 - **Pas dans ce lot** : la saisie directement dans la feuille, « préparer la
   semaine », l'écran des casiers.
 

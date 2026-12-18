@@ -65,10 +65,12 @@ import type {
 } from '../core/types';
 import { EQUIPES_CONSIGNES, SERVICES_BULLETIN } from '../core/types';
 import type { DataProvider } from '../data/provider';
+import { contenuSigne } from '../core/bulletin-feuille';
 import { echapper } from './affichage-commun';
 import {
   CLE_REPLIS,
   cleSection,
+  dateHeureLongue,
   htmlVerrou,
   initAnnexe,
   replisDepuisTexte,
@@ -245,10 +247,14 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       return new Set<string>();
     }
   })();
+  /** Une saisie attend d'être enregistrée. */
+  let aEnregistrer = false;
   let deverrouille: string | null = null;
   let confirmation = false;
   const signe = (): boolean => annexe?.estSigne(date) ?? false;
-  const verrouille = (): boolean => signe() && deverrouille !== date;
+  /** Signé ET journée passée : verrou définitif, tenu par la base. */
+  const fige = (): boolean => signe() && date < ctx.dateDecalee(0);
+  const verrouille = (): boolean => signe() && (fige() || deverrouille !== date);
   /** Écrire le CONTENU : le droit, et pas de verrou. */
   const peutModifier = (): boolean => peutEcrire() && !verrouille();
 
@@ -360,7 +366,8 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       donnees: donneesWord(b, date),
       machines,
       enAttente,
-      enModification: deverrouille === date,
+      enModification: deverrouille === date && !fige(),
+      fige: fige(),
     };
   }
 
@@ -368,24 +375,41 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     if (!peutModifier()) return;
     // La feuille suit la saisie TOUT DE SUITE : elle n'attend ni l'anti-rebond
     // ni l'aller-retour en base (défaut constaté le 18/12/2026).
+    aEnregistrer = true;
     recompose();
     if (compose) annexe?.rendFeuille(entreesFeuille(compose));
     window.clearTimeout(minuterie);
     minuterie = window.setTimeout(() => void enregistre(), ANTI_REBOND_MS);
   }
 
-  async function enregistre(): Promise<void> {
+  async function enregistre(force = false): Promise<void> {
     window.clearTimeout(minuterie);
-    if (!peutModifier()) return;
+    if (!peutEcrire()) return;
+    // Rien de saisi : rien à écrire. Sans cela, REGARDER une journée créait
+    // son bulletin en quittant la date, et la liste des dossiers l'annonçait
+    // « à signer » (constaté le 18/12/2026). `force` : la signature exige un
+    // bulletin enregistré, même vierge.
+    if (!force && !aEnregistrer) return;
+    const attendait = aEnregistrer;
     try {
+      aEnregistrer = false;
       await ctx.provider.saveBulletin(saisie);
       const etat = ctx.racine.querySelector('#bj-etat');
       if (etat) etat.textContent = 'Enregistré';
       // Modifier un bulletin signé retire la signature : l'annexe relit.
       void annexe?.apresEnregistrement(saisie.date);
     } catch (erreur) {
+      // Échec : la saisie attend toujours.
+      aEnregistrer = aEnregistrer || attendait;
       ctx.erreurVersToast(erreur);
     }
+  }
+
+  /** Un geste volontaire (service, consigne ajoutée ou retirée…) : on écrit tout de suite. */
+  function enregistreMaintenant(): void {
+    if (!peutModifier()) return;
+    aEnregistrer = true;
+    void enregistre();
   }
 
   // -------------------------------------------------------------------------
@@ -492,12 +516,12 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
             <span>Date du bulletin</span>
             <div class="bj-date-rang">${htmlBarreDate(IDS_BARRE, date, ctx.dateDecalee(0), ctx.dateDecalee(1), 'Date du bulletin')}</div>
           </div>
+          <div id="bj-verrou"></div>
           <div class="bj-barre-suite" id="bj-barre-suite"></div>
         </div>
         <div id="bj-tete-suite"></div>
       </div>
       <div id="bj-feuille"></div>
-      <div id="bj-verrou"></div>
       <div id="bj-rubriques"></div>
     </div>`;
     monSquelette = ctx.racine.querySelector<HTMLElement>('#bj-squelette');
@@ -526,9 +550,11 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       toast: ctx.toast,
       erreurVersToast: ctx.erreurVersToast,
       allerA: (d) => void changeDate(d),
-      enregistrer: enregistre,
+      enregistrer: () => enregistre(true),
       logo: ctx.logo,
       apresRendu: appliqueReplis,
+      // Signé : le Word part tout de suite, au bon nom, à ranger au SharePoint.
+      apresSignature: () => void exporte(),
       surVisa: (estSigne) => {
         // Signé : le verrou retombe, et les champs se ferment (rendu entier).
         // Signature tombée pendant une saisie : seul le bandeau change, pour
@@ -612,6 +638,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     if (!zone) return;
     zone.innerHTML = htmlVerrou({
       signe: signe(),
+      definitif: fige(),
       deverrouille: deverrouille === date,
       confirmation,
       peutEcrire: peutEcrire(),
@@ -652,7 +679,12 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         ? changementsDepuisExport(saisie.export_instantane, instantane(b.trains), machines)
         : [];
     const initialesExport = initialesSaisies ?? saisie.redacteur ?? initialesProfil(ctx.profil());
-    const nomFichier = nomFichierBulletin(ctx.dateDecalee(0), initialesExport, date);
+    const nomFichier = nomFichierBulletin(
+      ctx.dateDecalee(0),
+      initialesExport,
+      date,
+      annexe?.visaDe(date)?.version ?? 1,
+    );
 
     const avertissements: string[] = [];
     if (!jour)
@@ -905,7 +937,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     r.querySelector<HTMLSelectElement>('#bj-service')?.addEventListener('change', (e) => {
       const v = (e.target as HTMLSelectElement).value;
       saisie.service = v === '' ? null : (v as ServiceBulletin);
-      void enregistre();
+      enregistreMaintenant();
       rendu();
     });
     r.querySelector<HTMLInputElement>('#bj-initiales')?.addEventListener('input', (e) => {
@@ -972,7 +1004,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
           modifieConsignes(q, (liste) => {
             if (liste[k]) liste[k].nouvelle = nouvelle.checked;
           });
-          void enregistre();
+          enregistreMaintenant();
           rendu();
         });
       });
@@ -982,7 +1014,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         modifieConsignes(bt.dataset.ajoute as EquipeConsigne, (liste) =>
           liste.push({ texte: '', nouvelle: true }),
         );
-        void enregistre();
+        enregistreMaintenant();
         rendu();
       }),
     );
@@ -990,7 +1022,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       bt.addEventListener('click', () => {
         const [q, k] = (bt.dataset.retire ?? '').split('|');
         modifieConsignes(q as EquipeConsigne, (liste) => liste.splice(Number(k), 1));
-        void enregistre();
+        enregistreMaintenant();
         rendu();
       }),
     );
@@ -1020,7 +1052,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
           const l = compose?.d[Number(cle.slice(2))];
           if (l) delete saisie.lignes_d[l.libelle];
         }
-        void enregistre();
+        enregistreMaintenant();
         rendu();
       });
     });
@@ -1118,9 +1150,22 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
           },
         ),
       ]);
-      const octets = genererBulletinDocx(gabarit, donneesWord(compose, date));
+      // BULLETIN SIGNÉ : le Word porte ce qui a été signé, le signataire, la
+      // date et l'heure, l'image de sa signature et la version.
+      const visa = annexe?.visaDe(date) ?? null;
+      const contenu = visa?.signe_le ? contenuSigne(visa.signe_contenu) : null;
+      const octets = genererBulletinDocx(gabarit, contenu ?? donneesWord(compose, date), {
+        version: visa?.version ?? 1,
+        signe: visa?.signe_le
+          ? {
+              nom: visa.signe_nom || visa.signe_par || 'Responsable d’exploitation',
+              quand: dateHeureLongue(visa.signe_le),
+            }
+          : undefined,
+        signature: visa?.signature_image ?? null,
+      });
       const initialesExport = initialesSaisies ?? saisie.redacteur ?? initialesProfil(ctx.profil());
-      const nom = nomFichierBulletin(ctx.dateDecalee(0), initialesExport, date);
+      const nom = nomFichierBulletin(ctx.dateDecalee(0), initialesExport, date, visa?.version ?? 1);
       const lien = document.createElement('a');
       lien.href = URL.createObjectURL(
         new Blob([octets as BlobPart], {

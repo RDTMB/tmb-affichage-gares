@@ -37,6 +37,67 @@ export interface DonneesWord {
   visa: string;
 }
 
+/**
+ * Visa d'un bulletin pour le Word (18/12/2026) : la version, et, s'il est
+ * signé, qui a signé, quand, et l'image de sa signature (PNG en `data:`).
+ */
+export interface VisaWord {
+  version: number;
+  signe?: {
+    nom: string;
+    /** « 18/12/2026 à 16:52 », déjà mis en forme. */
+    quand: string;
+  };
+  signature?: string | null;
+}
+
+const XML_RELATIONS = 'word/_rels/document.xml.rels';
+const ID_SIGNATURE = 'rIdSignatureVisa';
+const PREFIXE_PNG = 'data:image/png;base64,';
+
+/** Octets d'un PNG en `data:` ; null si ce n'en est pas un (rien n'est alors posé). */
+export function octetsPng(image: string): Uint8Array | null {
+  if (!image.startsWith(PREFIXE_PNG)) return null;
+  const base64 = image.slice(PREFIXE_PNG.length);
+  if (!/^[A-Za-z0-9+/=]+$/.test(base64)) return null;
+  let binaire: string;
+  try {
+    binaire = atob(base64);
+  } catch {
+    return null;
+  }
+  const octets = Uint8Array.from(binaire, (c) => c.charCodeAt(0));
+  // Signature PNG : 89 50 4E 47.
+  return octets[0] === 0x89 && octets[1] === 0x50 && octets[2] === 0x4e && octets[3] === 0x47
+    ? octets
+    : null;
+}
+
+/** Largeur et hauteur de la signature dans le Word, en EMU (≈ 4,8 cm × 1,5 cm). */
+const SIGNATURE_EMU = { cx: 1714500, cy: 551090 };
+
+/** Pose l'image de signature dans un paragraphe à elle, juste sous la ligne du visa. */
+function poseSignature(xml: string, nom: string): string {
+  const texte = `${echapperXml(nom)} — signé en ligne le `;
+  const i = xml.indexOf(texte);
+  if (i < 0) return xml;
+  const fin = finElement(xml, i, 'p');
+  if (fin < 0) return xml;
+  const { cx, cy } = SIGNATURE_EMU;
+  const dessin =
+    `<w:p><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">` +
+    `<wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="9001" name="Signature du visa" descr="Signature de ${echapperXml(nom)}"/>` +
+    `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">` +
+    `<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
+    `<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
+    `<pic:nvPicPr><pic:cNvPr id="9001" name="signature.png"/><pic:cNvPicPr/></pic:nvPicPr>` +
+    `<pic:blipFill><a:blip r:embed="${ID_SIGNATURE}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+    `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm>` +
+    `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>` +
+    `</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+  return xml.slice(0, fin) + dessin + xml.slice(fin);
+}
+
 /** Rouge des consignes nouvelles (« consignes nouvelles ou particulières inscrites en rouge »). */
 export const ROUGE_CONSIGNE = 'FF0000';
 
@@ -193,17 +254,41 @@ export function remplirDocument(xml: string, d: DonneesWord): string {
  * .docx, ou si un marqueur survit au remplissage — un Word portant
  * « {{d_texte}} » ne doit jamais partir en exploitation.
  */
-export function genererBulletinDocx(gabarit: Uint8Array, d: DonneesWord): Uint8Array {
+export function genererBulletinDocx(
+  gabarit: Uint8Array,
+  d: DonneesWord,
+  visa?: VisaWord,
+): Uint8Array {
   const fichiers = unzipSync(gabarit);
   const document = fichiers[XML_DOCUMENT];
   if (!document) throw new Error('Gabarit du bulletin invalide : word/document.xml manque.');
-  fichiers[XML_DOCUMENT] = strToU8(remplirDocument(strFromU8(document), d));
+  // Le visa SIGNÉ remplace le nom attendu au planning par celui qui a signé.
+  const image = visa?.signature ? octetsPng(visa.signature) : null;
+  let xml = remplirDocument(strFromU8(document), {
+    ...d,
+    visa: visa?.signe ? `${visa.signe.nom} — signé en ligne le ${visa.signe.quand}` : d.visa,
+  });
+  if (visa?.signe && image) {
+    const rels = fichiers[XML_RELATIONS];
+    if (!rels) throw new Error('Gabarit du bulletin invalide : relations du document absentes.');
+    fichiers[XML_RELATIONS] = strToU8(
+      strFromU8(rels).replace(
+        '</Relationships>',
+        `<Relationship Id="${ID_SIGNATURE}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/signature.png"/></Relationships>`,
+      ),
+    );
+    fichiers['word/media/signature.png'] = new Uint8Array(image);
+    xml = poseSignature(xml, visa.signe.nom);
+  }
+  fichiers[XML_DOCUMENT] = strToU8(xml);
+  const version = Math.max(1, Math.trunc(visa?.version ?? 1) || 1);
   for (const nom of Object.keys(fichiers)) {
     if (!/^word\/(header|footer)\d*\.xml$/.test(nom)) continue;
-    const xml = strFromU8(fichiers[nom] as Uint8Array);
-    if (xml.includes('{{date_titre}}')) {
-      fichiers[nom] = strToU8(remplace(xml, '{{date_titre}}', d.dateTitre));
-    }
+    let partie = strFromU8(fichiers[nom] as Uint8Array);
+    if (partie.includes('{{date_titre}}')) partie = remplace(partie, '{{date_titre}}', d.dateTitre);
+    // L'en-tête du gabarit porte « VERSION 1 » en dur.
+    if (version > 1) partie = partie.replace('VERSION 1', `VERSION ${version}`);
+    fichiers[nom] = strToU8(partie);
   }
   for (const [nom, octets] of Object.entries(fichiers)) {
     if (!nom.endsWith('.xml')) continue;
