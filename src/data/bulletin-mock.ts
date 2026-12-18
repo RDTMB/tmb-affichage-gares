@@ -22,6 +22,8 @@ export interface OutilsMock {
   ecritEtat: (etat: EtatMock) => void;
   emailSession: () => string | null;
   roles: () => Role[];
+  /** « AAAA-MM-JJ » du jour (Paris) : le verrou définitif en dépend. */
+  aujourdhui: () => string;
 }
 
 export interface AccesBulletinMock {
@@ -65,6 +67,12 @@ export function accesBulletinMock(o: OutilsMock): AccesBulletinMock {
           ? 'Droit « bulletin » requis (admin ou supervision).'
           : 'Droit « bulletin.lire » requis.',
       );
+    }
+  };
+  /** Miroir du verrou définitif de `bulletin_visa` : signé + journée passée. */
+  const exigeNonFige = (visa: VisaBulletin, date: string, change: boolean): void => {
+    if (change && visa.signe_le && date < o.aujourdhui()) {
+      throw new Error('Bulletin signé d’une journée passée : il est définitivement verrouillé.');
     }
   };
   const exigeSignataire = (): void => {
@@ -122,6 +130,7 @@ export function accesBulletinMock(o: OutilsMock): AccesBulletinMock {
       // d'un bulletin signé retire la signature et fait monter la version.
       etat.visas ??= {};
       const visa = etat.visas[b.date] ?? visaVierge();
+      exigeNonFige(visa, b.date, !!avant && contenu(avant) !== contenu(b));
       if (visa.signe_le && avant && contenu(avant) !== contenu(b)) {
         etat.visas[b.date] = { ...visaVierge(), version: Math.min(visa.version + 1, 999) };
       } else etat.visas[b.date] = visa;
@@ -170,6 +179,7 @@ export function accesBulletinMock(o: OutilsMock): AccesBulletinMock {
       exigeSignataire();
       const etat = o.litEtat();
       if (!etat.bulletins?.[date]) throw new Error('Bulletin jamais enregistré.');
+      exigeNonFige(etat.visas?.[date] ?? visaVierge(), date, true);
       const qui = o.emailSession();
       etat.visas ??= {};
       etat.visas[date] = {
@@ -188,6 +198,7 @@ export function accesBulletinMock(o: OutilsMock): AccesBulletinMock {
       const etat = o.litEtat();
       const visa = etat.visas?.[date];
       if (!visa) return;
+      exigeNonFige(visa, date, true);
       etat.visas = { ...etat.visas, [date]: { ...visaVierge(), version: visa.version } };
       o.ecritEtat(etat);
     },

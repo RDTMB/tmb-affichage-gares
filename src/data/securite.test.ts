@@ -1962,6 +1962,16 @@ describe('Bulletin signature : schema.sql et la migration disent la même chose'
     expect(fonction).toMatch(
       /if tg_op = 'INSERT' then\s+new\.version := 1;\s+new\.signe_le := null;/,
     );
+    // Journée passée et bulletin signé : plus rien ne change, pour personne —
+    // et ce verrou passe AVANT toute autre règle (re-signature comprise).
+    const verrou = fonction.indexOf(
+      "if old.signe_le is not null and old.date < (now() at time zone 'Europe/Paris')::date then",
+    );
+    expect(verrou).toBeGreaterThan(-1);
+    expect(verrou).toBeLessThan(fonction.indexOf("if not private.a_le_role('responsable')"));
+    expect(fonction.slice(verrou)).toMatch(
+      /if v_contenu_change or new\.signe_le is distinct from old\.signe_le then\s+raise exception 'Bulletin signé d''une journée passée/,
+    );
     // Modifier un bulletin signé fait monter la version.
     expect(fonction).toContain('new.version := least(old.version + 1, 999);');
     expect(aLeDroit(['responsable'], 'bulletin.signer')).toBe(true);

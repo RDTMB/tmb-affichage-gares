@@ -4900,27 +4900,6 @@ body.en-apercu {
   background: var(--bleu-bg);
 }
 
-/* Verrou du bulletin signé (18/12/2026). */
-.bj-verrou .note {
-  margin: 0;
-  padding: 14px 18px 0;
-}
-
-.bj-verrou-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 10px 18px 14px;
-}
-
-.bj-verrou .note:last-child {
-  padding-bottom: 14px;
-}
-
-.bj-verrou-actions button {
-  min-height: 40px;
-}
-
 /* Sections repliables du bulletin (18/12/2026). */
 .bj-repli {
   width: 32px;
@@ -4943,4 +4922,52 @@ body.en-apercu {
 
 .carte.bj-replie > :not(h2) {
   display: none;
+}
+
+/* Verrou EN HAUT, à côté de la date (18/12/2026) — remplace le bandeau placé
+   entre la feuille et les rubriques, jugé peu visible. */
+#bj-verrou:empty {
+  display: none;
+}
+
+.bj-verrou {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 6px 12px;
+  border: 2px solid var(--ok);
+  border-radius: 10px;
+  background: var(--ok-bg);
+}
+
+.bj-verrou-ouvert {
+  border-color: var(--retard);
+  background: var(--retard-bg);
+}
+
+.bj-verrou-question {
+  flex-basis: 100%;
+}
+
+.bj-verrou-etat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ok);
+}
+
+.bj-verrou-ouvert .bj-verrou-etat {
+  color: var(--retard-fonce);
+}
+
+.bj-verrou-texte {
+  font-size: 14px;
+  color: var(--texte);
+}
+
+.bj-verrou button {
+  min-height: 36px;
 }

@@ -986,6 +986,7 @@ export class MockProvider implements DataProvider {
       ecritEtat,
       emailSession,
       roles: () => this.rolesDeLaSession(),
+      aujourdhui: () => this.options.aujourdhui ?? dateAujourdhuiParis(),
     });
   }
 

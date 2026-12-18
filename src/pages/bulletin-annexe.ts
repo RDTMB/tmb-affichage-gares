@@ -144,10 +144,12 @@ export interface VueVisa {
   attendu: string;
   /** Bulletin signé en cours de modification : la signature va tomber. */
   enModification?: boolean;
+  /** Journée passée, bulletin signé : plus aucun geste sur le visa. */
+  fige?: boolean;
 }
 
 /** « 2026-12-18T15:52:00Z » → « 18/12/2026 à 16:52 » (Paris). */
-function dateHeureLongue(iso: string): string {
+export function dateHeureLongue(iso: string): string {
   const court = dateHeureCourte(iso); // « 18/12 16:52 »
   if (court === '') return '';
   const annee = new Intl.DateTimeFormat('fr-FR', {
@@ -184,8 +186,9 @@ export function htmlVisa(v: VueVisa): string {
           ? `<p class="bj-visa-note bj-visa-alerte">La journée a changé depuis la signature (machines, trains ou planning). La feuille montre ce qui a été signé.${v.peutSigner ? '' : ' Un responsable d’exploitation doit la signer de nouveau.'}</p>`
           : ''
       }
+      ${v.fige ? '<p class="bj-visa-note">Journée passée : bulletin et signature définitivement verrouillés.</p>' : ''}
       ${
-        v.peutSigner
+        v.peutSigner && !v.fige
           ? `<div class="bj-visa-actions">
               ${v.changeDepuisSignature ? `<button type="button" class="principal" id="bj-signer"${v.blocage ? ' disabled' : ''}>Signer la nouvelle version</button>` : ''}
               <button type="button" id="bj-retirer-visa">Retirer la signature</button>
@@ -217,6 +220,8 @@ export function htmlVisa(v: VueVisa): string {
 
 export interface VueVerrou {
   signe: boolean;
+  /** Journée passée : verrou DÉFINITIF, tenu par la base. */
+  definitif: boolean;
   /** Le verrou a été levé volontairement pour cette date. */
   deverrouille: boolean;
   /** L'avertissement « déjà signé, à re-signer » est affiché. */
@@ -225,32 +230,35 @@ export interface VueVerrou {
   peutEcrire: boolean;
 }
 
+/** Cadenas, fermé ou ouvert (SVG en ligne : aucune image, aucune police d'icônes). */
+function cadenas(ouvert: boolean): string {
+  return `<svg class="bj-cadenas" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="${ouvert ? 'M8 11V8a4 4 0 0 1 7.5-2' : 'M8 11V8a4 4 0 0 1 8 0v3'}"/></svg>`;
+}
+
 /**
- * Bandeau du VERROU (décision de l'exploitant du 18/12/2026) : un bulletin
- * signé est verrouillé. Pour le changer, il faut le demander, et lire avant
- * qu'il est déjà signé et qu'il faudra le faire signer de nouveau.
+ * Le VERROU, en haut de l'onglet à côté de la date (décisions de l'exploitant
+ * du 18/12/2026) : un bulletin signé est verrouillé. Pour le changer, il faut
+ * le demander, et lire avant qu'il est déjà signé et qu'il faudra le faire
+ * signer de nouveau. Journée passée : verrou définitif, sans bouton.
  */
 export function htmlVerrou(v: VueVerrou): string {
   if (!v.signe) return '';
-  if (!v.peutEcrire) {
-    return '<div class="carte bj-verrou"><p class="note"><strong>Bulletin signé : il est verrouillé.</strong></p></div>';
+  if (v.definitif) {
+    return `<div class="bj-verrou bj-verrou-ferme"><span class="bj-verrou-etat">${cadenas(false)} Signé · verrouillé définitivement</span>
+      <span class="bj-verrou-texte">Journée passée : ce bulletin ne se modifie plus.</span></div>`;
   }
   if (v.deverrouille) {
-    return '<div class="carte bj-verrou bj-verrou-ouvert"><p class="note bj-alerte"><strong>Bulletin déverrouillé.</strong> Dès votre première modification, la signature sera retirée et il faudra le faire signer de nouveau.</p></div>';
+    return `<div class="bj-verrou bj-verrou-ouvert"><span class="bj-verrou-etat">${cadenas(true)} Déverrouillé</span>
+      <span class="bj-verrou-texte">Dès votre première modification, la signature sera retirée et il faudra le faire signer de nouveau.</span></div>`;
   }
-  if (v.confirmation) {
-    return `<div class="carte bj-verrou bj-verrou-ouvert">
-      <p class="note bj-alerte"><strong>Ce bulletin est déjà signé.</strong> Si vous le modifiez, la signature sera retirée, une nouvelle version sera créée et il faudra la faire signer de nouveau par un responsable d’exploitation.</p>
-      <div class="bj-verrou-actions">
-        <button type="button" class="principal" id="bj-verrou-confirmer">Modifier quand même</button>
-        <button type="button" id="bj-verrou-annuler">Annuler</button>
-      </div>
-    </div>`;
+  if (v.confirmation && v.peutEcrire) {
+    return `<div class="bj-verrou bj-verrou-ouvert bj-verrou-question"><span class="bj-verrou-etat">${cadenas(false)} Ce bulletin est déjà signé.</span>
+      <span class="bj-verrou-texte">Si vous le modifiez, la signature sera retirée, une nouvelle version sera créée et il faudra la faire signer de nouveau par un responsable d’exploitation.</span>
+      <button type="button" class="principal" id="bj-verrou-confirmer">Modifier quand même</button>
+      <button type="button" id="bj-verrou-annuler">Annuler</button></div>`;
   }
-  return `<div class="carte bj-verrou">
-    <p class="note"><strong>Bulletin signé : il est verrouillé.</strong> Les rubriques ci-dessous ne se modifient plus.</p>
-    <div class="bj-verrou-actions"><button type="button" id="bj-deverrouiller">Modifier le bulletin…</button></div>
-  </div>`;
+  return `<div class="bj-verrou bj-verrou-ferme"><span class="bj-verrou-etat">${cadenas(false)} Signé · verrouillé</span>
+    ${v.peutEcrire ? '<button type="button" id="bj-deverrouiller">Modifier le bulletin…</button>' : ''}</div>`;
 }
 
 // ---------------------------------------------------------------------------
@@ -279,6 +287,8 @@ export interface ContexteAnnexe {
   surVisa?: (signe: boolean) => void;
   /** Une carte vient d'être redessinée : l'onglet y remet ses replis. */
   apresRendu?: () => void;
+  /** Le bulletin vient d'être signé : l'onglet télécharge le Word à ranger au SharePoint. */
+  apresSignature?: (date: string) => void;
 }
 
 /** Clé de stockage des sections repliées (confort du poste, rien de partagé). */
@@ -306,6 +316,8 @@ export interface EntreesRendu {
   machines: readonly Machine[];
   /** C et D calculées sur des machines NON PUBLIÉES : on ne signe pas ça. */
   enAttente: boolean;
+  /** Bulletin signé d'une journée passée : verrou définitif. */
+  fige?: boolean;
   /**
    * Bulletin signé mais DÉVERROUILLÉ pour être modifié : la feuille montre ce
    * qu'on est en train d'écrire, plus ce qui a été signé.
@@ -323,6 +335,8 @@ export interface Annexe {
   apresEnregistrement(date: string): Promise<void>;
   /** Le bulletin de cette date est-il signé (d'après la dernière lecture) ? */
   estSigne(date: string): boolean;
+  /** Le visa lu pour cette date, ou null. */
+  visaDe(date: string): VisaBulletin | null;
 }
 
 const TOUTES_DATES = { du: '2000-01-01', au: '2999-12-31' };
@@ -457,6 +471,7 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
             : '',
           changeDepuisSignature: change,
           enModification: e.enModification === true && v?.signe_le != null,
+          fige: e.fige === true,
           maSignature,
           padOuvert,
           attendu: e.donnees.visa,
@@ -490,6 +505,7 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
       if (erreurLecture === '') ctx.toast(`Bulletin signé (version ${visa?.version ?? 1}).`);
       if (dernier) rend(dernier);
       ctx.surVisa?.(estSigne(e.date));
+      if (estSigne(e.date)) ctx.apresSignature?.(e.date);
     } catch (erreur) {
       ctx.erreurVersToast(erreur);
     } finally {
@@ -639,5 +655,7 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
 
   const estSigne = (date: string): boolean => dateVisa === date && visa?.signe_le != null;
 
-  return { charge, rend, rendFeuille, apresEnregistrement, estSigne };
+  const visaDe = (date: string): VisaBulletin | null => (dateVisa === date ? visa : null);
+
+  return { charge, rend, rendFeuille, apresEnregistrement, estSigne, visaDe };
 }

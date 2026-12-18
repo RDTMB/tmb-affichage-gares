@@ -131,38 +131,32 @@ describe('Signature du compte et verrou (retours de l’exploitant du 18/12/2026
     expect(html).toContain('la signature de la version 1 sera retirée');
   });
 
-  it('non signé : pas de bandeau de verrou', () => {
-    expect(
-      htmlVerrou({ signe: false, deverrouille: false, confirmation: false, peutEcrire: true }),
-    ).toBe('');
-  });
-
-  it('signé : verrouillé, et un seul geste proposé à qui peut écrire', () => {
-    const html = htmlVerrou({
+  const verrou = (plus: Partial<Parameters<typeof htmlVerrou>[0]> = {}): string =>
+    htmlVerrou({
       signe: true,
+      definitif: false,
       deverrouille: false,
       confirmation: false,
       peutEcrire: true,
+      ...plus,
     });
-    expect(html).toContain('Bulletin signé : il est verrouillé.');
+
+  it('non signé : pas de verrou', () => {
+    expect(verrou({ signe: false })).toBe('');
+  });
+
+  it('signé : « verrouillé » avec son cadenas, et un seul geste proposé à qui peut écrire', () => {
+    const html = verrou();
+    expect(html).toContain('Signé · verrouillé');
+    expect(html).toContain('class="bj-cadenas"');
     expect(html).toContain('id="bj-deverrouiller"');
-    const lecteur = htmlVerrou({
-      signe: true,
-      deverrouille: false,
-      confirmation: false,
-      peutEcrire: false,
-    });
-    expect(lecteur).toContain('verrouillé');
+    const lecteur = verrou({ peutEcrire: false });
+    expect(lecteur).toContain('Signé · verrouillé');
     expect(lecteur).not.toContain('<button');
   });
 
   it('avant de modifier : « déjà signé, il faudra le faire signer de nouveau »', () => {
-    const html = htmlVerrou({
-      signe: true,
-      deverrouille: false,
-      confirmation: true,
-      peutEcrire: true,
-    });
+    const html = verrou({ confirmation: true });
     expect(html).toContain('Ce bulletin est déjà signé.');
     expect(html).toContain('il faudra la faire signer de nouveau');
     expect(html).toContain('id="bj-verrou-confirmer"');
@@ -170,13 +164,35 @@ describe('Signature du compte et verrou (retours de l’exploitant du 18/12/2026
   });
 
   it('déverrouillé : le rappel reste affiché tant que la signature tient', () => {
-    const html = htmlVerrou({
-      signe: true,
-      deverrouille: true,
-      confirmation: false,
-      peutEcrire: true,
-    });
-    expect(html).toContain('Bulletin déverrouillé.');
+    const html = verrou({ deverrouille: true });
+    expect(html).toContain('Déverrouillé');
+    expect(html).not.toContain('<button');
+  });
+
+  it('journée passée : verrou DÉFINITIF, aucun bouton, pour personne', () => {
+    // Même si l'écran croyait le bulletin déverrouillé ou en confirmation.
+    for (const html of [
+      verrou({ definitif: true }),
+      verrou({ definitif: true, deverrouille: true }),
+      verrou({ definitif: true, confirmation: true }),
+    ]) {
+      expect(html).toContain('verrouillé définitivement');
+      expect(html).toContain('ne se modifie plus');
+      expect(html).not.toContain('<button');
+    }
+  });
+
+  it('journée passée : le visa ne propose plus ni de re-signer ni de retirer la signature', () => {
+    const html = htmlVisa(
+      vue({
+        visa: visa({ signe_le: '2026-12-13T15:52:00Z', signe_nom: 'CROIZAT Jean' }),
+        peutSigner: true,
+        changeDepuisSignature: true,
+        fige: true,
+      }),
+    );
+    expect(html).toContain('CROIZAT Jean');
+    expect(html).toContain('définitivement verrouillés');
     expect(html).not.toContain('<button');
   });
 });

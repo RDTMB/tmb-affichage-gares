@@ -160,6 +160,9 @@ grant update (signe_le, signe_contenu) on public.bulletins to authenticated;
 --     version ne bouge pas.
 --  4. Un export Word ou un simple réenregistrement identique ne touchent ni
 --     la signature ni la version.
+--  5. Journée PASSÉE et bulletin signé : plus rien ne change, pour personne
+--     (ni contenu, ni signature). Un bulletin passé resté NON signé peut
+--     encore être complété et signé : l'heure de signature fait foi.
 create or replace function private.bulletin_visa()
 returns trigger language plpgsql security definer set search_path = '' as $fn$
 declare
@@ -183,6 +186,21 @@ begin
     or new.lignes_d is distinct from old.lignes_d
     or new.equipage is distinct from old.equipage
     or new.texte_b is distinct from old.texte_b;
+
+  -- VERROU DÉFINITIF : un bulletin signé dont la journée est PASSÉE ne change
+  -- plus, pour personne. C'est la trace qu'on doit retrouver telle quelle en
+  -- cas d'accident. Seul l'export (téléchargement du Word) reste possible.
+  if old.signe_le is not null and old.date < (now() at time zone 'Europe/Paris')::date then
+    if v_contenu_change or new.signe_le is distinct from old.signe_le then
+      raise exception 'Bulletin signé d''une journée passée : il est définitivement verrouillé.'
+        using errcode = '42501';
+    end if;
+    new.signe_par := old.signe_par;
+    new.signe_nom := old.signe_nom;
+    new.signature_image := old.signature_image;
+    new.signe_contenu := old.signe_contenu;
+    return new;
+  end if;
 
   if new.signe_le is not null and new.signe_le is distinct from old.signe_le then
     if not private.a_le_role('responsable') then
