@@ -1616,6 +1616,7 @@ async function ouvreBulletin(): Promise<void> {
       roles: () => roles,
       profil: () => profilConnecte,
       dateDecalee: dateISO,
+      logo: __LOGO_ROND__,
       // MACHINES DU JOUR : le contrôle de la rubrique C est servi par la
       // supervision — même brouillon, même barre « Publier ».
       machines: {

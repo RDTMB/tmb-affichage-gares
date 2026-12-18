@@ -66,6 +66,7 @@ import type {
 import { EQUIPES_CONSIGNES, SERVICES_BULLETIN } from '../core/types';
 import type { DataProvider } from '../data/provider';
 import { echapper } from './affichage-commun';
+import { initAnnexe, type Annexe } from './bulletin-annexe';
 import { decaleDate, htmlBarreDate } from './barre-date';
 import {
   brancheChoixMachines,
@@ -103,6 +104,8 @@ export interface ContexteBulletin {
     /** La même journée, brouillon de la supervision appliqué. */
     jour: (base: Jour) => Jour;
   };
+  /** Logo de l'en-tête de la feuille (`data:` inliné au build). */
+  logo?: string;
 }
 
 export interface OngletBulletin {
@@ -228,7 +231,9 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   /** Lit tout pour `date`. false = une autre date a été choisie entre-temps. */
   async function charge(): Promise<boolean> {
     const ticket = ++chargement;
-    const lu = await lectureBulletin(ctx.provider, date);
+    // Dossiers et visa se lisent en même temps ; leur échec n'est jamais
+    // celui du bulletin (`charge` de l'annexe ne lève pas).
+    const [lu] = await Promise.all([lectureBulletin(ctx.provider, date), annexe?.charge(date)]);
     if (ticket !== chargement) return false; // une autre date a été choisie entre-temps
     const j = lu.jour;
     grille = j.hors_saison ? null : grillePourJour(lu.grilles, j);
@@ -333,6 +338,8 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       await ctx.provider.saveBulletin(saisie);
       const etat = ctx.racine.querySelector('#bj-etat');
       if (etat) etat.textContent = 'Enregistré';
+      // Modifier un bulletin signé retire la signature : l'annexe relit.
+      void annexe?.apresEnregistrement(saisie.date);
     } catch (erreur) {
       ctx.erreurVersToast(erreur);
     }
@@ -423,12 +430,14 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
    * résultat, ici aussi. Le reste est redessiné dans les zones prévues.
    */
   let monSquelette: HTMLElement | null = null;
+  let annexe: Annexe | null = null;
 
   function squelette(): void {
     // Le SIEN, pas seulement « un » squelette : une instance réinitialisée
     // ne doit pas réutiliser une barre câblée sur l'ancienne.
     if (monSquelette && ctx.racine.contains(monSquelette)) return;
     ctx.racine.innerHTML = `<div id="bj-squelette">
+      <div id="bj-dossiers"></div>
       <div class="carte bj-tete">
         <h2>
           Bulletin journalier
@@ -444,9 +453,24 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         </div>
         <div id="bj-tete-suite"></div>
       </div>
+      <div id="bj-feuille"></div>
       <div id="bj-rubriques"></div>
     </div>`;
     monSquelette = ctx.racine.querySelector<HTMLElement>('#bj-squelette');
+    // Dossiers, feuille et visa (18/12/2026) : branchés sur CE squelette.
+    annexe = initAnnexe({
+      provider: ctx.provider,
+      zoneDossiers: ctx.racine.querySelector('#bj-dossiers') as HTMLElement,
+      zoneFeuille: ctx.racine.querySelector('#bj-feuille') as HTMLElement,
+      roles: ctx.roles,
+      aujourdhui: () => ctx.dateDecalee(0),
+      demain: () => ctx.dateDecalee(1),
+      toast: ctx.toast,
+      erreurVersToast: ctx.erreurVersToast,
+      allerA: (d) => void changeDate(d),
+      enregistrer: enregistre,
+      logo: ctx.logo,
+    });
     // Même barre, mêmes gestes que Circulations ; la date reste la SIENNE.
     const r = ctx.racine;
     r.querySelector<HTMLInputElement>('#bj-date')?.addEventListener('change', (e) => {
@@ -529,6 +553,8 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
 
     squelette();
     majBarreDate();
+    // La feuille montre EXACTEMENT ce que le Word imprime (mêmes données).
+    annexe?.rend({ date, donnees: donneesWord(b, date), machines, enAttente });
     const etat = ctx.racine.querySelector('#bj-etat');
     if (etat) etat.textContent = '';
     (ctx.racine.querySelector('#bj-barre-suite') as HTMLElement).innerHTML = `
@@ -992,6 +1018,8 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   }
 
   async function ouvrir(): Promise<void> {
+    // Le squelette d'abord : les dossiers et le visa se lisent avec le reste.
+    squelette();
     try {
       // Lecture dépassée par une autre date : c'est la plus récente qui rend.
       if (!(await charge())) return;

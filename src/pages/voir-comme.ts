@@ -73,6 +73,9 @@ export const LECTURES = [
   'listAffectationsPlanning',
   'getBulletin',
   'getBulletinPrecedent',
+  'listResumesBulletins',
+  'getVisaBulletin',
+  'getMaSignature',
   'listRoulements',
   'getMedias',
   'listMedias',
@@ -125,6 +128,11 @@ export const ECRITURES = [
   'setAffluence',
   'remplacerAffectationsPlanning',
   'saveBulletin',
+  // Signer, retirer une signature, enregistrer SA signature : des écritures —
+  // on ne signe pas un bulletin pendant un aperçu « voir comme ».
+  'signerBulletin',
+  'retirerSignatureBulletin',
+  'saveMaSignature',
   'saveRoulement',
   'heartbeat',
   'saveVitesseEcran',

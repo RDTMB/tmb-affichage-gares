@@ -11,8 +11,8 @@
 // src/data/scripts-sql.test.ts compare la matrice d'attribution ci-dessous au
 // seed SQL du catalogue `roles`.
 
-/** Les quatre rôles, dans l'ordre d'affichage (badges, cases à cocher). */
-export const ROLES = ['technique', 'admin', 'supervision', 'caisse'] as const;
+/** Les cinq rôles, dans l'ordre d'affichage (badges, cases à cocher). */
+export const ROLES = ['technique', 'admin', 'supervision', 'responsable', 'caisse'] as const;
 
 export type Role = (typeof ROLES)[number];
 
@@ -21,6 +21,7 @@ export const LIBELLE_ROLE: Record<Role, string> = {
   technique: 'Technique',
   admin: 'Admin',
   supervision: 'Supervision',
+  responsable: "Responsable d'exploitation",
   caisse: 'Caisse',
 };
 
@@ -31,6 +32,8 @@ export const DESCRIPTION_ROLE: Record<Role, string> = {
   admin:
     'Chef d’exploitation : comptes supervision et caisse, modèles de messages, médias, paramètres d’exploitation.',
   supervision: 'Exploitation courante : circulations, bandeau voyageurs, publication.',
+  responsable:
+    'Responsable d’exploitation : lit, modifie et SIGNE le bulletin journalier (visa en ligne).',
   caisse:
     'Guichet : bandeau voyageurs, trains complets, médias, commande des écrans (rechargement, veille), journal.',
 };
@@ -54,6 +57,7 @@ export const ATTRIBUABLE_PAR: Record<Role, readonly Role[]> = {
   technique: ['technique'],
   admin: ['admin'],
   supervision: ['admin'],
+  responsable: ['admin'],
   caisse: ['admin'],
 };
 
@@ -122,6 +126,12 @@ export const DROITS = [
    * du personnel : AUCUN rôle `anon` ne les lit (revoke en base).
    */
   'bulletin.lire',
+  /**
+   * SIGNER le bulletin journalier (visa du responsable d'exploitation,
+   * 18/12/2026). Porté par le seul rôle `responsable` ; en base, c'est le
+   * déclencheur `private.bulletin_visa` qui refuse la signature à tout autre.
+   */
+  'bulletin.signer',
   /**
    * Déclarer un train complet ou aux dernières places (table `affluence`).
    * Droit DISTINCT de `circulations` : c'est un fait commercial, constaté au
@@ -196,6 +206,9 @@ const DROITS_PAR_ROLE: Record<Role, readonly Droit[]> = {
     'journal.roles',
     'journal.purger',
     'publier',
+    // « Consultable par tout le monde » (décision du 18/12/2026) : le technique
+    // LIT le bulletin, comme tout compte connecté. Il n'y écrit rien.
+    'bulletin.lire',
   ],
   admin: [
     'bandeau',
@@ -239,6 +252,9 @@ const DROITS_PAR_ROLE: Record<Role, readonly Droit[]> = {
     'bulletin',
     'bulletin.lire',
   ],
+  // Responsable d'exploitation (18/12/2026) : le bulletin, et lui seul — il le
+  // lit, le modifie comme la supervision, et le SIGNE.
+  responsable: ['bulletin', 'bulletin.lire', 'bulletin.signer'],
   // Le guichet LIT le bulletin et télécharge le Word ; il n'y écrit rien.
   caisse: [
     'bandeau',

@@ -21,7 +21,7 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
 const ORIGINES_AUTORISEES = ['https://rdtmb.github.io', 'http://localhost:5173'];
 
 /** Les quatre rôles ; la matrice « qui attribue quoi » vit en base (table `roles`). */
-const ROLES_CONNUS = ['technique', 'admin', 'supervision', 'caisse'];
+const ROLES_CONNUS = ['technique', 'admin', 'supervision', 'responsable', 'caisse'];
 
 // N'expose l'en-tête Access-Control-Allow-Origin que si l'origine est connue.
 function entetesCors(req: Request): Record<string, string> {

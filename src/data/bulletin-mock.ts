@@ -8,10 +8,12 @@ import { ROULEMENTS_INITIAUX } from '../core/roulements';
 import { aLeDroit } from '../core/roles';
 import type {
   AffectationPlanning,
+  ResumeBulletin,
   Role,
   Roulement,
   SaisieBulletin,
   TrainRoulement,
+  VisaBulletin,
 } from '../core/types';
 import type { EtatMock } from './mock';
 
@@ -28,6 +30,12 @@ export interface AccesBulletinMock {
   getBulletin(date: string): Promise<SaisieBulletin | null>;
   getBulletinPrecedent(date: string): Promise<SaisieBulletin | null>;
   saveBulletin(b: SaisieBulletin): Promise<void>;
+  listResumesBulletins(du: string, au: string): Promise<ResumeBulletin[]>;
+  getVisaBulletin(date: string): Promise<VisaBulletin | null>;
+  signerBulletin(date: string, contenu: object): Promise<void>;
+  retirerSignatureBulletin(date: string): Promise<void>;
+  getMaSignature(): Promise<string | null>;
+  saveMaSignature(image: string | null): Promise<void>;
   listRoulements(): Promise<Roulement[]>;
   saveRoulement(
     service: Roulement['service'],
@@ -35,6 +43,19 @@ export interface AccesBulletinMock {
     trains: TrainRoulement[],
   ): Promise<void>;
 }
+
+const visaVierge = (): VisaBulletin => ({
+  version: 1,
+  signe_le: null,
+  signe_par: null,
+  signe_nom: null,
+  signature_image: null,
+  signe_contenu: null,
+});
+
+/** Ce qui compte comme « contenu » pour le visa (miroir de `bulletin_visa`). */
+const contenu = (b: SaisieBulletin): string =>
+  JSON.stringify([b.service, b.consignes, b.notes_trains, b.lignes_d, b.equipage, b.texte_b]);
 
 export function accesBulletinMock(o: OutilsMock): AccesBulletinMock {
   const exige = (ecriture: boolean): void => {
@@ -44,6 +65,11 @@ export function accesBulletinMock(o: OutilsMock): AccesBulletinMock {
           ? 'Droit « bulletin » requis (admin ou supervision).'
           : 'Droit « bulletin.lire » requis.',
       );
+    }
+  };
+  const exigeSignataire = (): void => {
+    if (!aLeDroit(o.roles(), 'bulletin.signer')) {
+      throw new Error('Seul un responsable d’exploitation peut signer le bulletin.');
     }
   };
   const roulements = (): Roulement[] =>
@@ -92,6 +118,13 @@ export function accesBulletinMock(o: OutilsMock): AccesBulletinMock {
       etat.bulletins ??= {};
       const avant = etat.bulletins[b.date];
       const qui = o.emailSession();
+      // Même règle que le déclencheur `bulletin_visa` : modifier le contenu
+      // d'un bulletin signé retire la signature et fait monter la version.
+      etat.visas ??= {};
+      const visa = etat.visas[b.date] ?? visaVierge();
+      if (visa.signe_le && avant && contenu(avant) !== contenu(b)) {
+        etat.visas[b.date] = { ...visaVierge(), version: Math.min(visa.version + 1, 999) };
+      } else etat.visas[b.date] = visa;
       etat.bulletins[b.date] = {
         ...b,
         maj_le: new Date().toISOString(),
@@ -104,6 +137,75 @@ export function accesBulletinMock(o: OutilsMock): AccesBulletinMock {
               ? qui
               : (avant?.exporte_par ?? null),
       };
+      o.ecritEtat(etat);
+    },
+
+    async listResumesBulletins(du, au) {
+      exige(false);
+      const etat = o.litEtat();
+      return Object.values(etat.bulletins ?? {})
+        .filter((b) => b.date >= du && b.date <= au)
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map((b) => {
+          const visa = etat.visas?.[b.date] ?? visaVierge();
+          return {
+            date: b.date,
+            version: visa.version,
+            signe_le: visa.signe_le,
+            signe_nom: visa.signe_nom,
+            maj_le: b.maj_le ?? null,
+            maj_par: b.maj_par ?? null,
+          };
+        });
+    },
+
+    async getVisaBulletin(date) {
+      exige(false);
+      const etat = o.litEtat();
+      if (!etat.bulletins?.[date]) return null;
+      return etat.visas?.[date] ?? visaVierge();
+    },
+
+    async signerBulletin(date, contenuSigne) {
+      exigeSignataire();
+      const etat = o.litEtat();
+      if (!etat.bulletins?.[date]) throw new Error('Bulletin jamais enregistré.');
+      const qui = o.emailSession();
+      etat.visas ??= {};
+      etat.visas[date] = {
+        version: etat.visas[date]?.version ?? 1,
+        signe_le: new Date().toISOString(),
+        signe_par: qui,
+        signe_nom: qui,
+        signature_image: (qui && etat.signatures?.[qui]) || null,
+        signe_contenu: contenuSigne,
+      };
+      o.ecritEtat(etat);
+    },
+
+    async retirerSignatureBulletin(date) {
+      exigeSignataire();
+      const etat = o.litEtat();
+      const visa = etat.visas?.[date];
+      if (!visa) return;
+      etat.visas = { ...etat.visas, [date]: { ...visaVierge(), version: visa.version } };
+      o.ecritEtat(etat);
+    },
+
+    async getMaSignature() {
+      exige(false);
+      const qui = o.emailSession();
+      return (qui && o.litEtat().signatures?.[qui]) || null;
+    },
+
+    async saveMaSignature(image) {
+      exigeSignataire();
+      const qui = o.emailSession();
+      if (!qui) throw new Error('Session expirée : reconnectez-vous.');
+      const etat = o.litEtat();
+      etat.signatures ??= {};
+      if (image === null) delete etat.signatures[qui];
+      else etat.signatures[qui] = image;
       o.ecritEtat(etat);
     },
 

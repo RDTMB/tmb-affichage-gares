@@ -947,6 +947,38 @@ pour admin et supervision ; `bulletin.lire` pour la caisse, qui voit tout en
 lecture seule et télécharge le Word. **Aucune lecture anonyme** : les écrans
 ne lisent jamais un nom du personnel.
 
+
+**Dossiers, feuille et visa** _(18/12/2026)_. Les superviseurs continuaient à
+faire le bulletin dans Word : l'onglet n'avait ni la mise en page du bulletin
+papier, ni de quoi retrouver un ancien bulletin. Décisions de l'exploitant :
+le bulletin officiel s'écrit DANS l'application, le Word n'en est plus qu'une
+sortie.
+
+- **Dossiers.** En tête de l'onglet, tous les bulletins rangés par saison puis
+  par mois, aux noms des dossiers du SharePoint (« 1-Décembre 2026 »). La
+  saison se déduit du MOIS seul (novembre à avril : hiver ; mai à octobre :
+  été), jamais des dates d'ouverture. Chaque bulletin dit son état (à
+  préparer, à signer, signé), sa version, son signataire et sa dernière
+  modification. Un clic l'ouvre.
+- **Feuille.** Le bulletin s'affiche à la mise en page du Word (en-tête
+  « VERSION n », rubriques A à F, pied « CEX01 »), à partir des MÊMES données
+  que l'export : feuille et Word ne peuvent pas diverger. La saisie reste,
+  pour ce lot, celle des rubriques sous la feuille.
+- **Visa.** Un **responsable d'exploitation** (nouveau rôle `responsable`,
+  attribué par l'admin) signe en ligne, en bas de la feuille : son nom, la
+  date et l'heure, et sa signature — dessinée ou importée UNE fois, liée à
+  son compte, visible de lui seul tant qu'il n'a pas signé. Tout est posé par
+  la base depuis son jeton ; le navigateur n'envoie que la demande et ce que
+  la feuille imprimait. Modifier un bulletin signé retire la signature et
+  fait monter la version, à signer de nouveau ; re-signer une feuille que la
+  journée a changée (machines, trains, planning) aussi. On ne signe pas tant
+  que le choix des machines n'est pas publié.
+- **Lecture pour tous.** Tout compte connecté lit le bulletin (le technique
+  s'ajoute aux lecteurs). Les écrans de gare, anonymes, ne lisent toujours
+  aucun nom du personnel.
+- **Pas dans ce lot** : la saisie directement dans la feuille, « préparer la
+  semaine », l'écran des casiers.
+
 ## 3. Écran de gare (`ecran.html`)
 
 Reproduit `maquettes/ecran-gare.html`, à une exception documentée : la

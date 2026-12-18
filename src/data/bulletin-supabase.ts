@@ -6,7 +6,14 @@
 // les lit (droit `bulletin.lire`), `bulletin` écrit.
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import type { AffectationPlanning, Roulement, SaisieBulletin, TrainRoulement } from '../core/types';
+import type {
+  AffectationPlanning,
+  ResumeBulletin,
+  Roulement,
+  SaisieBulletin,
+  TrainRoulement,
+  VisaBulletin,
+} from '../core/types';
 
 function verifie(erreur: { message: string } | null): void {
   if (erreur) throw new Error(erreur.message);
@@ -178,5 +185,119 @@ export async function saveRoulement(
     throw new Error(
       `Roulement « ${libelle} » non enregistré : droits insuffisants ou libellé inconnu.`,
     );
+  }
+}
+
+// --- Dossiers et visa (18/12/2026) ----------------------------------------
+
+const texteOuNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
+export async function listResumesBulletins(
+  client: SupabaseClient,
+  du: string,
+  au: string,
+): Promise<ResumeBulletin[]> {
+  const { data, error } = await client
+    .from('bulletins')
+    .select('date,version,signe_le,signe_nom,maj_le,maj_par')
+    .gte('date', du)
+    .lte('date', au)
+    .order('date');
+  verifie(error);
+  return ((data ?? []) as Record<string, unknown>[]).map((l) => ({
+    date: String(l.date),
+    version: Number(l.version) || 1,
+    signe_le: texteOuNull(l.signe_le),
+    signe_nom: texteOuNull(l.signe_nom),
+    maj_le: texteOuNull(l.maj_le),
+    maj_par: texteOuNull(l.maj_par),
+  }));
+}
+
+export async function getVisaBulletin(
+  client: SupabaseClient,
+  date: string,
+): Promise<VisaBulletin | null> {
+  const { data, error } = await client
+    .from('bulletins')
+    .select('version,signe_le,signe_par,signe_nom,signature_image,signe_contenu')
+    .eq('date', date)
+    .maybeSingle();
+  verifie(error);
+  if (!data) return null;
+  const l = data as Record<string, unknown>;
+  return {
+    version: Number(l.version) || 1,
+    signe_le: texteOuNull(l.signe_le),
+    signe_par: texteOuNull(l.signe_par),
+    signe_nom: texteOuNull(l.signe_nom),
+    signature_image: texteOuNull(l.signature_image),
+    signe_contenu: l.signe_contenu ?? null,
+  };
+}
+
+export async function signerBulletin(
+  client: SupabaseClient,
+  date: string,
+  contenu: object,
+): Promise<void> {
+  // `signe_le` n'est qu'une DEMANDE : le déclencheur `bulletin_visa` vérifie
+  // le rôle, remplace l'heure par celle de la base et pose le signataire.
+  const { data, error } = await client
+    .from('bulletins')
+    .update({ signe_le: new Date().toISOString(), signe_contenu: contenu })
+    .eq('date', date)
+    .select('date');
+  verifie(error);
+  if (!data || data.length === 0) {
+    throw new Error('Bulletin non signé : droits insuffisants, ou bulletin jamais enregistré.');
+  }
+}
+
+export async function retirerSignatureBulletin(
+  client: SupabaseClient,
+  date: string,
+): Promise<void> {
+  const { data, error } = await client
+    .from('bulletins')
+    .update({ signe_le: null })
+    .eq('date', date)
+    .select('date');
+  verifie(error);
+  if (!data || data.length === 0) throw new Error('Signature non retirée : droits insuffisants.');
+}
+
+async function idSession(client: SupabaseClient): Promise<string> {
+  const { data } = await client.auth.getSession();
+  const id = data.session?.user.id;
+  if (!id) throw new Error('Session expirée : reconnectez-vous.');
+  return id;
+}
+
+export async function getMaSignature(client: SupabaseClient): Promise<string | null> {
+  // RLS ne rend que la ligne du compte ; le filtre le dit aussi en clair.
+  const { data, error } = await client
+    .from('signatures')
+    .select('image')
+    .eq('user_id', await idSession(client))
+    .maybeSingle();
+  verifie(error);
+  return data ? texteOuNull((data as Record<string, unknown>).image) : null;
+}
+
+export async function saveMaSignature(client: SupabaseClient, image: string | null): Promise<void> {
+  const id = await idSession(client);
+  if (image === null) {
+    const { error } = await client.from('signatures').delete().eq('user_id', id);
+    verifie(error);
+    return;
+  }
+  const { data, error } = await client
+    .from('signatures')
+    .upsert({ user_id: id, image }, { onConflict: 'user_id' })
+    .select('user_id');
+  verifie(error);
+  if (!data || data.length === 0) {
+    throw new Error('Signature non enregistrée : réservé aux responsables d’exploitation.');
   }
 }
