@@ -983,11 +983,16 @@ sortie.
   le monde — ni contenu, ni signature ne changent plus (trace en cas
   d'accident). Un bulletin passé resté NON signé peut encore être complété et
   signé.
-- **Trace au SharePoint.** À la signature, le Word se télécharge au nom des
-  bulletins d'été (`AAAA-MM-JJ-Initiales-JJ MOIS AAAA.docx`, « V2 » à partir
-  de la version 2) avec le signataire, la date, l'heure, l'image de signature
-  et la version. Le dépôt dans le dossier du mois reste un geste manuel :
-  l'application n'a pas d'accès Microsoft.
+- **Couleurs du verrou** : orange = à signer ; vert = signé, encore
+  modifiable sur demande ; rouge = signé et journée passée, définitif. Les
+  mêmes en haut de l'onglet et sur chaque ligne de « Tous les bulletins ».
+- **Trace au SharePoint.** Le Word se télécharge À LA DEMANDE (jamais tout
+  seul à la signature) : bouton de la barre, ou icône sur chaque bulletin
+  enregistré de la liste. Il porte le nom des bulletins d'été
+  (`AAAA-MM-JJ-Initiales-JJ MOIS AAAA.docx`, « V2 » à partir de la version 2),
+  le signataire, la date, l'heure, l'image de signature et la version. Le
+  dépôt dans le dossier du mois reste un geste manuel : l'application n'a pas
+  d'accès Microsoft.
 - **Pas dans ce lot** : la saisie directement dans la feuille, « préparer la
   semaine », l'écran des casiers.
 

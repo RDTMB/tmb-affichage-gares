@@ -76,7 +76,8 @@ describe('Lignes d’un mois', () => {
   it('bulletins enregistrés, plus aujourd’hui et demain s’ils manquent', () => {
     const lignes = lignesDuMois('2026-12', resumes, '2026-12-18', '2026-12-19');
     expect(lignes.map((l) => [l.nom, l.jour, l.libelleEtat, l.repere])).toEqual([
-      ['17 déc 26', 'Jeu.', 'Signé · version 1', ''],
+      // Signé et journée passée : verrou définitif.
+      ['17 déc 26', 'Jeu.', 'Signé · définitif · version 1', ''],
       ['18 déc 26', 'Ven.', 'À signer · version 2', 'aujourdhui'],
       ['19 déc 26', 'Sam.', 'À préparer', 'demain'],
     ]);
@@ -90,6 +91,24 @@ describe('Lignes d’un mois', () => {
       ['2027-01-02'],
     );
     expect(lignesDuMois('2027-02', resumes, '2026-12-18', '2026-12-19')).toEqual([]);
+  });
+
+  it('signé : « figé » dès que la journée est passée, « signé » le jour même et après', () => {
+    const signe = (date: string): ResumeBulletin =>
+      resume(date, { signe_le: '2026-12-10T10:00:00Z', signe_nom: 'X' });
+    const etats = lignesDuMois(
+      '2026-12',
+      [signe('2026-12-17'), signe('2026-12-18'), signe('2026-12-19'), resume('2026-12-16')],
+      '2026-12-18',
+      '2026-12-19',
+    ).map((l) => [l.date, l.etat]);
+    expect(etats).toEqual([
+      // Passé mais jamais signé : il reste « à signer ».
+      ['2026-12-16', 'a-signer'],
+      ['2026-12-17', 'fige'],
+      ['2026-12-18', 'signe'],
+      ['2026-12-19', 'signe'],
+    ]);
   });
 
   it('un nom de signataire sans signature ne s’affiche pas', () => {

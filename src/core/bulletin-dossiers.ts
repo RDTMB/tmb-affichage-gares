@@ -132,7 +132,12 @@ export function arborescence(
     });
 }
 
-export type EtatBulletin = 'signe' | 'a-signer' | 'a-preparer';
+/**
+ * État d'un bulletin dans la liste. `fige` = signé ET journée passée : verrou
+ * définitif (rouge). `signe` = signé, encore modifiable sur demande (vert).
+ * `a-signer` = enregistré, pas signé (orange).
+ */
+export type EtatBulletin = 'signe' | 'fige' | 'a-signer' | 'a-preparer';
 
 export interface LigneDossier {
   date: string;
@@ -205,7 +210,13 @@ export function lignesDuMois(
   for (const d of [aujourdhui, demain]) if (d.startsWith(cleMois)) dates.add(d);
   return [...dates].sort().map((date) => {
     const r = parDate.get(date);
-    const etat: EtatBulletin = !r ? 'a-preparer' : r.signe_le ? 'signe' : 'a-signer';
+    const etat: EtatBulletin = !r
+      ? 'a-preparer'
+      : !r.signe_le
+        ? 'a-signer'
+        : aujourdhui !== '' && date < aujourdhui
+          ? 'fige'
+          : 'signe';
     return {
       date,
       nom: nomBulletin(date),
@@ -214,7 +225,7 @@ export function lignesDuMois(
       libelleEtat:
         etat === 'a-preparer'
           ? 'À préparer'
-          : `${etat === 'signe' ? 'Signé' : 'À signer'} · version ${r?.version ?? 1}`,
+          : `${etat === 'fige' ? 'Signé · définitif' : etat === 'signe' ? 'Signé' : 'À signer'} · version ${r?.version ?? 1}`,
       signePar: r?.signe_le ? (r.signe_nom ?? '') : '',
       modifie: dateHeureCourte(r?.maj_le ?? null),
       repere: date === aujourdhui ? 'aujourdhui' : date === demain ? 'demain' : '',
