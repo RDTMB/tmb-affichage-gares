@@ -94,7 +94,9 @@ describe('Périmètre validé par l’exploitant le 05/09/2026', () => {
     expect(aLeDroit(['supervision'], 'journal.roles')).toBe(false);
     expect(aLeDroit(['caisse'], 'journal.roles')).toBe(false);
     // …mais tout le monde lit le journal d'exploitation courant.
-    for (const role of ROLES) expect(aLeDroit([role], 'journal')).toBe(true);
+    // Le responsable d'exploitation fait exception : il n'a QUE le bulletin
+    // (18/12/2026), et la politique RLS du journal ne le nomme pas.
+    for (const role of ROLES) expect(aLeDroit([role], 'journal')).toBe(role !== 'responsable');
   });
 
   it('le bandeau reste ouvert à la caisse, jamais au technique seul', () => {
@@ -133,6 +135,7 @@ describe('Périmètre validé par l’exploitant le 05/09/2026', () => {
 describe('Onglets visibles', () => {
   it('technique : horaires, écrans, utilisateurs, journal', () => {
     expect(ongletsVisibles(['technique'])).toEqual([
+      'bulletin',
       'horaires',
       'ecrans',
       'simulation',
@@ -286,7 +289,7 @@ describe('Attribution : qui donne quoi', () => {
   });
 
   it('admin attribue admin, supervision et caisse — jamais technique', () => {
-    expect(rolesAttribuables(['admin'])).toEqual(['admin', 'supervision', 'caisse']);
+    expect(rolesAttribuables(['admin'])).toEqual(['admin', 'supervision', 'responsable', 'caisse']);
     expect(peutAttribuer(['admin'], 'technique')).toBe(false);
   });
 
@@ -738,10 +741,19 @@ describe('Bulletin journalier : droits et onglet (13/12/2026)', () => {
     expect(aLeDroit(['caisse'], 'bulletin')).toBe(false);
   });
 
-  it('le technique seul ne voit rien du bulletin', () => {
+  it('le technique lit le bulletin sans y écrire (« consultable par tout le monde », 18/12/2026)', () => {
     expect(aLeDroit(['technique'], 'bulletin')).toBe(false);
-    expect(aLeDroit(['technique'], 'bulletin.lire')).toBe(false);
-    expect(ongletsVisibles(['technique'])).not.toContain('bulletin');
+    expect(aLeDroit(['technique'], 'bulletin.lire')).toBe(true);
+    expect(ongletsVisibles(['technique'])).toContain('bulletin');
+  });
+
+  it('tout compte connecté lit le bulletin ; seul le responsable le signe', () => {
+    for (const role of ROLES) {
+      expect(aLeDroit([role], 'bulletin.lire')).toBe(true);
+      expect(aLeDroit([role], 'bulletin.signer')).toBe(role === 'responsable');
+    }
+    expect(aLeDroit(['responsable'], 'bulletin')).toBe(true);
+    expect(ongletsVisibles(['responsable'])).toContain('bulletin');
   });
 
   it('l’onglet suit Places dans la barre, et il se règle par rôle', () => {

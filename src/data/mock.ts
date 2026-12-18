@@ -37,7 +37,14 @@ import {
 } from '../core/roles';
 import { paramsAvecCorrections } from '../core/params';
 import type { CorrectionParam } from '../core/params';
-import type { AffectationPlanning, Roulement, SaisieBulletin, TrainRoulement } from '../core/types';
+import type {
+  AffectationPlanning,
+  ResumeBulletin,
+  Roulement,
+  SaisieBulletin,
+  TrainRoulement,
+  VisaBulletin,
+} from '../core/types';
 import type {
   AccesCourse,
   Affluence,
@@ -295,6 +302,13 @@ const UTILISATEURS_DEMO: User[] = [
     actif: true,
   },
   {
+    user_id: 'demo-responsable',
+    nom: 'Responsable (démo)',
+    email: 'responsable@demo',
+    roles: ['responsable'],
+    actif: true,
+  },
+  {
     user_id: 'demo-caisse',
     nom: 'Caisse (démo)',
     email: 'caisse@demo',
@@ -372,6 +386,9 @@ export interface EtatMock {
   /** Bulletin journalier : planning importé, saisies par date, roulements réglés. */
   planning?: AffectationPlanning[];
   bulletins?: Record<string, SaisieBulletin>;
+  /** Visa par date, et image de signature par adresse de compte (18/12/2026). */
+  visas?: Record<string, VisaBulletin>;
+  signatures?: Record<string, string>;
   /** Absent = valeurs initiales de la migration (ROULEMENTS_INITIAUX). */
   roulements?: Roulement[];
 }
@@ -969,6 +986,7 @@ export class MockProvider implements DataProvider {
       ecritEtat,
       emailSession,
       roles: () => this.rolesDeLaSession(),
+      aujourdhui: () => this.options.aujourdhui ?? dateAujourdhuiParis(),
     });
   }
 
@@ -993,6 +1011,30 @@ export class MockProvider implements DataProvider {
 
   async saveBulletin(b: SaisieBulletin): Promise<void> {
     return (await this.bulletin()).saveBulletin(b);
+  }
+
+  async listResumesBulletins(du: string, au: string): Promise<ResumeBulletin[]> {
+    return (await this.bulletin()).listResumesBulletins(du, au);
+  }
+
+  async getVisaBulletin(date: string): Promise<VisaBulletin | null> {
+    return (await this.bulletin()).getVisaBulletin(date);
+  }
+
+  async signerBulletin(date: string, contenu: object): Promise<void> {
+    return (await this.bulletin()).signerBulletin(date, contenu);
+  }
+
+  async retirerSignatureBulletin(date: string): Promise<void> {
+    return (await this.bulletin()).retirerSignatureBulletin(date);
+  }
+
+  async getMaSignature(): Promise<string | null> {
+    return (await this.bulletin()).getMaSignature();
+  }
+
+  async saveMaSignature(image: string | null): Promise<void> {
+    return (await this.bulletin()).saveMaSignature(image);
   }
 
   async listRoulements(): Promise<Roulement[]> {

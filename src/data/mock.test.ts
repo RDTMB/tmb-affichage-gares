@@ -1692,10 +1692,95 @@ describe('Bulletin journalier en démonstration : le mock refuse ce que la base 
     ).rejects.toThrow(/bulletin/);
   });
 
-  it('le technique seul ne lit rien', async () => {
+  it('le technique lit, sans écrire (« consultable par tout le monde », 18/12/2026)', async () => {
     const provider = new MockProvider({ aujourdhui: '2026-12-12' });
     await provider.signIn('technique@demo', 'x');
-    await expect(provider.getBulletin('2026-12-13')).rejects.toThrow(/bulletin\.lire/);
+    await expect(provider.getBulletin('2026-12-13')).resolves.toBeNull();
+  });
+
+  it('visa : seul le responsable signe ; modifier un bulletin signé crée une version à signer', async () => {
+    const provider = new MockProvider({ aujourdhui: '2026-12-12' });
+    await provider.signIn('supervision@demo', 'x');
+    const { saisieVide } = await import('../core/bulletin');
+    const saisie = { ...saisieVide('2026-12-13'), texte_b: 'Graphique hiver' };
+    await provider.saveBulletin(saisie);
+    expect(await provider.getVisaBulletin('2026-12-13')).toMatchObject({
+      version: 1,
+      signe_le: null,
+    });
+    await expect(provider.signerBulletin('2026-12-13', { a: 1 })).rejects.toThrow(/responsable/);
+    await expect(provider.saveMaSignature('data:image/png;base64,AAAA')).rejects.toThrow(
+      /responsable/,
+    );
+
+    await provider.signIn('responsable@demo', 'x');
+    await provider.saveMaSignature('data:image/png;base64,AAAA');
+    await provider.signerBulletin('2026-12-13', { a: 1 });
+    const signe = await provider.getVisaBulletin('2026-12-13');
+    expect(signe).toMatchObject({
+      version: 1,
+      signe_par: 'responsable@demo',
+      signature_image: 'data:image/png;base64,AAAA',
+      signe_contenu: { a: 1 },
+    });
+    expect(signe?.signe_le).not.toBeNull();
+    expect((await provider.listResumesBulletins('2026-12-01', '2026-12-31'))[0]).toMatchObject({
+      date: '2026-12-13',
+      version: 1,
+      signe_nom: 'responsable@demo',
+    });
+
+    // Réenregistrer À L'IDENTIQUE ne touche à rien ; modifier fait tomber le visa.
+    await provider.saveBulletin(saisie);
+    expect((await provider.getVisaBulletin('2026-12-13'))?.signe_le).not.toBeNull();
+    await provider.saveBulletin({ ...saisie, texte_b: 'Bellevue fermée' });
+    expect(await provider.getVisaBulletin('2026-12-13')).toMatchObject({
+      version: 2,
+      signe_le: null,
+      signe_contenu: null,
+    });
+
+    await provider.signerBulletin('2026-12-13', { a: 2 });
+    await provider.retirerSignatureBulletin('2026-12-13');
+    expect(await provider.getVisaBulletin('2026-12-13')).toMatchObject({
+      version: 2,
+      signe_le: null,
+    });
+    expect(await provider.getVisaBulletin('2026-12-25')).toBeNull();
+  });
+
+  it('journée passée : un bulletin signé ne change plus, pour personne ; non signé, il reste ouvert', async () => {
+    // Signé la veille pour le lendemain, comme en exploitation.
+    const veille = new MockProvider({ aujourdhui: '2026-12-12' });
+    await veille.signIn('responsable@demo', 'x');
+    const { saisieVide } = await import('../core/bulletin');
+    const saisie = { ...saisieVide('2026-12-13'), texte_b: 'Graphique hiver' };
+    await veille.saveBulletin(saisie);
+    await veille.signerBulletin('2026-12-13', { a: 1 });
+    await veille.saveBulletin({ ...saisieVide('2026-12-14'), texte_b: 'Non signé' });
+
+    // Le surlendemain : la journée du 13 est passée.
+    const apres = new MockProvider({ aujourdhui: '2026-12-15' });
+    await apres.signIn('responsable@demo', 'x');
+    await expect(apres.saveBulletin({ ...saisie, texte_b: 'Réécrit' })).rejects.toThrow(
+      /définitivement verrouillé/,
+    );
+    await expect(apres.retirerSignatureBulletin('2026-12-13')).rejects.toThrow(
+      /définitivement verrouillé/,
+    );
+    await expect(apres.signerBulletin('2026-12-13', { a: 2 })).rejects.toThrow(
+      /définitivement verrouillé/,
+    );
+    // L'export (réenregistrement à l'identique) reste possible, la signature tient.
+    await apres.saveBulletin({ ...saisie, exporte_le: '2026-12-15T08:00:00Z' });
+    expect(await apres.getVisaBulletin('2026-12-13')).toMatchObject({
+      version: 1,
+      signe_contenu: { a: 1 },
+    });
+    // Un bulletin passé resté NON signé se complète et se signe encore.
+    await apres.saveBulletin({ ...saisieVide('2026-12-14'), texte_b: 'Complété après coup' });
+    await apres.signerBulletin('2026-12-14', { b: 1 });
+    expect((await apres.getVisaBulletin('2026-12-14'))?.signe_le).not.toBeNull();
   });
 
   it('roulements initiaux, réglage, et signature de l’export', async () => {

@@ -799,7 +799,8 @@ describe('Le catalogue SQL et le miroir TypeScript disent la même chose', () =>
     it(`${role} : libellé, protection et attribution identiques des deux côtés`, () => {
       const ligne = (seed ?? '').split('\n').find((l) => l.includes(`'${role}'`));
       expect(ligne, `ligne du rôle ${role} absente du seed`).toBeDefined();
-      expect(ligne).toContain(`'${LIBELLE_ROLE[role]}'`);
+      // Une apostrophe se double en SQL (« Responsable d''exploitation »).
+      expect(ligne).toContain(`'${LIBELLE_ROLE[role].replace(/'/g, "''")}'`);
       expect(ligne).toContain(ROLES_PROTEGES.includes(role) ? 'true' : 'false');
       const attribuants = ATTRIBUABLE_PAR[role].map((r) => `'${r}'`).join(',');
       expect(ligne?.replace(/\s+/g, '')).toContain(`array[${attribuants}]`);
@@ -1830,7 +1831,9 @@ describe('Bulletin journalier : schema.sql et la migration disent la même chose
     expect(aLeDroit(['supervision'], 'bulletin')).toBe(true);
     expect(aLeDroit(['caisse'], 'bulletin')).toBe(false);
     expect(aLeDroit(['caisse'], 'bulletin.lire')).toBe(true);
-    expect(aLeDroit(['technique'], 'bulletin.lire')).toBe(false);
+    // Le bloc du 13/12 ne nomme pas le technique ; il lit depuis le 18/12 par
+    // les politiques « lecture tous » du bloc BULLETIN SIGNATURE.
+    expect(aLeDroit(['technique'], 'bulletin.lire')).toBe(true);
   });
 
   it('les signatures viennent du jeton : aucune n’est accordée en écriture', () => {
@@ -1851,6 +1854,130 @@ describe('Bulletin journalier : schema.sql et la migration disent la même chose
       trains: JSON.parse(m[4] ?? '[]') as unknown,
     }));
     expect(lignes).toEqual(ROULEMENTS_INITIAUX.map((r) => ({ ...r })));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// BULLETIN SIGNATURE (18/12/2026) — rôle « responsable », visa en ligne,
+// lecture pour tous les comptes connectés.
+//
+// Ce qui se joue : une signature qui se forgerait depuis le navigateur ne
+// vaudrait rien. Le client n'écrit donc que la DEMANDE (`signe_le`) et le
+// contenu signé ; qui, quand, sous quel nom, avec quelle image et quelle
+// version, c'est le déclencheur qui le pose.
+// ---------------------------------------------------------------------------
+describe('Bulletin signature : schema.sql et la migration disent la même chose', () => {
+  const MIGRATION_SIGNATURE = 'migrations/2026-12-bulletin-signature.sql';
+
+  function bloc(fichier: string): string {
+    const texte = sql(fichier);
+    const debut = texte.indexOf('-- >>> BULLETIN SIGNATURE');
+    const fin = texte.indexOf('-- <<< BULLETIN SIGNATURE');
+    expect(debut, `marqueur d’ouverture absent de ${fichier}`).toBeGreaterThanOrEqual(0);
+    expect(fin, `marqueur de fermeture absent de ${fichier}`).toBeGreaterThan(debut);
+    return texte.slice(debut, fin);
+  }
+
+  it('le bloc est recopié tel quel', () => {
+    expect(bloc('schema.sql')).toBe(bloc(MIGRATION_SIGNATURE));
+  });
+
+  it('la migration est transactionnelle', () => {
+    const code = sql(MIGRATION_SIGNATURE);
+    expect(code).toMatch(/^begin;/m);
+    expect(code).toMatch(/^commit;/m);
+  });
+
+  const code = instructions(bloc(MIGRATION_SIGNATURE));
+
+  it('anon ne lit toujours AUCUN nom du personnel, ni aucune signature', () => {
+    expect(code).toMatch(/alter table public\.signatures enable row level security/);
+    expect(code).toMatch(/revoke all on public\.signatures from anon, authenticated/);
+    expect(code).not.toMatch(/grant[^;]*to[^;]*anon/);
+    expect(code).not.toMatch(/create policy[^;]*to anon/);
+    expect(code).not.toMatch(/using \(true\)/);
+    for (const p of code.matchAll(/create policy "[^"]+"[\s\S]*?;/g)) {
+      expect(p[0]).toContain('to authenticated');
+    }
+  });
+
+  it('lecture : technique et responsable s’AJOUTENT ; écriture : le responsable seul s’ajoute', () => {
+    const politiques = [...code.matchAll(/create policy "([^"]+)"[\s\S]*?;/g)];
+    const lectures = politiques.filter((p) => p[1]?.endsWith('lecture tous'));
+    expect(lectures.map((p) => p[1]).sort()).toEqual([
+      'roles: bulletins lecture tous',
+      'roles: planning lecture tous',
+      'roles: roulements lecture tous',
+    ]);
+    for (const p of lectures) {
+      expect(p[0]).toContain('for select');
+      expect(p[0]).toContain("array['technique','responsable']");
+    }
+    const ecritures = politiques.filter((p) => p[1]?.endsWith('responsable'));
+    expect(ecritures).toHaveLength(5);
+    for (const p of ecritures) {
+      expect(p[0]).not.toContain('for select');
+      expect(p[0]).toContain("private.a_le_role('responsable')");
+      expect(p[0]).not.toContain("'technique'");
+    }
+    // Le miroir du front dit la même chose.
+    for (const role of ROLES) expect(aLeDroit([role], 'bulletin.lire')).toBe(true);
+    expect(aLeDroit(['technique'], 'bulletin')).toBe(false);
+    expect(aLeDroit(['responsable'], 'bulletin')).toBe(true);
+  });
+
+  it('chacun ne voit et n’écrit QUE sa signature ; seul un responsable en enregistre une', () => {
+    const politiques = [...code.matchAll(/create policy "signatures: [^"]+"[\s\S]*?;/g)].map(
+      (m) => m[0],
+    );
+    expect(politiques).toHaveLength(4);
+    for (const p of politiques) expect(p).toContain('user_id = (select auth.uid())');
+    for (const p of politiques.filter((x) => /for (insert|update)/.test(x))) {
+      expect(p).toContain("private.a_le_role('responsable')");
+    }
+    // Un PNG en data:, borné : rien d'autre ne peut finir dans un <img>.
+    expect(code).toContain("image like 'data:image/png;base64,%' and length(image) <= 300000");
+  });
+
+  it('le client ne pose que la demande et le contenu : le reste vient du déclencheur', () => {
+    const accordees = [
+      ...code.matchAll(/grant (?:insert|update) \(([^)]*)\) on public\.bulletins/g),
+    ]
+      .flatMap((m) => (m[1] ?? '').split(','))
+      .map((c) => c.trim());
+    expect([...new Set(accordees)].sort()).toEqual(['signe_contenu', 'signe_le']);
+    expect(code).toMatch(
+      /create trigger trg_bulletin_visa\s+before insert or update on public\.bulletins/,
+    );
+    const fonction = code.slice(
+      code.indexOf('create or replace function private.bulletin_visa()'),
+      code.indexOf('revoke all on function private.bulletin_visa()'),
+    );
+    // Seul le responsable signe ou retire une signature…
+    expect(fonction.match(/if not private\.a_le_role\('responsable'\)/g)).toHaveLength(2);
+    // …l'heure et l'auteur ne sont jamais ceux du client…
+    expect(fonction).toContain('new.signe_le := now();');
+    expect(fonction).toContain('new.signe_par := private.email_appelant();');
+    // …et une création ne naît jamais signée.
+    expect(fonction).toMatch(
+      /if tg_op = 'INSERT' then\s+new\.version := 1;\s+new\.signe_le := null;/,
+    );
+    // Journée passée et bulletin signé : plus rien ne change, pour personne —
+    // et ce verrou passe AVANT toute autre règle (re-signature comprise).
+    const verrou = fonction.indexOf(
+      "if old.signe_le is not null and old.date < (now() at time zone 'Europe/Paris')::date then",
+    );
+    expect(verrou).toBeGreaterThan(-1);
+    expect(verrou).toBeLessThan(fonction.indexOf("if not private.a_le_role('responsable')"));
+    expect(fonction.slice(verrou)).toMatch(
+      /if v_contenu_change or new\.signe_le is distinct from old\.signe_le then\s+raise exception 'Bulletin signé d''une journée passée/,
+    );
+    // Modifier un bulletin signé fait monter la version.
+    expect(fonction).toContain('new.version := least(old.version + 1, 999);');
+    expect(aLeDroit(['responsable'], 'bulletin.signer')).toBe(true);
+    for (const role of ROLES.filter((r) => r !== 'responsable')) {
+      expect(aLeDroit([role], 'bulletin.signer')).toBe(false);
+    }
   });
 });
 

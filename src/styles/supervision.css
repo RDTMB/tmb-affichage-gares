@@ -4492,3 +4492,531 @@ body.en-apercu {
 .bj-compte-rendu ul {
   margin: 6px 0 8px 18px;
 }
+
+/* ---------------------------------------------------------------------------
+   BULLETIN — DOSSIERS, FEUILLE ET VISA (src/pages/bulletin-annexe.ts,
+   18/12/2026). La FEUILLE reprend le bulletin papier : elle reste noire sur
+   blanc quel que soit le thème, comme une page imprimée.
+   --------------------------------------------------------------------------- */
+.bj-dos-fil {
+  margin: 0;
+  padding: 0 18px 10px;
+  font-size: 14px;
+  color: var(--sec);
+}
+
+.bj-dos-corps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 0 18px 16px;
+  align-items: flex-start;
+}
+
+.bj-dos-arbre,
+.bj-dos-arbre ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.bj-dos-arbre {
+  flex: 1 1 240px;
+  max-width: 320px;
+  border: 1px solid var(--bord);
+  border-radius: 10px;
+  padding: 6px;
+  background: var(--carte-douce);
+}
+
+.bj-dos-arbre ul {
+  padding-left: 22px;
+}
+
+.bj-dos-saison,
+.bj-dos-mois {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--texte);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bj-dos-saison {
+  font-weight: 700;
+}
+
+.bj-dos-saison:hover,
+.bj-dos-mois:hover {
+  background: var(--neutre-bg);
+}
+
+.bj-dos-mois.on {
+  background: var(--accent);
+  color: var(--sur-accent);
+  font-weight: 700;
+}
+
+.bj-dos-fleche {
+  width: 12px;
+  font-size: 11px;
+  color: var(--sec);
+}
+
+/* Le dossier : un onglet et un corps, dessinés en CSS (aucune image). */
+.bj-dos-icone {
+  position: relative;
+  flex: none;
+  width: 18px;
+  height: 12px;
+  margin-top: 3px;
+  border-radius: 2px;
+  background: #e2a93b;
+}
+
+.bj-dos-icone::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: -3px;
+  width: 8px;
+  height: 4px;
+  border-radius: 2px 2px 0 0;
+  background: #e2a93b;
+}
+
+.bj-dos-nom {
+  flex: 1 1 auto;
+}
+
+.bj-dos-nombre {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--sec);
+}
+
+.bj-dos-mois.on .bj-dos-nombre {
+  color: var(--sur-accent);
+}
+
+.bj-dos-liste {
+  flex: 999 1 420px;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.bj-dos-liste table {
+  width: 100%;
+  min-width: 480px;
+}
+
+.bj-dos-liste tr.on > * {
+  background: var(--bleu-bg);
+}
+
+.bj-dos-fichier {
+  min-height: 32px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--titre);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.bj-dos-repere {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--rouge-texte);
+}
+
+.bj-dos-vide {
+  color: var(--sec);
+  font-style: italic;
+}
+
+.bj-etat {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.bj-etat-signe {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.bj-etat-a-signer {
+  background: var(--retard-bg);
+  color: var(--retard-fonce);
+}
+
+.bj-etat-a-preparer {
+  background: var(--neutre-bg);
+  color: var(--neutre-texte);
+}
+
+.bj-feuille-cadre {
+  padding: 0 18px 18px;
+  overflow-x: auto;
+}
+
+.bj-feuille {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 820px;
+  min-width: 560px;
+  margin: 0 auto;
+  padding: 32px 38px;
+  border: 1px solid #c9d6e2;
+  background: #fff;
+  box-shadow: 0 2px 10px rgb(33 59 87 / 12%);
+  color: #111;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.bj-f-tete {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.bj-f-version {
+  padding: 1px 6px;
+  background: #ffe95c;
+}
+
+.bj-f-titre {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-top: 8px;
+}
+
+.bj-f-logo {
+  width: 96px;
+  height: 96px;
+}
+
+.bj-feuille h3 {
+  margin: 0;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 28px;
+  color: #111;
+}
+
+.bj-f-date {
+  margin-top: 4px;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.bj-feuille h4 {
+  margin: 20px 0 6px;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: underline;
+  color: #111;
+}
+
+.bj-f-table {
+  width: 100%;
+  border: 1px solid #6b7785;
+  border-collapse: collapse;
+}
+
+.bj-f-table th,
+.bj-f-table td {
+  padding: 5px 9px;
+  border: 1px solid #6b7785;
+  text-align: left;
+  vertical-align: top;
+  color: #111;
+  background: #fff;
+}
+
+.bj-f-table thead th {
+  background: #eef2f6;
+}
+
+.bj-f-a th:first-child {
+  width: 29%;
+}
+
+.bj-f-d th:first-child,
+.bj-f-e th:first-child {
+  width: 17%;
+}
+
+.bj-f-f th:first-child {
+  width: 14%;
+}
+
+.bj-f-f td:nth-child(2) {
+  width: 20%;
+}
+
+.bj-f-nouvelle {
+  color: #c00000;
+  font-weight: 700;
+}
+
+.bj-f-diffusion {
+  margin: 18px 0 0;
+  font-size: 12.5px;
+}
+
+.bj-f-pied {
+  margin-top: 16px;
+  font-size: 10px;
+  color: #333;
+}
+
+.bj-visa {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 2px solid #213b57;
+  border-radius: 6px;
+}
+
+.bj-visa-titre {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.bj-visa-ligne {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin-top: 6px;
+}
+
+.bj-visa-image {
+  max-width: 190px;
+  max-height: 64px;
+}
+
+.bj-visa-nom {
+  font-size: 16px;
+  font-weight: 700;
+  color: #213b57;
+}
+
+.bj-visa-date {
+  margin-top: 2px;
+  font-weight: 700;
+  color: #17663a;
+}
+
+.bj-visa-note {
+  margin: 6px 0 0;
+  color: #33475b;
+}
+
+.bj-visa-alerte {
+  font-weight: 700;
+  color: #8b1419;
+}
+
+.bj-visa-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.bj-visa-actions button,
+.bj-pad-import {
+  min-height: 40px;
+}
+
+.bj-pad {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed #8a97a5;
+}
+
+.bj-pad-toile {
+  display: block;
+  width: 100%;
+  max-width: 560px;
+  margin-top: 8px;
+  border: 1px solid #6b7785;
+  border-radius: 6px;
+  background: #fff;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.bj-pad-import {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 1px solid #8a97a5;
+  border-radius: 8px;
+  color: #213b57;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bj-pad-import input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.bj-pad-import:focus-within {
+  outline: 2px solid #2e74b5;
+  outline-offset: 2px;
+}
+
+.bj-dos-liste tbody th,
+.bj-dos-liste tbody td {
+  vertical-align: middle;
+}
+
+.bj-dos-liste tbody tr.on > th,
+.bj-dos-liste tbody tr.on > td {
+  background: var(--bleu-bg);
+}
+
+/* Sections repliables du bulletin (18/12/2026). */
+.bj-repli {
+  width: 32px;
+  height: 32px;
+  margin-right: 8px;
+  padding: 0;
+  border: 1px solid var(--bord);
+  border-radius: 8px;
+  background: var(--bouton-bg);
+  color: var(--titre);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.bj-repli:hover {
+  border-color: var(--bord-survol);
+}
+
+.carte.bj-replie > :not(h2) {
+  display: none;
+}
+
+/* Verrou EN HAUT, à côté de la date, et dans la liste des bulletins
+   (18/12/2026). TROIS COULEURS, les mêmes aux deux endroits :
+   orange = à signer, vert = signé encore modifiable, rouge = définitif. */
+#bj-verrou:empty {
+  display: none;
+}
+
+.bj-verrou {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 6px 12px;
+  border: 2px solid var(--verrou);
+  border-radius: 10px;
+  background: var(--verrou-bg);
+}
+
+.bj-verrou-vert,
+.bj-etat-signe {
+  --verrou: var(--ok);
+  --verrou-bg: var(--ok-bg);
+}
+
+.bj-verrou-orange,
+.bj-etat-a-signer {
+  --verrou: var(--retard-fonce);
+  --verrou-bg: var(--retard-bg);
+}
+
+.bj-verrou-rouge,
+.bj-etat-fige {
+  --verrou: var(--alerte);
+  --verrou-bg: var(--alerte-bg);
+}
+
+.bj-verrou-question {
+  flex-basis: 100%;
+}
+
+.bj-verrou-etat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--verrou);
+}
+
+.bj-verrou-texte {
+  font-size: 14px;
+  color: var(--texte);
+}
+
+.bj-verrou button {
+  min-height: 36px;
+}
+
+.bj-etat-signe,
+.bj-etat-a-signer,
+.bj-etat-fige {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--verrou-bg);
+  color: var(--verrou);
+}
+
+.bj-etat .bj-cadenas {
+  width: 15px;
+  height: 15px;
+}
+
+.bj-dos-telecharger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--bord);
+  border-radius: 8px;
+  background: var(--bouton-bg);
+  color: var(--titre);
+  cursor: pointer;
+}
+
+.bj-dos-telecharger:hover {
+  border-color: var(--bord-survol);
+}
+
+.bj-bouton-word {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}

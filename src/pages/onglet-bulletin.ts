@@ -65,7 +65,19 @@ import type {
 } from '../core/types';
 import { EQUIPES_CONSIGNES, SERVICES_BULLETIN } from '../core/types';
 import type { DataProvider } from '../data/provider';
+import { contenuSigne } from '../core/bulletin-feuille';
 import { echapper } from './affichage-commun';
+import {
+  CLE_REPLIS,
+  cleSection,
+  dateHeureLongue,
+  iconeTelecharger,
+  htmlVerrou,
+  initAnnexe,
+  replisDepuisTexte,
+  type Annexe,
+  type EntreesRendu,
+} from './bulletin-annexe';
 import { decaleDate, htmlBarreDate } from './barre-date';
 import {
   brancheChoixMachines,
@@ -103,6 +115,8 @@ export interface ContexteBulletin {
     /** La même journée, brouillon de la supervision appliqué. */
     jour: (base: Jour) => Jour;
   };
+  /** Logo de l'en-tête de la feuille (`data:` inliné au build). */
+  logo?: string;
 }
 
 export interface OngletBulletin {
@@ -221,6 +235,30 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
 
   const peutEcrire = (): boolean => aLeDroit(ctx.roles(), 'bulletin');
 
+  /**
+   * VERROU DU BULLETIN SIGNÉ (décision de l'exploitant du 18/12/2026). Un
+   * bulletin signé ne se modifie plus sans un geste volontaire, prévenu : « il
+   * est déjà signé, il faudra le re-signer ». `deverrouille` = la date dont le
+   * verrou a été levé ; `confirmation` = l'avertissement est affiché.
+   */
+  const replis = ((): Set<string> => {
+    try {
+      return replisDepuisTexte(localStorage.getItem(CLE_REPLIS));
+    } catch {
+      return new Set<string>();
+    }
+  })();
+  /** Une saisie attend d'être enregistrée. */
+  let aEnregistrer = false;
+  let deverrouille: string | null = null;
+  let confirmation = false;
+  const signe = (): boolean => annexe?.estSigne(date) ?? false;
+  /** Signé ET journée passée : verrou définitif, tenu par la base. */
+  const fige = (): boolean => signe() && date < ctx.dateDecalee(0);
+  const verrouille = (): boolean => signe() && (fige() || deverrouille !== date);
+  /** Écrire le CONTENU : le droit, et pas de verrou. */
+  const peutModifier = (): boolean => peutEcrire() && !verrouille();
+
   // -------------------------------------------------------------------------
   // Données
   // -------------------------------------------------------------------------
@@ -228,7 +266,9 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   /** Lit tout pour `date`. false = une autre date a été choisie entre-temps. */
   async function charge(): Promise<boolean> {
     const ticket = ++chargement;
-    const lu = await lectureBulletin(ctx.provider, date);
+    // Dossiers et visa se lisent en même temps ; leur échec n'est jamais
+    // celui du bulletin (`charge` de l'annexe ne lève pas).
+    const [lu] = await Promise.all([lectureBulletin(ctx.provider, date), annexe?.charge(date)]);
     if (ticket !== chargement) return false; // une autre date a été choisie entre-temps
     const j = lu.jour;
     grille = j.hors_saison ? null : grillePourJour(lu.grilles, j);
@@ -320,22 +360,57 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     });
   }
 
+  /** Ce que la feuille reçoit : exactement ce que le Word imprimerait maintenant. */
+  function entreesFeuille(b: BulletinCompose): EntreesRendu {
+    return {
+      date,
+      donnees: donneesWord(b, date),
+      machines,
+      enAttente,
+      enModification: deverrouille === date && !fige(),
+      fige: fige(),
+    };
+  }
+
   function enregistreBientot(): void {
-    if (!peutEcrire()) return;
+    if (!peutModifier()) return;
+    // La feuille suit la saisie TOUT DE SUITE : elle n'attend ni l'anti-rebond
+    // ni l'aller-retour en base (défaut constaté le 18/12/2026).
+    aEnregistrer = true;
+    recompose();
+    if (compose) annexe?.rendFeuille(entreesFeuille(compose));
     window.clearTimeout(minuterie);
     minuterie = window.setTimeout(() => void enregistre(), ANTI_REBOND_MS);
   }
 
-  async function enregistre(): Promise<void> {
+  async function enregistre(force = false): Promise<void> {
     window.clearTimeout(minuterie);
     if (!peutEcrire()) return;
+    // Rien de saisi : rien à écrire. Sans cela, REGARDER une journée créait
+    // son bulletin en quittant la date, et la liste des dossiers l'annonçait
+    // « à signer » (constaté le 18/12/2026). `force` : la signature exige un
+    // bulletin enregistré, même vierge.
+    if (!force && !aEnregistrer) return;
+    const attendait = aEnregistrer;
     try {
+      aEnregistrer = false;
       await ctx.provider.saveBulletin(saisie);
       const etat = ctx.racine.querySelector('#bj-etat');
       if (etat) etat.textContent = 'Enregistré';
+      // Modifier un bulletin signé retire la signature : l'annexe relit.
+      void annexe?.apresEnregistrement(saisie.date);
     } catch (erreur) {
+      // Échec : la saisie attend toujours.
+      aEnregistrer = aEnregistrer || attendait;
       ctx.erreurVersToast(erreur);
     }
+  }
+
+  /** Un geste volontaire (service, consigne ajoutée ou retirée…) : on écrit tout de suite. */
+  function enregistreMaintenant(): void {
+    if (!peutModifier()) return;
+    aEnregistrer = true;
+    void enregistre();
   }
 
   // -------------------------------------------------------------------------
@@ -347,7 +422,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     valeur: string,
     options: { placeholder?: string; deduit?: boolean; lignes?: number } = {},
   ): string {
-    const lecture = peutEcrire() ? '' : ' disabled';
+    const lecture = peutModifier() ? '' : ' disabled';
     const classe = options.deduit ? ' class="bj-deduit"' : '';
     const ph = options.placeholder ? ` placeholder="${echapper(options.placeholder)}"` : '';
     if (options.lignes && options.lignes > 1) {
@@ -423,12 +498,14 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
    * résultat, ici aussi. Le reste est redessiné dans les zones prévues.
    */
   let monSquelette: HTMLElement | null = null;
+  let annexe: Annexe | null = null;
 
   function squelette(): void {
     // Le SIEN, pas seulement « un » squelette : une instance réinitialisée
     // ne doit pas réutiliser une barre câblée sur l'ancienne.
     if (monSquelette && ctx.racine.contains(monSquelette)) return;
     ctx.racine.innerHTML = `<div id="bj-squelette">
+      <div id="bj-dossiers"></div>
       <div class="carte bj-tete">
         <h2>
           Bulletin journalier
@@ -440,13 +517,58 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
             <span>Date du bulletin</span>
             <div class="bj-date-rang">${htmlBarreDate(IDS_BARRE, date, ctx.dateDecalee(0), ctx.dateDecalee(1), 'Date du bulletin')}</div>
           </div>
+          <div id="bj-verrou"></div>
           <div class="bj-barre-suite" id="bj-barre-suite"></div>
         </div>
         <div id="bj-tete-suite"></div>
       </div>
+      <div id="bj-feuille"></div>
       <div id="bj-rubriques"></div>
     </div>`;
     monSquelette = ctx.racine.querySelector<HTMLElement>('#bj-squelette');
+    // Replis : UN écouteur pour tout l'onglet, les cartes sont redessinées.
+    monSquelette?.addEventListener('click', (e) => {
+      const bouton = (e.target as HTMLElement).closest<HTMLElement>('.bj-repli');
+      const cle = bouton?.dataset.section;
+      if (!cle) return;
+      if (replis.has(cle)) replis.delete(cle);
+      else replis.add(cle);
+      try {
+        localStorage.setItem(CLE_REPLIS, JSON.stringify([...replis]));
+      } catch {
+        // Stockage indisponible : le repli vaut pour cette visite seulement.
+      }
+      appliqueReplis();
+    });
+    // Dossiers, feuille et visa (18/12/2026) : branchés sur CE squelette.
+    annexe = initAnnexe({
+      provider: ctx.provider,
+      zoneDossiers: ctx.racine.querySelector('#bj-dossiers') as HTMLElement,
+      zoneFeuille: ctx.racine.querySelector('#bj-feuille') as HTMLElement,
+      roles: ctx.roles,
+      aujourdhui: () => ctx.dateDecalee(0),
+      demain: () => ctx.dateDecalee(1),
+      toast: ctx.toast,
+      erreurVersToast: ctx.erreurVersToast,
+      allerA: (d) => void changeDate(d),
+      enregistrer: () => enregistre(true),
+      logo: ctx.logo,
+      apresRendu: appliqueReplis,
+      // Icône de la liste : le Word de N'IMPORTE quel bulletin enregistré. On
+      // ouvre sa date, puis on exporte comme le bouton de la barre — un
+      // bulletin signé sort tel qu'il a été signé.
+      telecharger: (d) => void telechargeDate(d),
+      surVisa: (estSigne) => {
+        // Signé : le verrou retombe, et les champs se ferment (rendu entier).
+        // Signature tombée pendant une saisie : seul le bandeau change, pour
+        // ne pas reprendre le curseur à qui écrit.
+        if (estSigne) {
+          deverrouille = null;
+          confirmation = false;
+          rendu();
+        } else rendVerrou();
+      },
+    });
     // Même barre, mêmes gestes que Circulations ; la date reste la SIENNE.
     const r = ctx.racine;
     r.querySelector<HTMLInputElement>('#bj-date')?.addEventListener('change', (e) => {
@@ -480,6 +602,65 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     r.querySelector('#bj-dem')?.classList.toggle('on', date === ctx.dateDecalee(1));
   }
 
+  /**
+   * SECTIONS REPLIABLES (demande de l'exploitant du 18/12/2026) : chaque carte
+   * de l'onglet se réduit à son titre pour prendre moins de place. Le choix
+   * est gardé sur le poste. Les cartes étant redessinées à chaque rendu, le
+   * bouton et l'état sont REPOSÉS après chacun.
+   */
+  function appliqueReplis(): void {
+    ctx.racine
+      .querySelectorAll<HTMLElement>('.carte:not(.bj-tete):not(.bj-verrou)')
+      .forEach((carte) => {
+        const titre = carte.querySelector<HTMLElement>(':scope > h2');
+        if (!titre) return;
+        let bouton = titre.querySelector<HTMLButtonElement>(':scope > .bj-repli');
+        if (!bouton) {
+          const cle = cleSection(titre.firstChild?.textContent ?? '');
+          if (cle === '') return;
+          bouton = document.createElement('button');
+          bouton.type = 'button';
+          bouton.className = 'bj-repli';
+          bouton.dataset.section = cle;
+          titre.prepend(bouton);
+        }
+        const replie = replis.has(bouton.dataset.section ?? '');
+        carte.classList.toggle('bj-replie', replie);
+        bouton.setAttribute('aria-expanded', String(!replie));
+        bouton.setAttribute(
+          'aria-label',
+          `${replie ? 'Agrandir' : 'Réduire'} la section ${bouton.dataset.section ?? ''}`,
+        );
+        bouton.textContent = replie ? '▸' : '▾';
+      });
+  }
+
+  /** Bandeau du verrou, entre la feuille et les rubriques de saisie. */
+  function rendVerrou(): void {
+    const zone = ctx.racine.querySelector<HTMLElement>('#bj-verrou');
+    if (!zone) return;
+    zone.innerHTML = htmlVerrou({
+      signe: signe(),
+      definitif: fige(),
+      deverrouille: deverrouille === date,
+      confirmation,
+      peutEcrire: peutEcrire(),
+    });
+    zone.querySelector('#bj-deverrouiller')?.addEventListener('click', () => {
+      confirmation = true;
+      rendVerrou();
+    });
+    zone.querySelector('#bj-verrou-annuler')?.addEventListener('click', () => {
+      confirmation = false;
+      rendVerrou();
+    });
+    zone.querySelector('#bj-verrou-confirmer')?.addEventListener('click', () => {
+      deverrouille = date;
+      confirmation = false;
+      rendu();
+    });
+  }
+
   function mentionNonPublie(): string {
     return '<span class="bj-non-publie">non publié : les écrans montrent encore l’ancien choix</span>';
   }
@@ -493,7 +674,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     recompose();
     const b = compose;
     if (!b) return;
-    const ecrit = peutEcrire();
+    const ecrit = peutModifier();
     const focus = document.activeElement instanceof HTMLElement ? document.activeElement.id : '';
 
     const changements =
@@ -501,7 +682,12 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         ? changementsDepuisExport(saisie.export_instantane, instantane(b.trains), machines)
         : [];
     const initialesExport = initialesSaisies ?? saisie.redacteur ?? initialesProfil(ctx.profil());
-    const nomFichier = nomFichierBulletin(ctx.dateDecalee(0), initialesExport, date);
+    const nomFichier = nomFichierBulletin(
+      ctx.dateDecalee(0),
+      initialesExport,
+      date,
+      annexe?.visaDe(date)?.version ?? 1,
+    );
 
     const avertissements: string[] = [];
     if (!jour)
@@ -529,6 +715,9 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
 
     squelette();
     majBarreDate();
+    // La feuille montre EXACTEMENT ce que le Word imprime (mêmes données).
+    annexe?.rend(entreesFeuille(b));
+    rendVerrou();
     const etat = ctx.racine.querySelector('#bj-etat');
     if (etat) etat.textContent = '';
     (ctx.racine.querySelector('#bj-barre-suite') as HTMLElement).innerHTML = `
@@ -544,7 +733,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
                  <input type="file" id="bj-fichier" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />`
               : ''
           }
-          <button class="principal" id="bj-word">Télécharger le Word</button>
+          <button class="principal bj-bouton-word" id="bj-word">${iconeTelecharger()} Télécharger le Word</button>
 `;
     (ctx.racine.querySelector('#bj-tete-suite') as HTMLElement).innerHTML = `
         <p class="note bj-depot">
@@ -687,6 +876,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
 
     if (lecture) rendImport();
     branche();
+    appliqueReplis();
     if (focus) {
       const el = document.getElementById(focus);
       // Un champ qui a GARDÉ le focus (le champ date, qui n'est pas redessiné)
@@ -750,7 +940,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     r.querySelector<HTMLSelectElement>('#bj-service')?.addEventListener('change', (e) => {
       const v = (e.target as HTMLSelectElement).value;
       saisie.service = v === '' ? null : (v as ServiceBulletin);
-      void enregistre();
+      enregistreMaintenant();
       rendu();
     });
     r.querySelector<HTMLInputElement>('#bj-initiales')?.addEventListener('input', (e) => {
@@ -817,7 +1007,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
           modifieConsignes(q, (liste) => {
             if (liste[k]) liste[k].nouvelle = nouvelle.checked;
           });
-          void enregistre();
+          enregistreMaintenant();
           rendu();
         });
       });
@@ -827,7 +1017,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         modifieConsignes(bt.dataset.ajoute as EquipeConsigne, (liste) =>
           liste.push({ texte: '', nouvelle: true }),
         );
-        void enregistre();
+        enregistreMaintenant();
         rendu();
       }),
     );
@@ -835,7 +1025,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       bt.addEventListener('click', () => {
         const [q, k] = (bt.dataset.retire ?? '').split('|');
         modifieConsignes(q as EquipeConsigne, (liste) => liste.splice(Number(k), 1));
-        void enregistre();
+        enregistreMaintenant();
         rendu();
       }),
     );
@@ -865,7 +1055,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
           const l = compose?.d[Number(cle.slice(2))];
           if (l) delete saisie.lignes_d[l.libelle];
         }
-        void enregistre();
+        enregistreMaintenant();
         rendu();
       });
     });
@@ -914,10 +1104,16 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     // avancent de deux jours, pas d'un. La saisie enregistrée est encore
     // celle de l'ancienne date (elle porte sa date) : rien ne se mélange.
     date = nouvelle;
+    confirmation = false;
     initialesSaisies = null;
     erreurOuverture = null;
     await enregistre();
     await ouvrir();
+  }
+
+  async function telechargeDate(cible: string): Promise<void> {
+    if (cible !== date) await changeDate(cible);
+    if (date === cible) await exporte();
   }
 
   async function litFichier(f: File): Promise<void> {
@@ -962,9 +1158,22 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
           },
         ),
       ]);
-      const octets = genererBulletinDocx(gabarit, donneesWord(compose, date));
+      // BULLETIN SIGNÉ : le Word porte ce qui a été signé, le signataire, la
+      // date et l'heure, l'image de sa signature et la version.
+      const visa = annexe?.visaDe(date) ?? null;
+      const contenu = visa?.signe_le ? contenuSigne(visa.signe_contenu) : null;
+      const octets = genererBulletinDocx(gabarit, contenu ?? donneesWord(compose, date), {
+        version: visa?.version ?? 1,
+        signe: visa?.signe_le
+          ? {
+              nom: visa.signe_nom || visa.signe_par || 'Responsable d’exploitation',
+              quand: dateHeureLongue(visa.signe_le),
+            }
+          : undefined,
+        signature: visa?.signature_image ?? null,
+      });
       const initialesExport = initialesSaisies ?? saisie.redacteur ?? initialesProfil(ctx.profil());
-      const nom = nomFichierBulletin(ctx.dateDecalee(0), initialesExport, date);
+      const nom = nomFichierBulletin(ctx.dateDecalee(0), initialesExport, date, visa?.version ?? 1);
       const lien = document.createElement('a');
       lien.href = URL.createObjectURL(
         new Blob([octets as BlobPart], {
@@ -992,6 +1201,8 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   }
 
   async function ouvrir(): Promise<void> {
+    // Le squelette d'abord : les dossiers et le visa se lisent avec le reste.
+    squelette();
     try {
       // Lecture dépassée par une autre date : c'est la plus récente qui rend.
       if (!(await charge())) return;

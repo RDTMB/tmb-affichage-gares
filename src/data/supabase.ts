@@ -22,10 +22,13 @@ import {
 import type {
   AccesCourse,
   Affluence,
-  Circulation,
   AlerteEcran,
+  Ciel,
+  Circulation,
   EcranInfo,
+  EntreeJournal,
   EtatGuetteur,
+  FiltreJournal,
   GareId,
   Grille,
   Jour,
@@ -33,25 +36,24 @@ import type {
   Media,
   MediaMeta,
   Message,
+  MetadonneesGrille,
   ModeleMessage,
   Motif,
   NiveauAffluence,
-  Ciel,
-  MetadonneesGrille,
   Onglet,
   OptionsEnregistrementGrille,
-  Profil,
-  PassageGrille,
   Params,
+  PassageGrille,
+  Profil,
+  ResumeBulletin,
   Role,
-  Session,
   SectionJour,
   Sens,
+  Session,
   TerminusFlag,
   User,
+  VisaBulletin,
   VisibiliteOnglets,
-  EntreeJournal,
-  FiltreJournal,
 } from '../core/types';
 import { GARE_DEBUT_DEFAUT, GARE_FIN_DEFAUT, horsGrille } from '../core/types';
 import type {
@@ -668,6 +670,30 @@ export class SupabaseProvider implements DataProvider {
 
   async saveBulletin(b: SaisieBulletin): Promise<void> {
     return (await this.bulletin()).saveBulletin(this.client, b);
+  }
+
+  async listResumesBulletins(du: string, au: string): Promise<ResumeBulletin[]> {
+    return (await this.bulletin()).listResumesBulletins(this.client, du, au);
+  }
+
+  async getVisaBulletin(date: string): Promise<VisaBulletin | null> {
+    return (await this.bulletin()).getVisaBulletin(this.client, date);
+  }
+
+  async signerBulletin(date: string, contenu: object): Promise<void> {
+    return (await this.bulletin()).signerBulletin(this.client, date, contenu);
+  }
+
+  async retirerSignatureBulletin(date: string): Promise<void> {
+    return (await this.bulletin()).retirerSignatureBulletin(this.client, date);
+  }
+
+  async getMaSignature(): Promise<string | null> {
+    return (await this.bulletin()).getMaSignature(this.client);
+  }
+
+  async saveMaSignature(image: string | null): Promise<void> {
+    return (await this.bulletin()).saveMaSignature(this.client, image);
   }
 
   async listRoulements(): Promise<Roulement[]> {
