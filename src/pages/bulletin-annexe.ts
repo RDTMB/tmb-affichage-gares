@@ -142,6 +142,8 @@ export interface VueVisa {
   padOuvert: boolean;
   /** Nom du planning (FX, sinon JO, sinon OX) : qui est attendu au visa. */
   attendu: string;
+  /** Bulletin signé en cours de modification : la signature va tomber. */
+  enModification?: boolean;
 }
 
 /** « 2026-12-18T15:52:00Z » → « 18/12/2026 à 16:52 » (Paris). */
@@ -159,6 +161,12 @@ function dateHeureLongue(iso: string): string {
 export function htmlVisa(v: VueVisa): string {
   const version = v.visa?.version ?? 1;
   const titre = '<div class="bj-visa-titre">VISA RESPONSABLE D’EXPLOITATION</div>';
+  if (v.visa?.signe_le && v.enModification) {
+    return `<div class="bj-visa">
+      ${titre}
+      <p class="bj-visa-note bj-visa-alerte">Bulletin en cours de modification : la signature de la version ${version} sera retirée à l’enregistrement, et la nouvelle version sera à signer.</p>
+    </div>`;
+  }
   if (v.visa?.signe_le) {
     const image = imageSignatureSure(v.visa.signature_image);
     const nom = v.visa.signe_nom || v.visa.signe_par || 'Responsable d’exploitation';
@@ -197,14 +205,51 @@ export function htmlVisa(v: VueVisa): string {
   return `<div class="bj-visa">
     ${titre}
     <p class="bj-visa-note">Pas encore signé (version ${version}).${attendu}</p>
-    <p class="bj-visa-note">Signer inscrit votre nom, la date et l’heure${mienne ? ', pose votre signature' : ''}, et valide cette version. Toute modification ensuite crée une nouvelle version à signer.</p>
+    <p class="bj-visa-note">Signer inscrit votre nom, la date et l’heure${mienne ? ', pose votre signature enregistrée' : ''}, et verrouille cette version. Toute modification ensuite retire la signature : il faudra signer de nouveau.</p>
     ${v.blocage ? `<p class="bj-visa-note bj-visa-alerte">${echapper(v.blocage)}</p>` : ''}
     <div class="bj-visa-actions">
       <button type="button" class="principal" id="bj-signer"${v.blocage ? ' disabled' : ''}>Signer le bulletin</button>
       <button type="button" id="bj-ma-signature" aria-expanded="${v.padOuvert}">${mienne ? 'Ma signature : la modifier' : 'Ma signature : la dessiner ou l’importer'}</button>
-      ${mienne ? `<img class="bj-visa-image bj-visa-mienne" src="${mienne}" alt="Votre signature enregistrée" />` : ''}
     </div>
     <div id="bj-pad-place"></div>
+  </div>`;
+}
+
+export interface VueVerrou {
+  signe: boolean;
+  /** Le verrou a été levé volontairement pour cette date. */
+  deverrouille: boolean;
+  /** L'avertissement « déjà signé, à re-signer » est affiché. */
+  confirmation: boolean;
+  /** Le compte a le droit d'écrire le bulletin. */
+  peutEcrire: boolean;
+}
+
+/**
+ * Bandeau du VERROU (décision de l'exploitant du 18/12/2026) : un bulletin
+ * signé est verrouillé. Pour le changer, il faut le demander, et lire avant
+ * qu'il est déjà signé et qu'il faudra le faire signer de nouveau.
+ */
+export function htmlVerrou(v: VueVerrou): string {
+  if (!v.signe) return '';
+  if (!v.peutEcrire) {
+    return '<div class="carte bj-verrou"><p class="note"><strong>Bulletin signé : il est verrouillé.</strong></p></div>';
+  }
+  if (v.deverrouille) {
+    return '<div class="carte bj-verrou bj-verrou-ouvert"><p class="note bj-alerte"><strong>Bulletin déverrouillé.</strong> Dès votre première modification, la signature sera retirée et il faudra le faire signer de nouveau.</p></div>';
+  }
+  if (v.confirmation) {
+    return `<div class="carte bj-verrou bj-verrou-ouvert">
+      <p class="note bj-alerte"><strong>Ce bulletin est déjà signé.</strong> Si vous le modifiez, la signature sera retirée, une nouvelle version sera créée et il faudra la faire signer de nouveau par un responsable d’exploitation.</p>
+      <div class="bj-verrou-actions">
+        <button type="button" class="principal" id="bj-verrou-confirmer">Modifier quand même</button>
+        <button type="button" id="bj-verrou-annuler">Annuler</button>
+      </div>
+    </div>`;
+  }
+  return `<div class="carte bj-verrou">
+    <p class="note"><strong>Bulletin signé : il est verrouillé.</strong> Les rubriques ci-dessous ne se modifient plus.</p>
+    <div class="bj-verrou-actions"><button type="button" id="bj-deverrouiller">Modifier le bulletin…</button></div>
   </div>`;
 }
 
@@ -227,6 +272,32 @@ export interface ContexteAnnexe {
   enregistrer: () => Promise<void>;
   /** Logo de l'en-tête de la feuille. */
   logo?: string;
+  /**
+   * Le visa de la date affichée vient de changer (signé, signature retirée
+   * ou tombée après une modification) : l'onglet verrouille ou déverrouille.
+   */
+  surVisa?: (signe: boolean) => void;
+  /** Une carte vient d'être redessinée : l'onglet y remet ses replis. */
+  apresRendu?: () => void;
+}
+
+/** Clé de stockage des sections repliées (confort du poste, rien de partagé). */
+export const CLE_REPLIS = 'tmb-bulletin-replis';
+
+/** Nom d'une section d'après son titre : « A — Équipages du jour », « La feuille »… */
+export function cleSection(titre: string): string {
+  return titre.replace(/\s+/g, ' ').trim().slice(0, 60);
+}
+
+/** Lit la liste des sections repliées ; tout ce qui n'est pas une liste de textes vaut vide. */
+export function replisDepuisTexte(texte: string | null): Set<string> {
+  if (!texte) return new Set();
+  try {
+    const v: unknown = JSON.parse(texte);
+    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+  } catch {
+    return new Set();
+  }
 }
 
 export interface EntreesRendu {
@@ -235,14 +306,23 @@ export interface EntreesRendu {
   machines: readonly Machine[];
   /** C et D calculées sur des machines NON PUBLIÉES : on ne signe pas ça. */
   enAttente: boolean;
+  /**
+   * Bulletin signé mais DÉVERROUILLÉ pour être modifié : la feuille montre ce
+   * qu'on est en train d'écrire, plus ce qui a été signé.
+   */
+  enModification?: boolean;
 }
 
 export interface Annexe {
   /** Relit la liste des bulletins et le visa de `date`. */
   charge(date: string): Promise<void>;
   rend(e: EntreesRendu): void;
+  /** La feuille seule, à chaque frappe : elle suit la saisie sans attendre l'enregistrement. */
+  rendFeuille(e: EntreesRendu): void;
   /** La saisie vient d'être enregistrée : un visa a pu tomber. */
   apresEnregistrement(date: string): Promise<void>;
+  /** Le bulletin de cette date est-il signé (d'après la dernière lecture) ? */
+  estSigne(date: string): boolean;
 }
 
 const TOUTES_DATES = { du: '2000-01-01', au: '2999-12-31' };
@@ -317,6 +397,7 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
       ),
       date,
     });
+    ctx.apresRendu?.();
     ctx.zoneDossiers.querySelectorAll<HTMLElement>('[data-saison]').forEach((b) =>
       b.addEventListener('click', () => {
         const cle = b.dataset.saison ?? '';
@@ -351,10 +432,16 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
       return;
     }
     rendDossiers(e.date);
+    rendFeuille(e);
+  }
+
+  function rendFeuille(e: EntreesRendu): void {
+    dernier = e;
+    if (erreurLecture !== '') return;
     // Le visa lu vaut pour UNE date : pendant un changement de date, on
     // n'affiche pas la signature d'un autre jour.
     const v = dateVisa === e.date ? visa : null;
-    const signe = v?.signe_le ? contenuSigne(v.signe_contenu) : null;
+    const signe = v?.signe_le && !e.enModification ? contenuSigne(v.signe_contenu) : null;
     const change = signe !== null && !memeContenu(signe, e.donnees);
     ctx.zoneFeuille.innerHTML = `<div class="carte bj-feuille-carte">
       <h2>La feuille <span class="sous">${signe ? 'telle qu’elle a été signée' : 'ce qui s’imprime, à la mise en page du bulletin papier'}</span></h2>
@@ -369,6 +456,7 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
             ? 'Le choix des machines n’est pas publié : publiez-le avant de signer, la feuille signée doit dire ce que les écrans montrent.'
             : '',
           changeDepuisSignature: change,
+          enModification: e.enModification === true && v?.signe_le != null,
           maSignature,
           padOuvert,
           attendu: e.donnees.visa,
@@ -376,11 +464,12 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
       })}</div>
     </div>`;
     const z = ctx.zoneFeuille;
+    ctx.apresRendu?.();
     z.querySelector('#bj-signer')?.addEventListener('click', () => void signe_(e));
     z.querySelector('#bj-retirer-visa')?.addEventListener('click', () => void retire(e));
     z.querySelector('#bj-ma-signature')?.addEventListener('click', () => {
       padOuvert = !padOuvert;
-      rend(e);
+      rendFeuille(e);
     });
     const place = z.querySelector<HTMLElement>('#bj-pad-place');
     if (place && padOuvert) {
@@ -400,6 +489,7 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
       await charge(e.date);
       if (erreurLecture === '') ctx.toast(`Bulletin signé (version ${visa?.version ?? 1}).`);
       if (dernier) rend(dernier);
+      ctx.surVisa?.(estSigne(e.date));
     } catch (erreur) {
       ctx.erreurVersToast(erreur);
     } finally {
@@ -415,6 +505,7 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
       await charge(e.date);
       ctx.toast('Signature retirée.');
       if (dernier) rend(dernier);
+      ctx.surVisa?.(estSigne(e.date));
     } catch (erreur) {
       ctx.erreurVersToast(erreur);
     } finally {
@@ -540,7 +631,13 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
     if (!etaitSigne && !inconnu) return;
     await charge(date);
     if (dernier && dernier.date === date) rend(dernier);
+    if (etaitSigne && !estSigne(date)) {
+      ctx.toast('Bulletin modifié : la signature est retirée, il est à signer de nouveau.');
+    }
+    ctx.surVisa?.(estSigne(date));
   }
 
-  return { charge, rend, apresEnregistrement };
+  const estSigne = (date: string): boolean => dateVisa === date && visa?.signe_le != null;
+
+  return { charge, rend, rendFeuille, apresEnregistrement, estSigne };
 }

@@ -3,7 +3,15 @@ import { describe, expect, it } from 'vitest';
 
 import { arborescence, lignesDuMois } from '../core/bulletin-dossiers';
 import type { ResumeBulletin, VisaBulletin } from '../core/types';
-import { htmlDossiers, htmlVisa, imageSignatureSure, type VueVisa } from './bulletin-annexe';
+import {
+  cleSection,
+  htmlDossiers,
+  htmlVerrou,
+  htmlVisa,
+  imageSignatureSure,
+  replisDepuisTexte,
+  type VueVisa,
+} from './bulletin-annexe';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
 
@@ -101,6 +109,78 @@ describe('Bloc de visa', () => {
   });
 });
 
+describe('Signature du compte et verrou (retours de l’exploitant du 18/12/2026)', () => {
+  it('tant que le bulletin n’est pas signé, AUCUNE signature dessinée ne s’affiche', () => {
+    // Défaut constaté : après une modification, la signature électronique
+    // disparaissait mais l'image de la signature du compte restait à l'écran.
+    const html = htmlVisa(vue({ peutSigner: true, maSignature: PNG }));
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain(PNG);
+    expect(html).toContain('Ma signature : la modifier');
+  });
+
+  it('signé puis déverrouillé pour modification : ni nom ni image, et l’avertissement', () => {
+    const html = htmlVisa(
+      vue({
+        visa: visa({ signe_le: '2026-12-18T15:52:00Z', signe_nom: 'X', signature_image: PNG }),
+        enModification: true,
+      }),
+    );
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('Signé en ligne');
+    expect(html).toContain('la signature de la version 1 sera retirée');
+  });
+
+  it('non signé : pas de bandeau de verrou', () => {
+    expect(
+      htmlVerrou({ signe: false, deverrouille: false, confirmation: false, peutEcrire: true }),
+    ).toBe('');
+  });
+
+  it('signé : verrouillé, et un seul geste proposé à qui peut écrire', () => {
+    const html = htmlVerrou({
+      signe: true,
+      deverrouille: false,
+      confirmation: false,
+      peutEcrire: true,
+    });
+    expect(html).toContain('Bulletin signé : il est verrouillé.');
+    expect(html).toContain('id="bj-deverrouiller"');
+    const lecteur = htmlVerrou({
+      signe: true,
+      deverrouille: false,
+      confirmation: false,
+      peutEcrire: false,
+    });
+    expect(lecteur).toContain('verrouillé');
+    expect(lecteur).not.toContain('<button');
+  });
+
+  it('avant de modifier : « déjà signé, il faudra le faire signer de nouveau »', () => {
+    const html = htmlVerrou({
+      signe: true,
+      deverrouille: false,
+      confirmation: true,
+      peutEcrire: true,
+    });
+    expect(html).toContain('Ce bulletin est déjà signé.');
+    expect(html).toContain('il faudra la faire signer de nouveau');
+    expect(html).toContain('id="bj-verrou-confirmer"');
+    expect(html).toContain('id="bj-verrou-annuler"');
+  });
+
+  it('déverrouillé : le rappel reste affiché tant que la signature tient', () => {
+    const html = htmlVerrou({
+      signe: true,
+      deverrouille: true,
+      confirmation: false,
+      peutEcrire: true,
+    });
+    expect(html).toContain('Bulletin déverrouillé.');
+    expect(html).not.toContain('<button');
+  });
+});
+
 describe('Carte des dossiers', () => {
   const resumes: ResumeBulletin[] = [
     {
@@ -146,5 +226,23 @@ describe('Carte des dossiers', () => {
     expect(html).toContain('data-date="2026-12-19">19 déc 26');
     expect(html).toContain('À préparer');
     expect(html).toMatch(/<tr class="on bj-dos-demain">/);
+  });
+});
+
+describe('Sections repliables', () => {
+  it('une section se nomme d’après son titre, espaces rangés', () => {
+    expect(cleSection('\n   A — Équipages du jour  ')).toBe('A — Équipages du jour');
+    expect(cleSection('La   feuille')).toBe('La feuille');
+  });
+
+  it('le choix gardé sur le poste se relit, et un contenu abîmé vaut « rien de replié »', () => {
+    expect([...replisDepuisTexte('["La feuille","A — Équipages du jour"]')]).toEqual([
+      'La feuille',
+      'A — Équipages du jour',
+    ]);
+    expect(replisDepuisTexte(null).size).toBe(0);
+    expect(replisDepuisTexte('{oups').size).toBe(0);
+    expect(replisDepuisTexte('{"a":1}').size).toBe(0);
+    expect([...replisDepuisTexte('["x", 3, null]')]).toEqual(['x']);
   });
 });
