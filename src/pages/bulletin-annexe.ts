@@ -1,0 +1,546 @@
+// Bulletin journalier — DOSSIERS, FEUILLE et VISA (décisions de l'exploitant
+// du 18/12/2026, docs/01 §2.13).
+//
+// Trois choses que l'onglet n'avait pas, et qui expliquaient qu'on continue à
+// faire le bulletin dans Word :
+//  1. retrouver un bulletin « comme dans des dossiers » : saison › mois ;
+//  2. le voir COMME LA FEUILLE papier (même mise en page que le Word) ;
+//  3. le faire SIGNER en ligne par un responsable d'exploitation.
+//
+// Ce module ne compose rien : il reçoit de l'onglet ce que la feuille
+// imprime (`DonneesWord`) et ne fait que le montrer, le ranger et le viser.
+// Les fonctions `html…` sont PURES (testées sans navigateur) ; `initAnnexe`
+// les branche sur la page.
+import {
+  arborescence,
+  bornesMois,
+  dateHeureCourte,
+  lignesDuMois,
+  saisonDe,
+  type DossierSaison,
+  type LigneDossier,
+} from '../core/bulletin-dossiers';
+import type { DonneesWord } from '../core/bulletin-docx';
+import { contenuSigne, htmlFeuille, memeContenu } from '../core/bulletin-feuille';
+import { aLeDroit } from '../core/roles';
+import type { Machine, ResumeBulletin, Role, VisaBulletin } from '../core/types';
+import type { DataProvider } from '../data/provider';
+import { echapper } from './affichage-commun';
+
+/** Taille maximale de l'image de signature (contrainte de la table `signatures`). */
+export const TAILLE_MAX_SIGNATURE = 300_000;
+
+const PREFIXE_PNG = 'data:image/png;base64,';
+
+/** Une image de signature affichable : un PNG en `data:`, rien d'autre. */
+export function imageSignatureSure(image: string | null): string | null {
+  return image &&
+    image.startsWith(PREFIXE_PNG) &&
+    /^[A-Za-z0-9+/=]+$/.test(image.slice(PREFIXE_PNG.length))
+    ? image
+    : null;
+}
+
+// ---------------------------------------------------------------------------
+// HTML pur
+// ---------------------------------------------------------------------------
+
+export interface VueDossiers {
+  arbre: readonly DossierSaison[];
+  /** Saisons dépliées. */
+  ouvertes: ReadonlySet<string>;
+  /** Mois affiché à droite (« AAAA-MM »). */
+  mois: string;
+  lignes: readonly LigneDossier[];
+  /** Date du bulletin ouvert dessous. */
+  date: string;
+}
+
+const CLASSE_ETAT: Record<LigneDossier['etat'], string> = {
+  signe: 'bj-etat-signe',
+  'a-signer': 'bj-etat-a-signer',
+  'a-preparer': 'bj-etat-a-preparer',
+};
+
+/** La carte des dossiers : arborescence à gauche, bulletins du mois à droite. */
+export function htmlDossiers(v: VueDossiers): string {
+  const saison = v.arbre.find((s) => s.mois.some((m) => m.cle === v.mois));
+  const mois = saison?.mois.find((m) => m.cle === v.mois);
+  const arbre = v.arbre
+    .map((s) => {
+      const ouverte = v.ouvertes.has(s.cle);
+      return `<li>
+        <button type="button" class="bj-dos-saison" data-saison="${echapper(s.cle)}" aria-expanded="${ouverte}">
+          <span class="bj-dos-fleche" aria-hidden="true">${ouverte ? '▾' : '▸'}</span>
+          <span class="bj-dos-icone" aria-hidden="true"></span>
+          <span class="bj-dos-nom">${echapper(s.libelle)}</span>
+          <span class="bj-dos-nombre">${s.nombre}</span>
+        </button>
+        ${
+          ouverte
+            ? `<ul>${s.mois
+                .map(
+                  (
+                    m,
+                  ) => `<li><button type="button" class="bj-dos-mois${m.cle === v.mois ? ' on' : ''}" data-mois="${echapper(m.cle)}"${m.cle === v.mois ? ' aria-current="true"' : ''}>
+                    <span class="bj-dos-icone" aria-hidden="true"></span>
+                    <span class="bj-dos-nom">${echapper(m.libelle)}</span>
+                    <span class="bj-dos-nombre">${m.nombre}</span>
+                  </button></li>`,
+                )
+                .join('')}</ul>`
+            : ''
+        }
+      </li>`;
+    })
+    .join('');
+  const lignes =
+    v.lignes.length === 0
+      ? '<tr><td colspan="4" class="bj-dos-vide">Aucun bulletin dans ce dossier.</td></tr>'
+      : v.lignes
+          .map(
+            (
+              l,
+            ) => `<tr class="${l.date === v.date ? 'on' : ''}${l.repere ? ` bj-dos-${l.repere}` : ''}">
+              <th scope="row">
+                <button type="button" class="bj-dos-fichier" data-date="${echapper(l.date)}">${echapper(l.nom)}</button>
+                <span class="sous">${echapper(l.jour)}</span>
+                ${l.repere ? `<span class="bj-dos-repere">${l.repere === 'aujourdhui' ? 'aujourd’hui' : 'demain'}</span>` : ''}
+              </th>
+              <td><span class="bj-etat ${CLASSE_ETAT[l.etat]}">${echapper(l.libelleEtat)}</span></td>
+              <td>${echapper(l.signePar || '—')}</td>
+              <td>${echapper(l.modifie || '—')}</td>
+            </tr>`,
+          )
+          .join('');
+  return `<div class="carte bj-dossiers">
+    <h2>Tous les bulletins <span class="sous">rangés par saison et par mois, comme sur le SharePoint</span></h2>
+    <p class="bj-dos-fil">Bulletins${saison ? ` › ${echapper(saison.libelle)}` : ''}${mois ? ` › <strong>${echapper(mois.libelle)}</strong>` : ''}</p>
+    <div class="bj-dos-corps">
+      <ul class="bj-dos-arbre" aria-label="Dossiers">${arbre}</ul>
+      <div class="bj-dos-liste">
+        <table class="bj-table">
+          <thead><tr><th scope="col">Nom</th><th scope="col">État</th><th scope="col">Signé par</th><th scope="col">Modifié le</th></tr></thead>
+          <tbody>${lignes}</tbody>
+        </table>
+      </div>
+    </div>
+  </div>`;
+}
+
+export interface VueVisa {
+  visa: VisaBulletin | null;
+  /** Le compte connecté porte `bulletin.signer`. */
+  peutSigner: boolean;
+  /** Raison qui empêche de signer maintenant (machines non publiées…) ; '' = rien. */
+  blocage: string;
+  /** La feuille d'aujourd'hui diffère de celle qui a été signée. */
+  changeDepuisSignature: boolean;
+  /** Image de signature enregistrée sur le compte connecté. */
+  maSignature: string | null;
+  /** Le panneau « ma signature » est ouvert. */
+  padOuvert: boolean;
+  /** Nom du planning (FX, sinon JO, sinon OX) : qui est attendu au visa. */
+  attendu: string;
+}
+
+/** « 2026-12-18T15:52:00Z » → « 18/12/2026 à 16:52 » (Paris). */
+function dateHeureLongue(iso: string): string {
+  const court = dateHeureCourte(iso); // « 18/12 16:52 »
+  if (court === '') return '';
+  const annee = new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'Europe/Paris',
+    year: 'numeric',
+  }).format(new Date(iso));
+  return `${court.slice(0, 5)}/${annee} à ${court.slice(6)}`;
+}
+
+/** Le bloc « Visa responsable d'exploitation », en bas de la feuille. */
+export function htmlVisa(v: VueVisa): string {
+  const version = v.visa?.version ?? 1;
+  const titre = '<div class="bj-visa-titre">VISA RESPONSABLE D’EXPLOITATION</div>';
+  if (v.visa?.signe_le) {
+    const image = imageSignatureSure(v.visa.signature_image);
+    const nom = v.visa.signe_nom || v.visa.signe_par || 'Responsable d’exploitation';
+    return `<div class="bj-visa bj-visa-signe">
+      ${titre}
+      <div class="bj-visa-ligne">
+        ${image ? `<img class="bj-visa-image" src="${image}" alt="Signature de ${echapper(nom)}" />` : ''}
+        <div>
+          <div class="bj-visa-nom">${echapper(nom)}</div>
+          <div class="bj-visa-date">Signé en ligne le ${echapper(dateHeureLongue(v.visa.signe_le))} · version ${version}</div>
+        </div>
+      </div>
+      ${
+        v.changeDepuisSignature
+          ? `<p class="bj-visa-note bj-visa-alerte">La journée a changé depuis la signature (machines, trains ou planning). La feuille montre ce qui a été signé.${v.peutSigner ? '' : ' Un responsable d’exploitation doit la signer de nouveau.'}</p>`
+          : ''
+      }
+      ${
+        v.peutSigner
+          ? `<div class="bj-visa-actions">
+              ${v.changeDepuisSignature ? `<button type="button" class="principal" id="bj-signer"${v.blocage ? ' disabled' : ''}>Signer la nouvelle version</button>` : ''}
+              <button type="button" id="bj-retirer-visa">Retirer la signature</button>
+            </div>${v.changeDepuisSignature && v.blocage ? `<p class="bj-visa-note bj-visa-alerte">${echapper(v.blocage)}</p>` : ''}`
+          : ''
+      }
+    </div>`;
+  }
+  const attendu = v.attendu ? ` Attendu au visa : ${echapper(v.attendu)}.` : '';
+  if (!v.peutSigner) {
+    return `<div class="bj-visa">
+      ${titre}
+      <p class="bj-visa-note">Pas encore signé (version ${version}).${attendu} Seul un responsable d’exploitation peut signer.</p>
+    </div>`;
+  }
+  const mienne = imageSignatureSure(v.maSignature);
+  return `<div class="bj-visa">
+    ${titre}
+    <p class="bj-visa-note">Pas encore signé (version ${version}).${attendu}</p>
+    <p class="bj-visa-note">Signer inscrit votre nom, la date et l’heure${mienne ? ', pose votre signature' : ''}, et valide cette version. Toute modification ensuite crée une nouvelle version à signer.</p>
+    ${v.blocage ? `<p class="bj-visa-note bj-visa-alerte">${echapper(v.blocage)}</p>` : ''}
+    <div class="bj-visa-actions">
+      <button type="button" class="principal" id="bj-signer"${v.blocage ? ' disabled' : ''}>Signer le bulletin</button>
+      <button type="button" id="bj-ma-signature" aria-expanded="${v.padOuvert}">${mienne ? 'Ma signature : la modifier' : 'Ma signature : la dessiner ou l’importer'}</button>
+      ${mienne ? `<img class="bj-visa-image bj-visa-mienne" src="${mienne}" alt="Votre signature enregistrée" />` : ''}
+    </div>
+    <div id="bj-pad-place"></div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Branchement sur la page
+// ---------------------------------------------------------------------------
+
+export interface ContexteAnnexe {
+  provider: DataProvider;
+  zoneDossiers: HTMLElement;
+  zoneFeuille: HTMLElement;
+  roles: () => readonly Role[];
+  aujourdhui: () => string;
+  demain: () => string;
+  toast: (texte: string) => void;
+  erreurVersToast: (erreur: unknown) => void;
+  /** Ouvre le bulletin d'une date (clic sur une ligne d'un dossier). */
+  allerA: (date: string) => void;
+  /** Enregistre la saisie en attente : on ne signe qu'un bulletin enregistré. */
+  enregistrer: () => Promise<void>;
+  /** Logo de l'en-tête de la feuille. */
+  logo?: string;
+}
+
+export interface EntreesRendu {
+  date: string;
+  donnees: DonneesWord;
+  machines: readonly Machine[];
+  /** C et D calculées sur des machines NON PUBLIÉES : on ne signe pas ça. */
+  enAttente: boolean;
+}
+
+export interface Annexe {
+  /** Relit la liste des bulletins et le visa de `date`. */
+  charge(date: string): Promise<void>;
+  rend(e: EntreesRendu): void;
+  /** La saisie vient d'être enregistrée : un visa a pu tomber. */
+  apresEnregistrement(date: string): Promise<void>;
+}
+
+const TOUTES_DATES = { du: '2000-01-01', au: '2999-12-31' };
+
+export function initAnnexe(ctx: ContexteAnnexe): Annexe {
+  let resumes: ResumeBulletin[] = [];
+  let visa: VisaBulletin | null = null;
+  let dateVisa = '';
+  let maSignature: string | null = null;
+  let signatureLue = false;
+  let moisAffiche = '';
+  const ouvertes = new Set<string>();
+  let padOuvert = false;
+  let pad: HTMLElement | null = null;
+  let dernier: EntreesRendu | null = null;
+  let occupe = false;
+
+  const peutSigner = (): boolean => aLeDroit(ctx.roles(), 'bulletin.signer');
+
+  /**
+   * Lecture en échec (base pas encore migrée, réseau…) : le bulletin lui-même
+   * reste utilisable, seuls les dossiers et le visa disent qu'ils manquent.
+   */
+  let erreurLecture = '';
+
+  async function charge(date: string): Promise<void> {
+    try {
+      await lit(date);
+      erreurLecture = '';
+    } catch (erreur) {
+      visa = null;
+      dateVisa = date;
+      erreurLecture = erreur instanceof Error ? erreur.message : String(erreur);
+    }
+    // Le dossier affiché suit le bulletin ouvert.
+    if (moisAffiche !== date.slice(0, 7)) {
+      moisAffiche = date.slice(0, 7);
+      ouvertes.add(saisonDe(date).cle);
+      padOuvert = false;
+    }
+  }
+
+  async function lit(date: string): Promise<void> {
+    const [liste, v] = await Promise.all([
+      ctx.provider.listResumesBulletins(TOUTES_DATES.du, TOUTES_DATES.au),
+      ctx.provider.getVisaBulletin(date),
+    ]);
+    resumes = liste;
+    visa = v;
+    dateVisa = date;
+    if (peutSigner() && !signatureLue) {
+      maSignature = await ctx.provider.getMaSignature();
+      signatureLue = true;
+    }
+  }
+
+  function rendDossiers(date: string): void {
+    const arbre = arborescence(
+      resumes.map((r) => r.date),
+      [date, ctx.aujourdhui(), `${moisAffiche}-01`],
+    );
+    const { du, au } = bornesMois(moisAffiche);
+    ctx.zoneDossiers.innerHTML = htmlDossiers({
+      arbre,
+      ouvertes,
+      mois: moisAffiche,
+      lignes: lignesDuMois(
+        moisAffiche,
+        resumes.filter((r) => r.date >= du && r.date <= au),
+        ctx.aujourdhui(),
+        ctx.demain(),
+      ),
+      date,
+    });
+    ctx.zoneDossiers.querySelectorAll<HTMLElement>('[data-saison]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const cle = b.dataset.saison ?? '';
+        if (ouvertes.has(cle)) ouvertes.delete(cle);
+        else ouvertes.add(cle);
+        rendDossiers(date);
+      }),
+    );
+    ctx.zoneDossiers.querySelectorAll<HTMLElement>('[data-mois]').forEach((b) =>
+      b.addEventListener('click', () => {
+        moisAffiche = b.dataset.mois ?? moisAffiche;
+        rendDossiers(date);
+      }),
+    );
+    ctx.zoneDossiers.querySelectorAll<HTMLElement>('[data-date]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const d = b.dataset.date ?? '';
+        if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d !== date) ctx.allerA(d);
+      }),
+    );
+  }
+
+  function rend(e: EntreesRendu): void {
+    dernier = e;
+    if (moisAffiche === '') moisAffiche = e.date.slice(0, 7);
+    if (erreurLecture !== '') {
+      ctx.zoneDossiers.innerHTML = `<div class="carte"><p class="note bj-alerte">Dossiers et signature indisponibles : ${echapper(erreurLecture)}</p></div>`;
+      ctx.zoneFeuille.innerHTML = `<div class="carte bj-feuille-carte">
+        <h2>La feuille <span class="sous">ce qui s’imprime, à la mise en page du bulletin papier</span></h2>
+        <div class="bj-feuille-cadre">${htmlFeuille(e.donnees, { version: 1, logo: ctx.logo, machines: e.machines })}</div>
+      </div>`;
+      return;
+    }
+    rendDossiers(e.date);
+    // Le visa lu vaut pour UNE date : pendant un changement de date, on
+    // n'affiche pas la signature d'un autre jour.
+    const v = dateVisa === e.date ? visa : null;
+    const signe = v?.signe_le ? contenuSigne(v.signe_contenu) : null;
+    const change = signe !== null && !memeContenu(signe, e.donnees);
+    ctx.zoneFeuille.innerHTML = `<div class="carte bj-feuille-carte">
+      <h2>La feuille <span class="sous">${signe ? 'telle qu’elle a été signée' : 'ce qui s’imprime, à la mise en page du bulletin papier'}</span></h2>
+      <div class="bj-feuille-cadre">${htmlFeuille(signe ?? e.donnees, {
+        version: v?.version ?? 1,
+        logo: ctx.logo,
+        machines: e.machines,
+        visaHtml: htmlVisa({
+          visa: v,
+          peutSigner: peutSigner(),
+          blocage: e.enAttente
+            ? 'Le choix des machines n’est pas publié : publiez-le avant de signer, la feuille signée doit dire ce que les écrans montrent.'
+            : '',
+          changeDepuisSignature: change,
+          maSignature,
+          padOuvert,
+          attendu: e.donnees.visa,
+        }),
+      })}</div>
+    </div>`;
+    const z = ctx.zoneFeuille;
+    z.querySelector('#bj-signer')?.addEventListener('click', () => void signe_(e));
+    z.querySelector('#bj-retirer-visa')?.addEventListener('click', () => void retire(e));
+    z.querySelector('#bj-ma-signature')?.addEventListener('click', () => {
+      padOuvert = !padOuvert;
+      rend(e);
+    });
+    const place = z.querySelector<HTMLElement>('#bj-pad-place');
+    if (place && padOuvert) {
+      // Le MÊME panneau d'un rendu à l'autre : un tracé en cours n'est pas
+      // effacé parce que le reste de l'onglet s'est redessiné.
+      pad ??= creePad();
+      place.appendChild(pad);
+    }
+  }
+
+  async function signe_(e: EntreesRendu): Promise<void> {
+    if (occupe) return;
+    occupe = true;
+    try {
+      await ctx.enregistrer();
+      await ctx.provider.signerBulletin(e.date, e.donnees);
+      await charge(e.date);
+      if (erreurLecture === '') ctx.toast(`Bulletin signé (version ${visa?.version ?? 1}).`);
+      if (dernier) rend(dernier);
+    } catch (erreur) {
+      ctx.erreurVersToast(erreur);
+    } finally {
+      occupe = false;
+    }
+  }
+
+  async function retire(e: EntreesRendu): Promise<void> {
+    if (occupe) return;
+    occupe = true;
+    try {
+      await ctx.provider.retirerSignatureBulletin(e.date);
+      await charge(e.date);
+      ctx.toast('Signature retirée.');
+      if (dernier) rend(dernier);
+    } catch (erreur) {
+      ctx.erreurVersToast(erreur);
+    } finally {
+      occupe = false;
+    }
+  }
+
+  /** Panneau « ma signature » : dessiner à la souris ou au doigt, ou importer une image. */
+  function creePad(): HTMLElement {
+    const el = document.createElement('div');
+    el.className = 'bj-pad';
+    el.innerHTML = `<p class="bj-visa-note">Dessinez votre signature dans le cadre, ou importez une image. Elle est enregistrée une fois, liée à votre compte, et vous seul la voyez ici.</p>
+      <canvas class="bj-pad-toile" width="560" height="180" aria-label="Zone de signature"></canvas>
+      <div class="bj-visa-actions">
+        <button type="button" data-pad="effacer">Effacer</button>
+        <label class="bj-pad-import">Importer une image<input type="file" accept="image/png,image/jpeg" data-pad="fichier" /></label>
+        <button type="button" class="principal" data-pad="enregistrer">Enregistrer ma signature</button>
+        <button type="button" data-pad="supprimer">Supprimer ma signature</button>
+      </div>`;
+    const toile = el.querySelector('canvas') as HTMLCanvasElement;
+    const c = toile.getContext('2d');
+    let trace = false;
+    let rempli = false;
+    const point = (ev: PointerEvent): [number, number] => {
+      const r = toile.getBoundingClientRect();
+      return [
+        ((ev.clientX - r.left) * toile.width) / r.width,
+        ((ev.clientY - r.top) * toile.height) / r.height,
+      ];
+    };
+    const efface = (): void => {
+      c?.clearRect(0, 0, toile.width, toile.height);
+      rempli = false;
+    };
+    if (c) {
+      c.lineWidth = 2.6;
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      c.strokeStyle = '#1a2f6b';
+    }
+    toile.addEventListener('pointerdown', (ev) => {
+      if (!c) return;
+      ev.preventDefault();
+      toile.setPointerCapture(ev.pointerId);
+      trace = true;
+      rempli = true;
+      const [x, y] = point(ev);
+      c.beginPath();
+      c.moveTo(x, y);
+      c.lineTo(x + 0.1, y + 0.1);
+      c.stroke();
+    });
+    toile.addEventListener('pointermove', (ev) => {
+      if (!c || !trace) return;
+      const [x, y] = point(ev);
+      c.lineTo(x, y);
+      c.stroke();
+    });
+    const leve = (): void => {
+      trace = false;
+    };
+    toile.addEventListener('pointerup', leve);
+    toile.addEventListener('pointercancel', leve);
+    el.querySelector('[data-pad="effacer"]')?.addEventListener('click', efface);
+    el.querySelector<HTMLInputElement>('[data-pad="fichier"]')?.addEventListener('change', (ev) => {
+      const champ = ev.target as HTMLInputElement;
+      const f = champ.files?.[0];
+      champ.value = '';
+      if (!f || !c) return;
+      const lecteur = new FileReader();
+      lecteur.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          // Redessinée dans la toile : l'image enregistrée est TOUJOURS un PNG
+          // que ce code a produit, jamais le fichier d'origine.
+          efface();
+          const k = Math.min(toile.width / img.width, toile.height / img.height);
+          const l = img.width * k;
+          const h = img.height * k;
+          c.drawImage(img, (toile.width - l) / 2, (toile.height - h) / 2, l, h);
+          rempli = true;
+        };
+        img.onerror = () => ctx.toast('Image illisible : choisissez un fichier PNG ou JPEG.');
+        img.src = String(lecteur.result);
+      };
+      lecteur.readAsDataURL(f);
+    });
+    const enregistre = async (image: string | null): Promise<void> => {
+      try {
+        await ctx.provider.saveMaSignature(image);
+        maSignature = image;
+        padOuvert = false;
+        ctx.toast(image ? 'Signature enregistrée.' : 'Signature supprimée.');
+        if (dernier) rend(dernier);
+      } catch (erreur) {
+        ctx.erreurVersToast(erreur);
+      }
+    };
+    el.querySelector('[data-pad="enregistrer"]')?.addEventListener('click', () => {
+      if (!rempli) {
+        ctx.toast('Dessinez ou importez d’abord votre signature.');
+        return;
+      }
+      const image = toile.toDataURL('image/png');
+      if (image.length > TAILLE_MAX_SIGNATURE) {
+        ctx.toast('Signature trop lourde : effacez et recommencez avec un tracé plus simple.');
+        return;
+      }
+      void enregistre(image);
+    });
+    el.querySelector('[data-pad="supprimer"]')?.addEventListener(
+      'click',
+      () => void enregistre(null),
+    );
+    return el;
+  }
+
+  async function apresEnregistrement(date: string): Promise<void> {
+    // Un bulletin signé qu'on modifie perd sa signature et change de version
+    // (déclencheur `bulletin_visa`) : on relit, sinon la feuille mentirait.
+    const etaitSigne = dateVisa === date && visa?.signe_le != null;
+    const inconnu = !resumes.some((r) => r.date === date);
+    if (!etaitSigne && !inconnu) return;
+    await charge(date);
+    if (dernier && dernier.date === date) rend(dernier);
+  }
+
+  return { charge, rend, apresEnregistrement };
+}

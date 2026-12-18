@@ -1058,3 +1058,35 @@ export interface SaisieBulletin {
   maj_le?: string;
   maj_par?: string | null;
 }
+
+/**
+ * Une ligne de la liste des bulletins (navigation en dossiers, 18/12/2026) :
+ * ce que la base sait d'un bulletin sans le composer.
+ */
+export interface ResumeBulletin {
+  /** « AAAA-MM-JJ ». */
+  date: string;
+  version: number;
+  signe_le: string | null;
+  signe_nom: string | null;
+  maj_le: string | null;
+  maj_par: string | null;
+}
+
+/**
+ * Visa d'un bulletin (signature en ligne du responsable d'exploitation).
+ * TOUT est posé par la base (déclencheur `private.bulletin_visa`), sauf
+ * `signe_contenu`, que le signataire joint : exactement ce que la feuille
+ * imprimait quand il a signé. Lu tel quel, donc de forme NON GARANTIE — à
+ * valider avant usage (`contenuSigne`, src/core/bulletin-feuille.ts).
+ */
+export interface VisaBulletin {
+  version: number;
+  signe_le: string | null;
+  /** Adresse du signataire, lue dans son jeton. */
+  signe_par: string | null;
+  signe_nom: string | null;
+  /** Image de signature du compte au moment du visa (PNG en `data:`), s'il en a une. */
+  signature_image: string | null;
+  signe_contenu: unknown;
+}

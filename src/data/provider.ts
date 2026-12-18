@@ -6,6 +6,7 @@ import type {
   AccesCourse,
   AffectationPlanning,
   Affluence,
+  Ciel,
   Circulation,
   EcranInfo,
   EntreeJournal,
@@ -18,25 +19,26 @@ import type {
   Media,
   MediaMeta,
   Message,
+  MetadonneesGrille,
   ModeleMessage,
   Motif,
   NiveauAffluence,
-  Ciel,
-  MetadonneesGrille,
   Onglet,
   OptionsEnregistrementGrille,
-  Profil,
-  PassageGrille,
   Params,
+  PassageGrille,
+  Profil,
+  ResumeBulletin,
   Role,
   Roulement,
   SaisieBulletin,
-  TrainRoulement,
-  VisibiliteOnglets,
-  Session,
   SectionJour,
+  Session,
   TerminusFlag,
+  TrainRoulement,
   User,
+  VisaBulletin,
+  VisibiliteOnglets,
 } from '../core/types';
 
 /** Réglages propres à un poste, renvoyés par le signal de vie. */
@@ -173,6 +175,23 @@ export interface DataProvider {
   getBulletinPrecedent(date: string): Promise<SaisieBulletin | null>;
   /** Enregistre la saisie (upsert). Signatures posées par la base. */
   saveBulletin(s: SaisieBulletin): Promise<void>;
+  // --- Dossiers et visa (18/12/2026) --------------------------------------
+  /** Bulletins enregistrés entre deux dates incluses, sans leur contenu. */
+  listResumesBulletins(du: string, au: string): Promise<ResumeBulletin[]>;
+  /** Visa d'une date ; null si le bulletin n'a jamais été enregistré. */
+  getVisaBulletin(date: string): Promise<VisaBulletin | null>;
+  /**
+   * SIGNE le bulletin d'une date (rôle `responsable`). `contenu` = ce que la
+   * feuille imprime à cet instant. Qui, quand et la version sont posés par la
+   * base ; le bulletin doit déjà être enregistré.
+   */
+  signerBulletin(date: string, contenu: object): Promise<void>;
+  /** Retire la signature sans toucher au contenu (rôle `responsable`). */
+  retirerSignatureBulletin(date: string): Promise<void>;
+  /** Image de signature DU COMPTE connecté (PNG en `data:`), ou null. */
+  getMaSignature(): Promise<string | null>;
+  /** Enregistre ou, avec null, supprime l'image de signature du compte. */
+  saveMaSignature(image: string | null): Promise<void>;
   /** Table « roulement → train(s) », tous services. */
   listRoulements(): Promise<Roulement[]>;
   /** Règle la liste des trains d'un roulement EXISTANT (les libellés sont fixes). */

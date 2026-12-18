@@ -50,7 +50,7 @@ begin
   end if;
 
   select string_agg(code, ', ' order by code) into manquants
-    from unnest(array['technique','admin','supervision','caisse']) as v(code)
+    from unnest(array['technique','admin','supervision','responsable','caisse']) as v(code)
    where not exists (select 1 from public.roles r where r.code = v.code);
   if manquants is not null then
     raise exception
@@ -239,6 +239,7 @@ create trigger trg_journal_onglets
 --    se voit. Aucune livraison n'est nécessaire pour autant.
 -- -----------------------------------------------------------------------------
 insert into onglets_par_role (role, onglet) values
+  ('technique', 'bulletin'),
   ('technique', 'horaires'),
   ('technique', 'ecrans'),
   ('technique', 'utilisateurs'),
@@ -263,6 +264,7 @@ insert into onglets_par_role (role, onglet) values
   ('supervision', 'medias'),
   ('supervision', 'ecrans'),
   ('supervision', 'journal'),
+  ('responsable', 'bulletin'),
   ('caisse', 'affluence'),
   ('caisse', 'bulletin'),
   ('caisse', 'bandeau'),
