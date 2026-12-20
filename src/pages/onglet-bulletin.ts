@@ -434,11 +434,21 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   function champ(
     id: string,
     valeur: string,
-    options: { placeholder?: string; deduit?: boolean; lignes?: number } = {},
+    options: {
+      placeholder?: string;
+      deduit?: boolean;
+      lignes?: number;
+      /** Champ à retours à la ligne, haut comme son texte (rubrique D). */
+      multiligne?: boolean;
+    } = {},
   ): string {
     const lecture = peutModifier() ? '' : ' disabled';
     const classe = options.deduit ? ' class="bj-deduit"' : '';
     const ph = options.placeholder ? ` placeholder="${echapper(options.placeholder)}"` : '';
+    if (options.multiligne) {
+      const lignes = Math.max(1, valeur.split('\n').length);
+      return `<textarea id="${id}" rows="${lignes}" class="bj-multiligne${options.deduit ? ' bj-deduit' : ''}"${ph}${lecture}>${echapper(valeur)}</textarea>`;
+    }
     if (options.lignes && options.lignes > 1) {
       return `<textarea id="${id}" rows="${options.lignes}"${classe}${ph}${lecture}>${echapper(valeur)}</textarea>`;
     }
@@ -458,9 +468,10 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   /** Un texte de B ou de D tel qu'il s'imprime : `[[…]]` en rouge, marques retirées. */
   function htmlRouge(texte: string): string {
     return segmentsRouge(texte)
-      .map((x) =>
-        x.rouge ? `<span class="bj-f-rouge">${echapper(x.texte)}</span>` : echapper(x.texte),
-      )
+      .map((x) => {
+        const html = echapper(x.texte).replace(/\n/g, '<br>');
+        return x.rouge ? `<span class="bj-f-rouge">${html}</span>` : html;
+      })
       .join('');
   }
 
@@ -838,6 +849,8 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
                   {
                     placeholder: l.libre ? 'texte libre (repris de la veille)' : l.calcule,
                     deduit: !l.libre && saisie.lignes_d[l.libelle] === undefined,
+                    // Retours à la ligne permis (demande de l'exploitant du 20/12/2026).
+                    multiligne: true,
                   },
                 )}
                 <div class="bj-imprime" id="bj-di-${k}">${imprime(l, base)}</div></td>
@@ -1017,8 +1030,10 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     });
     // D
     compose?.d.forEach((l, k) => {
-      const el = r.querySelector<HTMLInputElement>(`#bj-d-${k}`);
+      const el = r.querySelector<HTMLTextAreaElement>(`#bj-d-${k}`);
       el?.addEventListener('input', () => {
+        // Le champ grandit avec son texte : une ligne par retour à la ligne.
+        el.rows = Math.max(1, el.value.split('\n').length);
         const v = el.value.trim();
         if (v === '' && !l.libre) delete saisie.lignes_d[l.libelle];
         else saisie.lignes_d[l.libelle] = v;
@@ -1029,7 +1044,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     // ROUGE en B et D : on retient la dernière sélection de ces champs, le
     // bouton l'enveloppe de `[[…]]` (ou retire le rouge si tout l'est déjà).
     const champsRouge = r.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
-      'textarea#bj-b, input[id^="bj-d-"]',
+      'textarea#bj-b, textarea[id^="bj-d-"]',
     );
     champsRouge.forEach((el) => {
       const retient = (): void => {
