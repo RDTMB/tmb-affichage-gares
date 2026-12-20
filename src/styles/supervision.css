@@ -4778,6 +4778,16 @@ body.en-apercu {
   font-weight: 700;
 }
 
+/* Phrase ou mots mis en rouge par l'exploitant, rubriques B et D. */
+.bj-f-rouge {
+  color: #c00000;
+}
+
+.bj-rouge {
+  color: #c00000;
+  font-weight: 700;
+}
+
 .bj-f-diffusion {
   margin: 18px 0 0;
   font-size: 12.5px;

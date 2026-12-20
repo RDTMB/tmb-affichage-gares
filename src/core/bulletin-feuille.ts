@@ -7,6 +7,7 @@
 // Elle part de `DonneesWord` — exactement ce que le Word imprime —, si bien
 // que feuille, Word et contenu signé ne peuvent pas diverger.
 import type { DonneesWord } from './bulletin-docx';
+import { segmentsRouge } from './bulletin-texte-rouge';
 import type { Consigne, EquipeConsigne, Machine } from './types';
 import { EQUIPES_CONSIGNES } from './types';
 
@@ -147,6 +148,16 @@ function tableau(entetes: [string, string], lignes: [string, string][], classe: 
 export function htmlFeuille(d: DonneesWord, o: OptionsFeuille): string {
   const machines = o.machines ?? [];
   const lignesTexte = (t: string): string => ech(t === '' ? '/' : t).replace(/\n/g, '<br>');
+  /** Rubriques B et D : les morceaux `[[…]]` sortent en rouge, sans leurs marques. */
+  const texteRouge = (t: string): string =>
+    t === ''
+      ? '/'
+      : segmentsRouge(t)
+          .map((s) => {
+            const html = ech(s.texte).replace(/\n/g, '<br>');
+            return s.rouge ? `<span class="bj-f-rouge">${html}</span>` : html;
+          })
+          .join('');
   const consignes: [string, string][] = EQUIPES_CONSIGNES.filter(
     (q) => !EQUIPES_FACULTATIVES.has(q) || (d.consignes[q] ?? []).length > 0,
   ).map((q) => {
@@ -176,13 +187,13 @@ export function htmlFeuille(d: DonneesWord, o: OptionsFeuille): string {
       'bj-f-a',
     )}
     <h4>B- GRAPHIQUE D’EXPLOITATION</h4>
-    <div class="bj-f-texte">${d.b.length > 0 ? d.b.map((l) => `<div>${ech(l)}</div>`).join('') : '/'}</div>
+    <div class="bj-f-texte">${d.b.length > 0 ? d.b.map((l) => `<div>${texteRouge(l)}</div>`).join('') : '/'}</div>
     <h4>C- MACHINES AU ROULEMENT</h4>
     <div class="bj-f-texte">${d.c.length > 0 ? d.c.map((l) => `<div>${colorerMachines(ech(l), machines)}</div>`).join('') : '/'}</div>
     <h4>D- AFFECTATIONS DU JOUR</h4>
     ${tableau(
       ['Roulement', 'Opérations à réaliser'],
-      d.d.map((l) => [l.libelle, colorerMachines(lignesTexte(l.texte), machines)]),
+      d.d.map((l) => [l.libelle, colorerMachines(texteRouge(l.texte), machines)]),
       'bj-f-d',
     )}
     <h4>E- CONSIGNES PARTICULIERES</h4>
