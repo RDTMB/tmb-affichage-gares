@@ -4416,6 +4416,7 @@ body.en-apercu {
 }
 
 .bj-table input[type='text'],
+.bj-table textarea,
 .bj-corps textarea,
 .bj-consigne textarea {
   width: 100%;
@@ -4423,9 +4424,19 @@ body.en-apercu {
   font: inherit;
 }
 
+/* Rubrique D : une ligne par défaut, comme l'ancien champ, et le champ
+   grandit d'une ligne à chaque retour à la ligne. */
+.bj-table textarea.bj-multiligne {
+  resize: vertical;
+  min-height: 0;
+  line-height: 1.35;
+  overflow: hidden;
+}
+
 .bj-deduit,
 .bj-deduit-exemple,
 .bj-table input.bj-deduit,
+.bj-table textarea.bj-deduit,
 .bj-corps textarea.bj-deduit {
   /* Spécificité au moins égale à `.bj-table input[type='text']`, dont le
      `font: inherit` remettrait sinon le romain. */
