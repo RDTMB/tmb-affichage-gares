@@ -172,3 +172,41 @@ describe('couleurs des machines dans le Word (comme la feuille en ligne)', () =>
     expect(xml()).not.toContain('<w:b/><w:color');
   });
 });
+
+describe('retours à la ligne de la rubrique D', () => {
+  const AVEC_RETOURS: DonneesWord = {
+    ...DONNEES,
+    d: [
+      {
+        libelle: 'OL',
+        texte:
+          'Ouverture de ligne avec MARIE.\n[[Thierry : maintenance des 7 j.]]\nRetour : essai hebdo.',
+      },
+    ],
+  };
+
+  it('Word : chaque retour à la ligne est un vrai saut de ligne, le rouge tient', () => {
+    const document = strFromU8(
+      unzipSync(genererBulletinDocx(GABARIT, AVEC_RETOURS))['word/document.xml']!,
+    );
+    const debut = document.indexOf('Ouverture de ligne avec MARIE.');
+    const cellule = document.slice(debut, document.indexOf('</w:tc>', debut));
+    expect([...cellule.matchAll(/<w:br\/>/g)]).toHaveLength(2);
+    expect(cellule).not.toContain('\n');
+    const rouge = [...document.matchAll(/<w:r[ >].*?<\/w:r>/gs)]
+      .map((m) => m[0])
+      .find((r) => r.includes('Thierry : maintenance des 7 j.'));
+    expect(rouge).toContain(`<w:color w:val="${ROUGE_CONSIGNE}"/>`);
+  });
+
+  it('feuille : mêmes retours à la ligne', () => {
+    const html = htmlFeuille(AVEC_RETOURS, { version: 1 });
+    expect(html).toContain(
+      'Ouverture de ligne avec MARIE.<br><span class="bj-f-rouge">Thierry : maintenance des 7 j.</span><br>Retour : essai hebdo.',
+    );
+  });
+
+  it('sans retour à la ligne : aucun saut ajouté', () => {
+    expect(xml()).not.toContain('<w:br/><w:t xml:space="preserve">');
+  });
+});

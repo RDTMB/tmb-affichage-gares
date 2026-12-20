@@ -223,7 +223,13 @@ export function morceauxColores(
 function remplace(xml: string, marqueur: string, texte: string): string {
   const i = xml.indexOf(marqueur);
   if (i < 0) return xml;
-  return xml.slice(0, i) + echapperXml(texte) + xml.slice(i + marqueur.length);
+  // Un retour à la ligne saisi (rubrique D, consignes) est un vrai saut de
+  // ligne dans Word : dans un `<w:t>`, « \n » ne s'imprimerait que comme une espace.
+  const contenu = texte
+    .split('\n')
+    .map(echapperXml)
+    .join('</w:t><w:br/><w:t xml:space="preserve">');
+  return xml.slice(0, i) + contenu + xml.slice(i + marqueur.length);
 }
 
 /**
