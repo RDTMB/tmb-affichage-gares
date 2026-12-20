@@ -66,10 +66,12 @@ import type {
 import { EQUIPES_CONSIGNES, SERVICES_BULLETIN } from '../core/types';
 import type { DataProvider } from '../data/provider';
 import { contenuSigne } from '../core/bulletin-feuille';
+import { basculeRouge, segmentsRouge } from '../core/bulletin-texte-rouge';
 import { echapper } from './affichage-commun';
 import {
   CLE_REPLIS,
   cleSection,
+  estSectionFeuille,
   dateHeureLongue,
   iconeTelecharger,
   htmlVerrou,
@@ -241,16 +243,28 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
    * est déjà signé, il faudra le re-signer ». `deverrouille` = la date dont le
    * verrou a été levé ; `confirmation` = l'avertissement est affiché.
    */
-  const replis = ((): Set<string> => {
+  /** Choix du poste : section → repliée ou non. Sans choix, voir `estRepliee`. */
+  const replis = ((): Map<string, boolean> => {
     try {
       return replisDepuisTexte(localStorage.getItem(CLE_REPLIS));
     } catch {
-      return new Set<string>();
+      return new Map<string, boolean>();
     }
   })();
+  /**
+   * PLIÉES PAR DÉFAUT, sauf la feuille (demande de l'exploitant du
+   * 20/12/2026) : l'onglet s'ouvre sur ce qui s'imprime. Une section ouverte
+   * ou refermée à la main garde ensuite l'état choisi sur ce poste.
+   */
+  const estRepliee = (cle: string): boolean => replis.get(cle) ?? !estSectionFeuille(cle);
   /** Une saisie attend d'être enregistrée. */
   let aEnregistrer = false;
   let deverrouille: string | null = null;
+  /**
+   * Dernière sélection faite dans un champ de B ou de D : le bouton « Rouge »
+   * agit sur elle (demande de l'exploitant du 20/12/2026).
+   */
+  let selectionRouge: { id: string; debut: number; fin: number } | null = null;
   let confirmation = false;
   const signe = (): boolean => annexe?.estSigne(date) ?? false;
   /** Signé ET journée passée : verrou définitif, tenu par la base. */
@@ -441,9 +455,21 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   }
 
   /** Ce que la ligne D libre imprimera, quand la table y ajoute une phrase. */
+  /** Un texte de B ou de D tel qu'il s'imprime : `[[…]]` en rouge, marques retirées. */
+  function htmlRouge(texte: string): string {
+    return segmentsRouge(texte)
+      .map((x) =>
+        x.rouge ? `<span class="bj-f-rouge">${echapper(x.texte)}</span>` : echapper(x.texte),
+      )
+      .join('');
+  }
+
+  const BOUTON_ROUGE = (rubrique: 'b' | 'd'): string =>
+    `<button class="leger bj-rouge" data-rouge="${rubrique}" title="Sélectionner une phrase ou quelques mots, puis cliquer : la sélection sort en rouge sur le bulletin. Un second clic retire le rouge.">Rouge</button>`;
+
   function imprime(l: { libre: boolean; texte: string }, base: string): string {
     return l.libre && l.texte !== (base.trim() || LIGNE_VIDE)
-      ? `Imprimé : ${echapper(l.texte)}`
+      ? `Imprimé : ${htmlRouge(l.texte)}`
       : '';
   }
 
@@ -531,10 +557,9 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       const bouton = (e.target as HTMLElement).closest<HTMLElement>('.bj-repli');
       const cle = bouton?.dataset.section;
       if (!cle) return;
-      if (replis.has(cle)) replis.delete(cle);
-      else replis.add(cle);
+      replis.set(cle, !estRepliee(cle));
       try {
-        localStorage.setItem(CLE_REPLIS, JSON.stringify([...replis]));
+        localStorage.setItem(CLE_REPLIS, JSON.stringify(Object.fromEntries(replis)));
       } catch {
         // Stockage indisponible : le repli vaut pour cette visite seulement.
       }
@@ -624,7 +649,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
           bouton.dataset.section = cle;
           titre.prepend(bouton);
         }
-        const replie = replis.has(bouton.dataset.section ?? '');
+        const replie = estRepliee(bouton.dataset.section ?? '');
         carte.classList.toggle('bj-replie', replie);
         bouton.setAttribute('aria-expanded', String(!replie));
         bouton.setAttribute(
@@ -780,7 +805,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
 
       <div class="carte">
         <h2>B — Graphique d’exploitation
-          ${ecrit && saisie.texte_b !== null ? '<span class="actions"><button class="leger" data-reprendre="b">Revenir au texte généré</button></span>' : ''}
+          ${ecrit ? `<span class="actions">${BOUTON_ROUGE('b')}${saisie.texte_b !== null ? '<button class="leger" data-reprendre="b">Revenir au texte généré</button>' : ''}</span>` : ''}
         </h2>
         <div class="bj-corps">${champ('bj-b', b.b.join('\n'), { lignes: Math.max(3, b.b.length + 1), deduit: saisie.texte_b === null })}</div>
       </div>
@@ -797,7 +822,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       </div>
 
       <div class="carte">
-        <h2>D — Affectations du jour <span class="sous">${b.service ? `service ${echapper(LIBELLE_SERVICE[b.service].toLocaleLowerCase('fr'))}` : 'aucun service choisi'}</span>${enAttente ? ` ${mentionNonPublie()}` : ''}</h2>
+        <h2>D — Affectations du jour <span class="sous">${b.service ? `service ${echapper(LIBELLE_SERVICE[b.service].toLocaleLowerCase('fr'))}` : 'aucun service choisi'}</span>${enAttente ? ` ${mentionNonPublie()}` : ''}${ecrit ? `<span class="actions">${BOUTON_ROUGE('d')}</span>` : ''}</h2>
         <table class="bj-table">
           <thead><tr><th>Roulement</th><th>Opérations à réaliser</th><th></th></tr></thead>
           <tbody>${b.d
@@ -876,6 +901,19 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
 
     if (lecture) rendImport();
     branche();
+    // LECTURE SEULE (demande de l'exploitant du 20/12/2026) : qui consulte
+    // sans pouvoir écrire ne voit que la feuille et les anciens bulletins —
+    // ni rubriques de saisie, ni réglages, ni notes de rédaction. Le Word
+    // reste téléchargeable (version papier des gares et des caisses).
+    if (!peutEcrire()) {
+      for (const id of ['#bj-rubriques', '#bj-tete-suite']) {
+        const zone = ctx.racine.querySelector<HTMLElement>(id);
+        if (zone) zone.innerHTML = '';
+      }
+      ctx.racine
+        .querySelectorAll<HTMLElement>('#bj-barre-suite > label')
+        .forEach((el) => el.remove());
+    }
     appliqueReplis();
     if (focus) {
       const el = document.getElementById(focus);
@@ -986,6 +1024,50 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         else saisie.lignes_d[l.libelle] = v;
         enregistreBientot();
         majMarques();
+      });
+    });
+    // ROUGE en B et D : on retient la dernière sélection de ces champs, le
+    // bouton l'enveloppe de `[[…]]` (ou retire le rouge si tout l'est déjà).
+    const champsRouge = r.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+      'textarea#bj-b, input[id^="bj-d-"]',
+    );
+    champsRouge.forEach((el) => {
+      const retient = (): void => {
+        selectionRouge = {
+          id: el.id,
+          debut: el.selectionStart ?? 0,
+          fin: el.selectionEnd ?? 0,
+        };
+      };
+      for (const type of ['select', 'keyup', 'mouseup', 'focus'])
+        el.addEventListener(type, retient);
+    });
+    r.querySelectorAll<HTMLButtonElement>('button[data-rouge]').forEach((bouton) => {
+      // Le clic ne doit pas retirer le curseur du champ : la sélection reste visible.
+      bouton.addEventListener('mousedown', (e) => e.preventDefault());
+      bouton.addEventListener('click', () => {
+        if (!peutModifier()) return;
+        const rubrique = bouton.dataset.rouge === 'b' ? 'b' : 'd';
+        const s = selectionRouge;
+        const dansRubrique =
+          s !== null && (rubrique === 'b' ? s.id === 'bj-b' : s.id.startsWith('bj-d-'));
+        const el = dansRubrique
+          ? r.querySelector<HTMLInputElement | HTMLTextAreaElement>(`#${s.id}`)
+          : null;
+        if (!s || !el || s.debut === s.fin) {
+          ctx.toast(
+            `Sélectionner d’abord, dans la rubrique ${rubrique.toUpperCase()}, la phrase ou les mots à mettre en rouge.`,
+          );
+          return;
+        }
+        const resultat = basculeRouge(el.value, s.debut, s.fin);
+        if (resultat.valeur === el.value) return;
+        el.value = resultat.valeur;
+        el.focus();
+        el.setSelectionRange(resultat.debut, resultat.fin);
+        selectionRouge = { id: el.id, debut: resultat.debut, fin: resultat.fin };
+        // Même chemin que la frappe : saisie, feuille et enregistrement suivent.
+        el.dispatchEvent(new Event('input', { bubbles: true }));
       });
     });
     // Roulements
@@ -1162,16 +1244,21 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       // date et l'heure, l'image de sa signature et la version.
       const visa = annexe?.visaDe(date) ?? null;
       const contenu = visa?.signe_le ? contenuSigne(visa.signe_contenu) : null;
-      const octets = genererBulletinDocx(gabarit, contenu ?? donneesWord(compose, date), {
-        version: visa?.version ?? 1,
-        signe: visa?.signe_le
-          ? {
-              nom: visa.signe_nom || visa.signe_par || 'Responsable d’exploitation',
-              quand: dateHeureLongue(visa.signe_le),
-            }
-          : undefined,
-        signature: visa?.signature_image ?? null,
-      });
+      const octets = genererBulletinDocx(
+        gabarit,
+        contenu ?? donneesWord(compose, date),
+        {
+          version: visa?.version ?? 1,
+          signe: visa?.signe_le
+            ? {
+                nom: visa.signe_nom || visa.signe_par || 'Responsable d’exploitation',
+                quand: dateHeureLongue(visa.signe_le),
+              }
+            : undefined,
+          signature: visa?.signature_image ?? null,
+        },
+        machines,
+      );
       const initialesExport = initialesSaisies ?? saisie.redacteur ?? initialesProfil(ctx.profil());
       const nom = nomFichierBulletin(ctx.dateDecalee(0), initialesExport, date, visa?.version ?? 1);
       const lien = document.createElement('a');

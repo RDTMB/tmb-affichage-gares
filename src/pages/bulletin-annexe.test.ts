@@ -9,6 +9,7 @@ import {
   htmlVerrou,
   htmlVisa,
   imageSignatureSure,
+  estSectionFeuille,
   replisDepuisTexte,
   type VueVisa,
 } from './bulletin-annexe';
@@ -297,14 +298,21 @@ describe('Sections repliables', () => {
     expect(cleSection('La   feuille')).toBe('La feuille');
   });
 
-  it('le choix gardé sur le poste se relit, et un contenu abîmé vaut « rien de replié »', () => {
-    expect([...replisDepuisTexte('["La feuille","A — Équipages du jour"]')]).toEqual([
-      'La feuille',
-      'A — Équipages du jour',
+  it('le choix gardé sur le poste se relit, et un contenu abîmé vaut « aucun choix »', () => {
+    expect([...replisDepuisTexte('{"La feuille":true,"D — Affectations du jour":false}')]).toEqual([
+      ['La feuille', true],
+      ['D — Affectations du jour', false],
     ]);
     expect(replisDepuisTexte(null).size).toBe(0);
     expect(replisDepuisTexte('{oups').size).toBe(0);
     expect(replisDepuisTexte('{"a":1}').size).toBe(0);
-    expect([...replisDepuisTexte('["x", 3, null]')]).toEqual(['x']);
+    // L'ancienne forme (liste des sections repliées) n'est plus relue.
+    expect(replisDepuisTexte('["La feuille"]').size).toBe(0);
+  });
+
+  it('seule la feuille est ouverte par défaut', () => {
+    expect(estSectionFeuille('La feuille')).toBe(true);
+    expect(estSectionFeuille('Tous les bulletins')).toBe(false);
+    expect(estSectionFeuille('B — Graphique d’exploitation')).toBe(false);
   });
 });

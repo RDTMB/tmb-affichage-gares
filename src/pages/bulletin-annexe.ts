@@ -310,22 +310,36 @@ export interface ContexteAnnexe {
   telecharger?: (date: string) => void;
 }
 
-/** Clé de stockage des sections repliées (confort du poste, rien de partagé). */
-export const CLE_REPLIS = 'tmb-bulletin-replis';
+/**
+ * Clé de stockage des sections repliées (confort du poste, rien de partagé).
+ * « v2 » (20/12/2026) : les sections sont pliées par défaut sauf la feuille,
+ * et l'on retient l'état CHOISI de chaque section, plié ou non. L'ancienne
+ * liste « sections repliées » n'est pas relue : tout le monde repart du
+ * nouveau défaut.
+ */
+export const CLE_REPLIS = 'tmb-bulletin-replis-v2';
 
 /** Nom d'une section d'après son titre : « A — Équipages du jour », « La feuille »… */
 export function cleSection(titre: string): string {
   return titre.replace(/\s+/g, ' ').trim().slice(0, 60);
 }
 
-/** Lit la liste des sections repliées ; tout ce qui n'est pas une liste de textes vaut vide. */
-export function replisDepuisTexte(texte: string | null): Set<string> {
-  if (!texte) return new Set();
+/** La section est-elle la feuille (la seule ouverte par défaut) ? */
+export function estSectionFeuille(cle: string): boolean {
+  return cle.toLocaleLowerCase('fr').startsWith('la feuille');
+}
+
+/** Lit l'état choisi des sections (section → repliée) ; tout autre contenu vaut « aucun choix ». */
+export function replisDepuisTexte(texte: string | null): Map<string, boolean> {
+  if (!texte) return new Map();
   try {
     const v: unknown = JSON.parse(texte);
-    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) return new Map();
+    return new Map(
+      Object.entries(v).filter((e): e is [string, boolean] => typeof e[1] === 'boolean'),
+    );
   } catch {
-    return new Set();
+    return new Map();
   }
 }
 
