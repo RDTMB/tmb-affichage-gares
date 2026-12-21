@@ -1064,10 +1064,23 @@
               </div>
               <div class="ligne user-roles" id="user-nouveau-roles"></div>
             </div>
+            <div class="users-outils">
+              <input
+                type="search"
+                id="user-filtre"
+                data-apercu="lecture"
+                placeholder="Chercher : nom, adresse ou rôle"
+                aria-label="Rechercher dans l'annuaire"
+                autocomplete="off"
+              />
+              <span class="sous" id="users-compte" aria-live="polite"></span>
+            </div>
             <div id="users"></div>
+            <p class="sous users-vide" id="users-vide" hidden>Aucun compte ne correspond.</p>
             <div class="note">
-              Création par invitation email (Edge Function). Les rôles se CUMULENT : un droit est
-              accordé dès qu'un des rôles cochés le donne, et aucun rôle n'en implique un autre.
+              Ouvrez une fiche pour modifier ses rôles, la désactiver ou réinitialiser son mot de
+              passe. Création par invitation email (Edge Function). Les rôles se CUMULENT : un droit
+              est accordé dès qu'un des rôles cochés le donne, et aucun rôle n'en implique un autre.
               Vous ne pouvez cocher que les rôles que vous êtes habilité à attribuer — le rôle
               Technique s'attribue depuis un compte technique, les rôles d'exploitation depuis un
               compte administrateur. Il doit toujours rester au moins un compte actif Technique et
