@@ -283,7 +283,8 @@ describe('Carte des dossiers', () => {
 
   it('une ligne par bulletin, avec son état et son signataire', () => {
     expect(html).toContain('data-date="2026-12-18">18 déc 26');
-    expect(html).toContain('Signé · version 2');
+    // Signé le jour même : définitif dès minuit (21/12/2026).
+    expect(html).toContain('Signé · définitif · version 2');
     expect(html).toContain('CROIZAT Jean');
     expect(html).toContain('<th scope="col">Word</th>');
     expect(html).toContain('data-date="2026-12-19">19 déc 26');

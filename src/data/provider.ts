@@ -38,6 +38,8 @@ import type {
   TrainRoulement,
   User,
   VisaBulletin,
+  LigneJournalBulletin,
+  ResultatPrevenir,
   VisibiliteOnglets,
 } from '../core/types';
 
@@ -188,6 +190,14 @@ export interface DataProvider {
   signerBulletin(date: string, contenu: object): Promise<void>;
   /** Retire la signature sans toucher au contenu (rôle `responsable`). */
   retirerSignatureBulletin(date: string): Promise<void>;
+  /** Journal des visas d'une date, du plus ancien au plus récent (lecture). */
+  getJournalBulletin(date: string): Promise<LigneJournalBulletin[]>;
+  /**
+   * Prévient par courriel le responsable d'exploitation que le bulletin de
+   * cette date est prêt à signer (fonction `prevenir-responsable`). Le
+   * bulletin doit être enregistré et pas encore signé.
+   */
+  prevenirResponsable(date: string): Promise<ResultatPrevenir>;
   /** Image de signature DU COMPTE connecté (PNG en `data:`), ou null. */
   getMaSignature(): Promise<string | null>;
   /** Enregistre ou, avec null, supprime l'image de signature du compte. */
