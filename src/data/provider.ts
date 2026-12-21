@@ -29,6 +29,7 @@ import type {
   PassageGrille,
   Profil,
   ResumeBulletin,
+  BulletinManuel,
   Role,
   Roulement,
   SaisieBulletin,
@@ -181,6 +182,12 @@ export interface DataProvider {
   // --- Dossiers et visa (18/12/2026) --------------------------------------
   /** Bulletins enregistrés entre deux dates incluses, sans leur contenu. */
   listResumesBulletins(du: string, au: string): Promise<ResumeBulletin[]>;
+  /** Bulletins faits à la main, signés manuellement (sans leur contenu). */
+  listBulletinsManuels(): Promise<BulletinManuel[]>;
+  /** Verse le Word d'origine d'un bulletin fait à la main (droit `bulletin`). */
+  verserBulletinManuel(m: BulletinManuel, contenu: string): Promise<void>;
+  /** Le Word d'origine d'un bulletin manuel, en base64 ; null s'il n'y en a pas. */
+  getContenuBulletinManuel(date: string): Promise<string | null>;
   /** Visa d'une date ; null si le bulletin n'a jamais été enregistré. */
   getVisaBulletin(date: string): Promise<VisaBulletin | null>;
   /**

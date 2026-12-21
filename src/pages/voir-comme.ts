@@ -74,6 +74,8 @@ export const LECTURES = [
   'getBulletin',
   'getBulletinPrecedent',
   'listResumesBulletins',
+  'listBulletinsManuels',
+  'getContenuBulletinManuel',
   'getVisaBulletin',
   'getJournalBulletin',
   'getDoubleAuth',
@@ -130,6 +132,7 @@ export const ECRITURES = [
   'setAffluence',
   'remplacerAffectationsPlanning',
   'saveBulletin',
+  'verserBulletinManuel',
   // Signer, retirer une signature, enregistrer SA signature : des écritures —
   // on ne signe pas un bulletin pendant un aperçu « voir comme ».
   'signerBulletin',

@@ -135,9 +135,10 @@ export function arborescence(
 /**
  * État d'un bulletin dans la liste. `fige` = signé ET journée commencée : verrou
  * définitif (rouge). `signe` = signé, encore modifiable sur demande (vert).
- * `a-signer` = enregistré, pas signé (orange).
+ * `a-signer` = enregistré, pas signé (orange). `manuel` = fait à la main avant
+ * l'onglet et signé sur papier : le Word d'origine, verrouillé (rouge).
  */
-export type EtatBulletin = 'signe' | 'fige' | 'a-signer' | 'a-preparer';
+export type EtatBulletin = 'signe' | 'fige' | 'a-signer' | 'a-preparer' | 'manuel';
 
 export interface LigneDossier {
   date: string;
@@ -202,14 +203,29 @@ export function lignesDuMois(
   resumes: readonly ResumeBulletin[],
   aujourdhui: string,
   demain: string,
+  /** Dates des bulletins faits à la main : ils priment sur tout le reste. */
+  manuels: ReadonlySet<string> = new Set(),
 ): LigneDossier[] {
   const parDate = new Map(
     resumes.filter((r) => r.date.startsWith(cleMois)).map((r) => [r.date, r]),
   );
   const dates = new Set(parDate.keys());
+  for (const d of manuels) if (d.startsWith(cleMois)) dates.add(d);
   for (const d of [aujourdhui, demain]) if (d.startsWith(cleMois)) dates.add(d);
   return [...dates].sort().map((date) => {
     const r = parDate.get(date);
+    if (manuels.has(date)) {
+      return {
+        date,
+        nom: nomBulletin(date),
+        jour: JOURS[new Date(`${date}T12:00:00Z`).getUTCDay()] ?? '',
+        etat: 'manuel' as const,
+        libelleEtat: 'Signé manuellement',
+        signePar: '',
+        modifie: '',
+        repere: date === aujourdhui ? 'aujourdhui' : date === demain ? 'demain' : '',
+      };
+    }
     const etat: EtatBulletin = !r
       ? 'a-preparer'
       : !r.signe_le
@@ -231,4 +247,39 @@ export function lignesDuMois(
       repere: date === aujourdhui ? 'aujourdhui' : date === demain ? 'demain' : '',
     };
   });
+}
+
+/** Préfixes de mois, sans accents : « juil » avant « juin », « mar » ≠ « mai ». */
+const PREFIXES_MOIS: readonly [string, number][] = [
+  ['janv', 1],
+  ['fev', 2],
+  ['mars', 3],
+  ['avr', 4],
+  ['mai', 5],
+  ['juin', 6],
+  ['juil', 7],
+  ['aou', 8],
+  ['sep', 9],
+  ['oct', 10],
+  ['nov', 11],
+  ['dec', 12],
+];
+
+/**
+ * Date d'un bulletin fait à la main, lue dans le NOM de son Word : « 12 dec
+ * 26.docx », « 19 déc. 2026.docx », ou l'export de l'onglet « 2026-12-20-TM-21
+ * DECEMBRE 2026.docx » (la date du bulletin est celle en toutes lettres, pas
+ * celle de l'export). null si rien de sûr : on ne devine pas une date.
+ */
+export function dateDepuisNomFichier(nom: string): string | null {
+  const texte = nom.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const m = /(?:^|[^0-9])(\d{1,2})\s+([a-z]+)\.?\s+(\d{4}|\d{2})(?![0-9])/.exec(texte);
+  if (!m) return null;
+  const mois = PREFIXES_MOIS.find(([p]) => m[2]!.startsWith(p))?.[1];
+  if (!mois) return null;
+  const jour = Number(m[1]);
+  const annee = m[3]!.length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+  const d = new Date(Date.UTC(annee, mois - 1, jour));
+  if (d.getUTCMonth() !== mois - 1 || d.getUTCDate() !== jour) return null;
+  return d.toISOString().slice(0, 10);
 }

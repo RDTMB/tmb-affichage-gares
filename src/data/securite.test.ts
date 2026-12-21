@@ -2032,3 +2032,40 @@ describe('Machines du jour : schema.sql et la migration disent la même chose', 
     expect(aLeDroit(['admin'], 'circulations')).toBe(false);
   });
 });
+
+const MIGRATION_MANUELS = 'migrations/2026-12-bulletins-manuels.sql';
+
+describe('Bulletins manuels : lecture seule, schema.sql et la migration disent la même chose', () => {
+  function bloc(fichier: string): string {
+    const texte = sql(fichier);
+    const debut = texte.indexOf('-- >>> BULLETINS MANUELS');
+    const fin = texte.indexOf('-- <<< BULLETINS MANUELS');
+    expect(debut, `marqueur d’ouverture absent de ${fichier}`).toBeGreaterThanOrEqual(0);
+    expect(fin, `marqueur de fermeture absent de ${fichier}`).toBeGreaterThan(debut);
+    return texte.slice(debut, fin);
+  }
+
+  it('le bloc est recopié TEL QUEL dans schema.sql', () => {
+    expect(bloc('schema.sql')).toBe(bloc(MIGRATION_MANUELS));
+  });
+
+  it('la migration est transactionnelle', () => {
+    const code = sql(MIGRATION_MANUELS);
+    expect(code).toMatch(/^begin;/m);
+    expect(code).toMatch(/^commit;/m);
+  });
+
+  it('lecture et versement seulement : ni modification ni suppression, rien aux anonymes', () => {
+    const code = instructions(bloc(MIGRATION_MANUELS));
+    expect(code).toMatch(/revoke all on public\.bulletins_manuels from anon, authenticated/);
+    expect(code.match(/\bgrant\b[^;]*/g)).toEqual([
+      'grant select, insert on public.bulletins_manuels to authenticated',
+    ]);
+    expect(code).not.toMatch(/for (update|delete|all)/);
+    // Verser = le droit `bulletin` (roles.ts), ni plus ni moins.
+    expect(code).toMatch(
+      /for insert to authenticated\s+with check \(\(select private\.a_un_des_roles\(array\['admin','supervision','responsable'\]\)\)\)/,
+    );
+    expect(code).toMatch(/enable row level security/);
+  });
+});
