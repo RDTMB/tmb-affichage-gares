@@ -115,3 +115,49 @@ describe('Contenu signé : relu en base, donc validé', () => {
     expect(memeContenu(DONNEES, { ...DONNEES, c: ['1 : MARIE', '2 : ANNE'] })).toBe(false);
   });
 });
+
+describe('Feuille du bulletin : écrire directement sur la feuille', () => {
+  const edition = {
+    a: [{ champ: 'bj-a-0', main: true }, null],
+    b: { champ: 'bj-b' },
+    d: [{ champ: 'bj-d-0' }, { champ: 'bj-d-1' }],
+    e: { conducteurs: [{ champ: 'bj-e-conducteurs-0', main: true }] },
+    f: [{ texte: { champ: 'bj-f-0' }, gare: { champ: 'bj-fg-0' } }],
+  };
+
+  it('sans édition, aucune case n’est cliquable (feuille signée ou sans droit)', () => {
+    const html = htmlFeuille(DONNEES, { version: 1 });
+    expect(html).not.toContain('data-champ');
+    expect(html).not.toContain('bj-f-ajout');
+  });
+
+  it('chaque case modifiable désigne le champ de rubrique qu’elle pilote', () => {
+    const html = htmlFeuille(DONNEES, { version: 1, edition });
+    for (const champ of [
+      'bj-a-0',
+      'bj-b',
+      'bj-d-0',
+      'bj-d-1',
+      'bj-e-conducteurs-0',
+      'bj-f-0',
+      'bj-fg-0',
+    ])
+      expect(html).toContain(`data-champ="${champ}"`);
+    // La ligne A sans cible reste en lecture.
+    expect(html.match(/data-champ="bj-a-/g)).toHaveLength(1);
+    expect(html).toContain('data-libelle="A — Responsable d’exploitation"');
+    expect(html).toContain('bj-f-main');
+  });
+
+  it('propose d’ajouter une consigne à chaque équipe', () => {
+    const html = htmlFeuille(DONNEES, { version: 1, edition });
+    expect(html).toContain('data-ajoute-consigne="conducteurs"');
+    expect(html).toContain('data-ajoute-consigne="pm"');
+  });
+
+  it('le libellé de la case est échappé', () => {
+    const d = { ...DONNEES, equipage: [{ libelle: '<img src=x>', valeur: 'X' }] };
+    const html = htmlFeuille(d, { version: 1, edition: { ...edition, a: [{ champ: 'bj-a-0' }] } });
+    expect(html).not.toContain('<img src=x>');
+  });
+});

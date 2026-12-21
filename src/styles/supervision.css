@@ -4305,6 +4305,23 @@ td.cell-sens > .sens-groupe {
   .fiche-boutons button {
     flex: 1 1 auto;
   }
+
+  /* Écrire sur la feuille : l'éditeur s'ouvre en bas de l'écran, en grand. */
+  .bj-editeur.bj-editeur-bas {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    width: auto;
+    border-radius: 12px 12px 0 0;
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
+  }
+
+  .bj-editeur-bas .bj-editeur-champ {
+    min-height: 30vh;
+    font-size: 16px;
+  }
 }
 
 @media (max-width: 700px) {
@@ -5083,6 +5100,84 @@ body.en-apercu {
 .bj-f-nouvelle {
   color: #c00000;
   font-weight: 700;
+}
+
+/* Écrire sur la feuille (21/12/2026) : une case modifiable se signale au
+   survol, la case ouverte reste encadrée, un texte saisi à la main garde un
+   fond à peine teinté. Rien de tout cela ne sort dans le Word. */
+.bj-f-case {
+  cursor: text;
+  border-radius: 2px;
+}
+
+.bj-f-case:hover,
+.bj-f-case:focus-visible {
+  outline: 1px dashed #708da4;
+  outline-offset: 1px;
+}
+
+.bj-f-main {
+  background: #fff8e6;
+}
+
+.bj-f-active,
+.bj-f-active:hover {
+  outline: 2px solid #213b57;
+  outline-offset: 1px;
+}
+
+.bj-f-ajout {
+  display: block;
+  margin-top: 2px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: #708da4;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.bj-f-ajout:hover {
+  color: #213b57;
+  text-decoration: underline;
+}
+
+.bj-editeur {
+  position: absolute;
+  z-index: 60;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--bord);
+  border-radius: 8px;
+  background: var(--carte);
+  box-shadow: 0 8px 28px rgb(33 59 87 / 25%);
+}
+
+.bj-editeur-tete {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bj-editeur-titre {
+  flex: 1 1 auto;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--sec);
+}
+
+.bj-editeur-champ {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  resize: vertical;
+}
+
+.bj-editeur-nouvelle {
+  font-size: 13px;
 }
 
 /* Phrase ou mots mis en rouge par l'exploitant, rubriques B et D. */

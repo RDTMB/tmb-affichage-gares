@@ -23,7 +23,12 @@ import {
   type LigneDossier,
 } from '../core/bulletin-dossiers';
 import type { DonneesWord } from '../core/bulletin-docx';
-import { contenuSigne, htmlFeuille, memeContenu } from '../core/bulletin-feuille';
+import {
+  contenuSigne,
+  htmlFeuille,
+  memeContenu,
+  type EditionFeuille,
+} from '../core/bulletin-feuille';
 import { aLeDroit } from '../core/roles';
 import {
   codeSaisi,
@@ -460,6 +465,8 @@ export function replisDepuisTexte(texte: string | null): Map<string, boolean> {
 export interface EntreesRendu {
   date: string;
   donnees: DonneesWord;
+  /** Cases de la feuille modifiables ; absent = lecture seule. */
+  edition?: EditionFeuille;
   machines: readonly Machine[];
   /** C et D calculées sur des machines NON PUBLIÉES : on ne signe pas ça. */
   enAttente: boolean;
@@ -679,6 +686,8 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
         version: v?.version ?? 1,
         logo: ctx.logo,
         machines: e.machines,
+        // On n'écrit jamais sur une feuille SIGNÉE : elle montre ce qui l'a été.
+        edition: signe ? undefined : e.edition,
         visaHtml: htmlVisa({
           visa: v,
           peutSigner: peutSigner(),
