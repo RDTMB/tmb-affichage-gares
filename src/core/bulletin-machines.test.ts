@@ -160,3 +160,42 @@ describe('Sans machines du jour, la rubrique C garde sa lecture d’avant', () =
     expect(b.c).toEqual(['1 : MARIE', '2 : ANNE', '3 : JEANNE', '4 : MARGUERITE']);
   });
 });
+
+describe('visa attendu : le responsable de la VEILLE (règle du 21/12/2026)', () => {
+  // Le bulletin du 22 se prépare et se signe le 21 : c'est le responsable du
+  // 21 qui vise, pas celui du 22 (qui peut être en congé la veille).
+  const aff = (date: string, nom: string, code: string, rang: number) => ({
+    date,
+    nom,
+    section: 'responsables' as const,
+    code,
+    formation: false,
+    rang,
+  });
+  const entrees = (affectationsVeille?: ReturnType<typeof aff>[]) => ({
+    date: '2026-12-22',
+    grille: GRILLE,
+    jour: null,
+    suivants: [],
+    affluence: [],
+    machines: MACHINES,
+    affectations: [
+      aff('2026-12-22', 'CROIZAT Jean-Marie', 'FX', 0),
+      aff('2026-12-22', 'MUSSET Thomas', 'OX', 1),
+    ],
+    affectationsVeille,
+    roulements: ROULEMENTS_INITIAUX,
+    saisie: saisieVide('2026-12-22'),
+    veille: null,
+  });
+
+  it('prend le responsable de J-1, jamais celui de J', () => {
+    const b = composerBulletin(entrees([aff('2026-12-21', 'MUSSET Thomas', 'JO', 0)]));
+    expect(b.visa).toBe('MUSSET Thomas');
+  });
+
+  it('veille sans responsable au planning : personne d’attendu', () => {
+    expect(composerBulletin(entrees([])).visa).toBe('');
+    expect(composerBulletin(entrees()).visa).toBe('');
+  });
+});
