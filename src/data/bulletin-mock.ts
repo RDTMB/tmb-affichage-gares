@@ -14,6 +14,8 @@ import type {
   SaisieBulletin,
   TrainRoulement,
   VisaBulletin,
+  LigneJournalBulletin,
+  ResultatPrevenir,
 } from '../core/types';
 import type { EtatMock } from './mock';
 
@@ -36,6 +38,8 @@ export interface AccesBulletinMock {
   getVisaBulletin(date: string): Promise<VisaBulletin | null>;
   signerBulletin(date: string, contenu: object): Promise<void>;
   retirerSignatureBulletin(date: string): Promise<void>;
+  getJournalBulletin(date: string): Promise<LigneJournalBulletin[]>;
+  prevenirResponsable(date: string): Promise<ResultatPrevenir>;
   getMaSignature(): Promise<string | null>;
   saveMaSignature(image: string | null): Promise<void>;
   listRoulements(): Promise<Roulement[]>;
@@ -69,11 +73,39 @@ export function accesBulletinMock(o: OutilsMock): AccesBulletinMock {
       );
     }
   };
-  /** Miroir du verrou définitif de `bulletin_visa` : signé + journée passée. */
+  /** Miroir du verrou définitif de `bulletin_visa` : signé + journée commencée (dès minuit). */
   const exigeNonFige = (visa: VisaBulletin, date: string, change: boolean): void => {
-    if (change && visa.signe_le && date < o.aujourdhui()) {
-      throw new Error('Bulletin signé d’une journée passée : il est définitivement verrouillé.');
+    if (change && visa.signe_le && date <= o.aujourdhui()) {
+      throw new Error('Bulletin signé d’une journée commencée : il est définitivement verrouillé.');
     }
+  };
+  /**
+   * Journal des visas de démonstration : même règle que la base (une ligne
+   * par geste, jamais modifiée), sans vraie empreinte — la démonstration ne
+   * prouve rien.
+   */
+  const journalise = (
+    etat: EtatMock,
+    date: string,
+    version: number,
+    evenement: LigneJournalBulletin['evenement'],
+    destinataires: string[] = [],
+  ): void => {
+    const qui = o.emailSession();
+    etat.journal_bulletins ??= [];
+    const id = etat.journal_bulletins.length + 1;
+    etat.journal_bulletins.push({
+      id,
+      date,
+      version,
+      evenement,
+      le: new Date().toISOString(),
+      par: qui,
+      nom: qui,
+      empreinte_contenu: evenement === 'signature' ? 'demonstration' : null,
+      empreinte: `demonstration-${id}`,
+      destinataires,
+    });
   };
   const exigeSignataire = (): void => {
     if (!aLeDroit(o.roles(), 'bulletin.signer')) {
@@ -132,6 +164,7 @@ export function accesBulletinMock(o: OutilsMock): AccesBulletinMock {
       const visa = etat.visas[b.date] ?? visaVierge();
       exigeNonFige(visa, b.date, !!avant && contenu(avant) !== contenu(b));
       if (visa.signe_le && avant && contenu(avant) !== contenu(b)) {
+        journalise(etat, b.date, visa.version, 'invalidation');
         etat.visas[b.date] = { ...visaVierge(), version: Math.min(visa.version + 1, 999) };
       } else etat.visas[b.date] = visa;
       etat.bulletins[b.date] = {
@@ -190,6 +223,7 @@ export function accesBulletinMock(o: OutilsMock): AccesBulletinMock {
         signature_image: (qui && etat.signatures?.[qui]) || null,
         signe_contenu: contenuSigne,
       };
+      journalise(etat, date, etat.visas[date].version, 'signature');
       o.ecritEtat(etat);
     },
 
@@ -199,8 +233,26 @@ export function accesBulletinMock(o: OutilsMock): AccesBulletinMock {
       const visa = etat.visas?.[date];
       if (!visa) return;
       exigeNonFige(visa, date, true);
+      if (visa.signe_le) journalise(etat, date, visa.version, 'retrait');
       etat.visas = { ...etat.visas, [date]: { ...visaVierge(), version: visa.version } };
       o.ecritEtat(etat);
+    },
+
+    async getJournalBulletin(date) {
+      exige(false);
+      return (o.litEtat().journal_bulletins ?? []).filter((l) => l.date === date);
+    },
+
+    async prevenirResponsable(date) {
+      exige(true);
+      const etat = o.litEtat();
+      if (!etat.bulletins?.[date]) throw new Error('Enregistrez le bulletin avant de prévenir.');
+      const visa = etat.visas?.[date] ?? visaVierge();
+      if (visa.signe_le) throw new Error('Ce bulletin est déjà signé.');
+      // Démonstration : aucun courriel ne part, le geste est seulement inscrit.
+      journalise(etat, date, visa.version, 'prevenu', ['responsable@demonstration']);
+      o.ecritEtat(etat);
+      return { destinataires: ['Responsable (démonstration)'], tous: true };
     },
 
     async getMaSignature() {

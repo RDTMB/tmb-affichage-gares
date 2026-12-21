@@ -23,7 +23,20 @@ import {
 import type { DonneesWord } from '../core/bulletin-docx';
 import { contenuSigne, htmlFeuille, memeContenu } from '../core/bulletin-feuille';
 import { aLeDroit } from '../core/roles';
-import type { Machine, ResumeBulletin, Role, VisaBulletin } from '../core/types';
+import {
+  codeSaisi,
+  DOUBLE_AUTH_ACTIVE,
+  etapeAvantVisa,
+  qrSur,
+  type InscriptionDoubleAuth,
+} from '../core/double-auth';
+import type {
+  LigneJournalBulletin,
+  Machine,
+  ResumeBulletin,
+  Role,
+  VisaBulletin,
+} from '../core/types';
 import type { DataProvider } from '../data/provider';
 import { echapper } from './affichage-commun';
 
@@ -165,8 +178,76 @@ export interface VueVisa {
   attendu: string;
   /** Bulletin signé en cours de modification : la signature va tomber. */
   enModification?: boolean;
-  /** Journée passée, bulletin signé : plus aucun geste sur le visa. */
+  /** Journée commencée, bulletin signé : plus aucun geste sur le visa. */
   fige?: boolean;
+  /** Journal des visas de la date ; null = illisible (base pas encore migrée). */
+  journal?: LigneJournalBulletin[] | null;
+  /** Le compte peut prévenir le responsable (droit `bulletin`) ; prévenir enregistre d'abord. */
+  peutPrevenir?: boolean;
+}
+
+const LIBELLE_EVENEMENT: Record<LigneJournalBulletin['evenement'], string> = {
+  signature: 'Signé',
+  retrait: 'Signature retirée',
+  invalidation: 'Modifié après signature : signature tombée',
+  prevenu: 'Responsable prévenu',
+};
+
+/** Historique du visa : chaque geste, gardé à vie, avec l'empreinte de ce qui a été signé. */
+export function htmlJournalVisa(
+  journal: readonly LigneJournalBulletin[] | null | undefined,
+): string {
+  if (!journal || journal.length === 0) return '';
+  const lignes = journal
+    .map((l) => {
+      const qui = l.nom || l.par || '';
+      const detail =
+        l.evenement === 'prevenu'
+          ? l.destinataires.length > 0
+            ? ` → ${l.destinataires.join(', ')}`
+            : ''
+          : '';
+      const empreinte =
+        l.evenement === 'signature' && l.empreinte_contenu
+          ? ` <span class="bj-journal-empreinte" title="Empreinte SHA-256 de la feuille signée : ${echapper(l.empreinte_contenu)}">empreinte ${echapper(l.empreinte_contenu.slice(0, 12))}…</span>`
+          : '';
+      return `<li><span class="bj-journal-quand">${echapper(dateHeureLongue(l.le))}</span> · v${l.version} · ${echapper(LIBELLE_EVENEMENT[l.evenement])}${qui ? ` par ${echapper(qui)}` : ''}${echapper(detail)}${empreinte}</li>`;
+    })
+    .join('');
+  return `<details class="bj-journal"><summary>Historique du visa (${journal.length})</summary><ul>${lignes}</ul>
+    <p class="bj-visa-note">Chaque ligne est conservée à vie et ne peut être ni modifiée ni supprimée.</p></details>`;
+}
+
+/**
+ * Panneau de DOUBLE AUTHENTIFICATION, avant le visa (préparé le 21/12/2026,
+ * inactif tant que `DOUBLE_AUTH_ACTIVE` est faux). `inscription` = première
+ * fois : le QR code à scanner ; sinon, seulement le code.
+ */
+export function htmlDoubleAuth(inscription: InscriptionDoubleAuth | null): string {
+  const qr = inscription ? qrSur(inscription.qr) : null;
+  const premiere = inscription
+    ? `<p class="bj-visa-note">Première signature : ouvrez votre application d’authentification (Microsoft Authenticator, Google Authenticator…) et scannez ce code.</p>
+      ${qr ? `<img class="bj-da-qr" src="${echapper(qr)}" alt="QR code à scanner" />` : ''}
+      <p class="bj-visa-note">Sans appareil photo, saisissez cette clé dans l’application : <code>${echapper(inscription.secret)}</code></p>`
+    : '<p class="bj-visa-note">Pour signer, saisissez le code à six chiffres affiché par votre application d’authentification.</p>';
+  return `<div class="bj-pad bj-da">
+    ${premiere}
+    <div class="bj-visa-actions">
+      <input type="text" id="bj-da-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" aria-label="Code à six chiffres" />
+      <button type="button" class="principal" id="bj-da-valider">Valider et signer</button>
+      <button type="button" id="bj-da-annuler">Annuler</button>
+    </div>
+  </div>`;
+}
+
+/** Bouton « Prévenir le responsable », et le dernier envoi s'il y en a un. */
+function htmlPrevenir(v: VueVisa): string {
+  if (!v.peutPrevenir || v.fige) return '';
+  const dernier = [...(v.journal ?? [])].reverse().find((l) => l.evenement === 'prevenu');
+  const note = dernier
+    ? `<p class="bj-visa-note">Responsable prévenu le ${echapper(dateHeureLongue(dernier.le))}${dernier.nom || dernier.par ? ` par ${echapper(dernier.nom || dernier.par || '')}` : ''}.</p>`
+    : '';
+  return `${note}<div class="bj-visa-actions"><button type="button" id="bj-prevenir">${dernier ? 'Prévenir de nouveau' : 'Prévenir le responsable'}</button></div>`;
 }
 
 /** « 2026-12-18T15:52:00Z » → « 18/12/2026 à 16:52 » (Paris). */
@@ -180,8 +261,12 @@ export function dateHeureLongue(iso: string): string {
   return `${court.slice(0, 5)}/${annee} à ${court.slice(6)}`;
 }
 
-/** Le bloc « Visa responsable d'exploitation », en bas de la feuille. */
+/** Le bloc « Visa responsable d'exploitation », en bas de la feuille, suivi de son historique. */
 export function htmlVisa(v: VueVisa): string {
+  return corpsVisa(v) + htmlJournalVisa(v.journal);
+}
+
+function corpsVisa(v: VueVisa): string {
   const version = v.visa?.version ?? 1;
   const titre = '<div class="bj-visa-titre">VISA RESPONSABLE D’EXPLOITATION</div>';
   if (v.visa?.signe_le && v.enModification) {
@@ -207,13 +292,13 @@ export function htmlVisa(v: VueVisa): string {
           ? `<p class="bj-visa-note bj-visa-alerte">La journée a changé depuis la signature (machines, trains ou planning). La feuille montre ce qui a été signé.${v.peutSigner ? '' : ' Un responsable d’exploitation doit la signer de nouveau.'}</p>`
           : ''
       }
-      ${v.fige ? '<p class="bj-visa-note">Journée passée : bulletin et signature définitivement verrouillés.</p>' : ''}
+      ${v.fige ? '<p class="bj-visa-note">Journée commencée : bulletin et signature définitivement verrouillés.</p>' : ''}
       ${
         v.peutSigner && !v.fige
           ? `<div class="bj-visa-actions">
               ${v.changeDepuisSignature ? `<button type="button" class="principal" id="bj-signer"${v.blocage ? ' disabled' : ''}>Signer la nouvelle version</button>` : ''}
               <button type="button" id="bj-retirer-visa">Retirer la signature</button>
-            </div>${v.changeDepuisSignature && v.blocage ? `<p class="bj-visa-note bj-visa-alerte">${echapper(v.blocage)}</p>` : ''}`
+            </div><div id="bj-da-place"></div>${v.changeDepuisSignature && v.blocage ? `<p class="bj-visa-note bj-visa-alerte">${echapper(v.blocage)}</p>` : ''}`
           : ''
       }
     </div>`;
@@ -223,6 +308,7 @@ export function htmlVisa(v: VueVisa): string {
     return `<div class="bj-visa">
       ${titre}
       <p class="bj-visa-note">Pas encore signé (version ${version}).${attendu} Seul un responsable d’exploitation peut signer.</p>
+      ${htmlPrevenir(v)}
     </div>`;
   }
   const mienne = imageSignatureSure(v.maSignature);
@@ -236,12 +322,14 @@ export function htmlVisa(v: VueVisa): string {
       <button type="button" id="bj-ma-signature" aria-expanded="${v.padOuvert}">${mienne ? 'Ma signature : la modifier' : 'Ma signature : la dessiner ou l’importer'}</button>
     </div>
     <div id="bj-pad-place"></div>
+    <div id="bj-da-place"></div>
+    ${htmlPrevenir(v)}
   </div>`;
 }
 
 export interface VueVerrou {
   signe: boolean;
-  /** Journée passée : verrou DÉFINITIF, tenu par la base. */
+  /** Journée commencée (dès minuit) : verrou DÉFINITIF, tenu par la base. */
   definitif: boolean;
   /** Le verrou a été levé volontairement pour cette date. */
   deverrouille: boolean;
@@ -256,7 +344,7 @@ export interface VueVerrou {
  * (décision de l'exploitant du 18/12/2026) :
  *  - ORANGE, cadenas ouvert : à signer (ou déverrouillé pour modification) ;
  *  - VERT, cadenas fermé : signé, encore modifiable sur demande ;
- *  - ROUGE, cadenas fermé : signé et journée passée, verrou définitif.
+ *  - ROUGE, cadenas fermé : signé et journée commencée, verrou définitif.
  */
 export function htmlVerrou(v: VueVerrou): string {
   if (!v.signe) {
@@ -264,7 +352,7 @@ export function htmlVerrou(v: VueVerrou): string {
   }
   if (v.definitif) {
     return `<div class="bj-verrou bj-verrou-rouge"><span class="bj-verrou-etat">${cadenas(false)} Signé · verrouillé définitivement</span>
-      <span class="bj-verrou-texte">Journée passée : ce bulletin ne se modifie plus.</span></div>`;
+      <span class="bj-verrou-texte">Journée commencée : ce bulletin ne se modifie plus.</span></div>`;
   }
   if (v.deverrouille) {
     return `<div class="bj-verrou bj-verrou-orange"><span class="bj-verrou-etat">${cadenas(true)} Déverrouillé</span>
@@ -349,7 +437,7 @@ export interface EntreesRendu {
   machines: readonly Machine[];
   /** C et D calculées sur des machines NON PUBLIÉES : on ne signe pas ça. */
   enAttente: boolean;
-  /** Bulletin signé d'une journée passée : verrou définitif. */
+  /** Bulletin signé d'une journée commencée : verrou définitif. */
   fige?: boolean;
   /**
    * Bulletin signé mais DÉVERROUILLÉ pour être modifié : la feuille montre ce
@@ -378,11 +466,15 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
   let resumes: ResumeBulletin[] = [];
   let visa: VisaBulletin | null = null;
   let dateVisa = '';
+  /** Journal des visas de `dateVisa` ; null = illisible (base pas encore migrée). */
+  let journal: LigneJournalBulletin[] | null = null;
   let maSignature: string | null = null;
   let signatureLue = false;
   let moisAffiche = '';
   const ouvertes = new Set<string>();
   let padOuvert = false;
+  /** Double authentification demandée avant le visa ; `inscription` = QR à montrer. */
+  let doubleAuth: { inscription: InscriptionDoubleAuth | null } | null = null;
   let pad: HTMLElement | null = null;
   let dernier: EntreesRendu | null = null;
   let occupe = false;
@@ -420,6 +512,9 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
     resumes = liste;
     visa = v;
     dateVisa = date;
+    // Le journal est un PLUS : illisible (base pas encore migrée), il se tait
+    // sans emporter le visa.
+    journal = await ctx.provider.getJournalBulletin(date).catch(() => null);
     if (peutSigner() && !signatureLue) {
       maSignature = await ctx.provider.getMaSignature();
       signatureLue = true;
@@ -511,6 +606,13 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
           changeDepuisSignature: change,
           enModification: e.enModification === true && v?.signe_le != null,
           fige: e.fige === true,
+          journal: dateVisa === e.date ? journal : null,
+          peutPrevenir:
+            aLeDroit(ctx.roles(), 'bulletin') &&
+            // Pas besoin d'un bulletin déjà enregistré : prévenir enregistre
+            // d'abord la feuille affichée, comme signer.
+            journal !== null &&
+            !e.enModification,
           maSignature,
           padOuvert,
           attendu: e.donnees.visa,
@@ -521,10 +623,26 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
     ctx.apresRendu?.();
     z.querySelector('#bj-signer')?.addEventListener('click', () => void signe_(e));
     z.querySelector('#bj-retirer-visa')?.addEventListener('click', () => void retire(e));
+    z.querySelector('#bj-prevenir')?.addEventListener('click', () => void previent(e));
     z.querySelector('#bj-ma-signature')?.addEventListener('click', () => {
       padOuvert = !padOuvert;
       rendFeuille(e);
     });
+    const placeDa = z.querySelector<HTMLElement>('#bj-da-place');
+    if (placeDa && doubleAuth) {
+      placeDa.innerHTML = htmlDoubleAuth(doubleAuth.inscription);
+      const champ = placeDa.querySelector<HTMLInputElement>('#bj-da-code');
+      champ?.focus();
+      const valide = (): void => void valideCode(e, champ?.value ?? '');
+      placeDa.querySelector('#bj-da-valider')?.addEventListener('click', valide);
+      champ?.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') valide();
+      });
+      placeDa.querySelector('#bj-da-annuler')?.addEventListener('click', () => {
+        doubleAuth = null;
+        rendFeuille(e);
+      });
+    }
     const place = z.querySelector<HTMLElement>('#bj-pad-place');
     if (place && padOuvert) {
       // Le MÊME panneau d'un rendu à l'autre : un tracé en cours n'est pas
@@ -534,10 +652,50 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
     }
   }
 
+  /**
+   * Double authentification avant le visa. true = on peut signer ; false = le
+   * panneau du code est ouvert, la signature attend sa validation.
+   */
+  async function doubleAuthPrete(e: EntreesRendu): Promise<boolean> {
+    if (!DOUBLE_AUTH_ACTIVE) return true;
+    const etat = await ctx.provider.getDoubleAuth();
+    const etape = etapeAvantVisa(true, etat);
+    if (etape === 'signer') return true;
+    doubleAuth = {
+      inscription: etape === 'inscription' ? await ctx.provider.inscrireDoubleAuth() : null,
+    };
+    rendFeuille(e);
+    return false;
+  }
+
+  async function valideCode(e: EntreesRendu, texte: string): Promise<void> {
+    const code = codeSaisi(texte);
+    if (!code) {
+      ctx.toast('Saisissez les six chiffres affichés par l’application.');
+      return;
+    }
+    if (occupe || !doubleAuth) return;
+    occupe = true;
+    try {
+      const facteur =
+        doubleAuth.inscription?.facteur ?? (await ctx.provider.getDoubleAuth()).facteur;
+      if (!facteur) throw new Error('Aucune application enregistrée : recommencez.');
+      await ctx.provider.verifierDoubleAuth(facteur, code);
+      doubleAuth = null;
+    } catch (erreur) {
+      ctx.erreurVersToast(erreur);
+      return;
+    } finally {
+      occupe = false;
+    }
+    await signe_(e);
+  }
+
   async function signe_(e: EntreesRendu): Promise<void> {
     if (occupe) return;
     occupe = true;
     try {
+      if (!(await doubleAuthPrete(e))) return;
       await ctx.enregistrer();
       await ctx.provider.signerBulletin(e.date, e.donnees);
       await charge(e.date);
@@ -548,6 +706,28 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
       }
       if (dernier) rend(dernier);
       ctx.surVisa?.(estSigne(e.date));
+    } catch (erreur) {
+      ctx.erreurVersToast(erreur);
+    } finally {
+      occupe = false;
+    }
+  }
+
+  async function previent(e: EntreesRendu): Promise<void> {
+    if (occupe) return;
+    occupe = true;
+    try {
+      // On prévient pour la feuille qu'on voit : enregistrée d'abord.
+      await ctx.enregistrer();
+      const r = await ctx.provider.prevenirResponsable(e.date);
+      await charge(e.date);
+      const qui = r.destinataires.join(', ');
+      ctx.toast(
+        r.tous
+          ? `Courriel envoyé à tous les responsables (${qui}) : personne au planning n’a de compte à son nom.`
+          : `Courriel envoyé à ${qui}.`,
+      );
+      if (dernier) rend(dernier);
     } catch (erreur) {
       ctx.erreurVersToast(erreur);
     } finally {

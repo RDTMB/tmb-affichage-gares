@@ -219,6 +219,7 @@ import {
   type ControleLibelle,
   type FormulaireMessage,
   type SaisieAffluence,
+  dateBulletinDuLien,
 } from './supervision-logique';
 
 /**
@@ -1606,6 +1607,16 @@ function badgesRoles(liste: readonly Role[]): string {
  */
 let ongletBulletin: Promise<{ ouvrir(): Promise<void> }> | null = null;
 
+/** `?bulletin=AAAA-MM-JJ` : le lien du courriel « bulletin prêt à signer ». */
+const dateBulletinLien = dateBulletinDuLien(parametresUrl);
+
+/** Ouvre l'onglet Bulletin sur la date du lien, si l'agent le voit. */
+function ouvreBulletinDuLien(): void {
+  if (!dateBulletinLien) return;
+  const bouton = document.querySelector<HTMLButtonElement>('nav.tabs button[data-t="bulletin"]');
+  if (bouton && bouton.style.display !== 'none') bouton.click();
+}
+
 async function ouvreBulletin(): Promise<void> {
   ongletBulletin ??= import('./onglet-bulletin').then(({ initOngletBulletin }) =>
     initOngletBulletin({
@@ -1616,6 +1627,7 @@ async function ouvreBulletin(): Promise<void> {
       roles: () => roles,
       profil: () => profilConnecte,
       dateDecalee: dateISO,
+      dateInitiale: dateBulletinLien,
       logo: __LOGO_ROND__,
       // MACHINES DU JOUR : le contrôle de la rubrique C est servi par la
       // supervision — même brouillon, même barre « Publier ».
@@ -1702,6 +1714,7 @@ async function apresConnexion(): Promise<void> {
     return;
   }
   rendreTout();
+  ouvreBulletinDuLien();
 
   provider.onChange(() => {
     // Pas de re-rendu pendant une saisie (le rafraîchissement suivra)

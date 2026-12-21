@@ -38,8 +38,11 @@ import type {
   TrainRoulement,
   User,
   VisaBulletin,
+  LigneJournalBulletin,
+  ResultatPrevenir,
   VisibiliteOnglets,
 } from '../core/types';
+import type { EtatDoubleAuth, InscriptionDoubleAuth } from '../core/double-auth';
 
 /** Réglages propres à un poste, renvoyés par le signal de vie. */
 export interface ReglagesPoste {
@@ -188,6 +191,22 @@ export interface DataProvider {
   signerBulletin(date: string, contenu: object): Promise<void>;
   /** Retire la signature sans toucher au contenu (rôle `responsable`). */
   retirerSignatureBulletin(date: string): Promise<void>;
+  /** Journal des visas d'une date, du plus ancien au plus récent (lecture). */
+  getJournalBulletin(date: string): Promise<LigneJournalBulletin[]>;
+  /**
+   * Prévient par courriel le responsable d'exploitation que le bulletin de
+   * cette date est prêt à signer (fonction `prevenir-responsable`). Le
+   * bulletin doit être enregistré et pas encore signé.
+   */
+  prevenirResponsable(date: string): Promise<ResultatPrevenir>;
+
+  // --- Double authentification (préparée le 21/12/2026, non active) ------
+  /** Niveau de la session et application enregistrée (lecture). */
+  getDoubleAuth(): Promise<EtatDoubleAuth>;
+  /** Enregistre une NOUVELLE application d'authentification : renvoie le QR code. */
+  inscrireDoubleAuth(): Promise<InscriptionDoubleAuth>;
+  /** Vérifie un code : la session passe au niveau aal2. */
+  verifierDoubleAuth(facteur: string, code: string): Promise<void>;
   /** Image de signature DU COMPTE connecté (PNG en `data:`), ou null. */
   getMaSignature(): Promise<string | null>;
   /** Enregistre ou, avec null, supprime l'image de signature du compte. */

@@ -75,6 +75,8 @@ export const LECTURES = [
   'getBulletinPrecedent',
   'listResumesBulletins',
   'getVisaBulletin',
+  'getJournalBulletin',
+  'getDoubleAuth',
   'getMaSignature',
   'listRoulements',
   'getMedias',
@@ -132,6 +134,11 @@ export const ECRITURES = [
   // on ne signe pas un bulletin pendant un aperçu « voir comme ».
   'signerBulletin',
   'retirerSignatureBulletin',
+  // Prévenir le responsable envoie un courriel ET s'inscrit au journal.
+  'prevenirResponsable',
+  // Enregistrer une application ou valider un code change la SESSION.
+  'inscrireDoubleAuth',
+  'verifierDoubleAuth',
   'saveMaSignature',
   'saveRoulement',
   'heartbeat',

@@ -4870,6 +4870,56 @@ body.en-apercu {
   min-height: 40px;
 }
 
+/* Double authentification avant le visa (préparée le 21/12/2026). */
+.bj-da-qr {
+  display: block;
+  width: 180px;
+  height: 180px;
+  margin-top: 8px;
+  background: #fff;
+}
+
+.bj-da input {
+  width: 9ch;
+  min-height: 40px;
+  font-size: 18px;
+  letter-spacing: 0.15em;
+  text-align: center;
+}
+
+/* Historique du visa (21/12/2026) : sous le visa, replié par défaut. */
+.bj-journal {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px dashed #8a97a5;
+  color: #33475b;
+}
+
+.bj-journal summary {
+  font-weight: 700;
+  color: #213b57;
+  cursor: pointer;
+}
+
+.bj-journal ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.bj-journal li {
+  margin: 2px 0;
+}
+
+.bj-journal-quand {
+  font-variant-numeric: tabular-nums;
+}
+
+.bj-journal-empreinte {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.9em;
+  color: #5a6876;
+}
+
 .bj-pad {
   margin-top: 12px;
   padding-top: 10px;

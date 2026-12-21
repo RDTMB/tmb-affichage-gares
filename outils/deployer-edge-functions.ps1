@@ -63,7 +63,7 @@ param(
     [ValidateSet('test', 'prod')]
     [string] $Projet,
 
-    [string[]] $Fonctions = @('traduire', 'inviter-utilisateur', 'supprimer-utilisateur', 'alerte-ecrans'),
+    [string[]] $Fonctions = @('traduire', 'inviter-utilisateur', 'supprimer-utilisateur', 'alerte-ecrans', 'prevenir-responsable'),
 
     [string] $VersionCli = '2.116.0',
 

@@ -22,6 +22,7 @@ import {
 } from '../core/horaires';
 import { refusRemplacementGrille, refusSuppressionGrille } from '../core/suppression-grille';
 import { GARE_DEBUT_DEFAUT, GARE_FIN_DEFAUT } from '../core/types';
+import type { EtatDoubleAuth, InscriptionDoubleAuth } from '../core/double-auth';
 import { bilanSurveillance } from '../core/surveillance-ecrans';
 import {
   LIBELLE_ROLE,
@@ -44,6 +45,8 @@ import type {
   SaisieBulletin,
   TrainRoulement,
   VisaBulletin,
+  LigneJournalBulletin,
+  ResultatPrevenir,
 } from '../core/types';
 import type {
   AccesCourse,
@@ -389,6 +392,8 @@ export interface EtatMock {
   /** Visa par date, et image de signature par adresse de compte (18/12/2026). */
   visas?: Record<string, VisaBulletin>;
   signatures?: Record<string, string>;
+  /** Journal des visas (21/12/2026). */
+  journal_bulletins?: LigneJournalBulletin[];
   /** Absent = valeurs initiales de la migration (ROULEMENTS_INITIAUX). */
   roulements?: Roulement[];
 }
@@ -1027,6 +1032,27 @@ export class MockProvider implements DataProvider {
 
   async retirerSignatureBulletin(date: string): Promise<void> {
     return (await this.bulletin()).retirerSignatureBulletin(date);
+  }
+
+  async getJournalBulletin(date: string): Promise<LigneJournalBulletin[]> {
+    return (await this.bulletin()).getJournalBulletin(date);
+  }
+
+  async prevenirResponsable(date: string): Promise<ResultatPrevenir> {
+    return (await this.bulletin()).prevenirResponsable(date);
+  }
+
+  /** Démonstration : niveau aal2 d'office — la démonstration ne protège rien. */
+  async getDoubleAuth(): Promise<EtatDoubleAuth> {
+    return { niveau: 'aal2', facteur: 'demonstration' };
+  }
+
+  async inscrireDoubleAuth(): Promise<InscriptionDoubleAuth> {
+    throw new Error('Double authentification indisponible en démonstration.');
+  }
+
+  async verifierDoubleAuth(): Promise<void> {
+    throw new Error('Double authentification indisponible en démonstration.');
   }
 
   async getMaSignature(): Promise<string | null> {

@@ -13,6 +13,8 @@ import type {
   SaisieBulletin,
   TrainRoulement,
   VisaBulletin,
+  LigneJournalBulletin,
+  ResultatPrevenir,
 } from '../core/types';
 
 function verifie(erreur: { message: string } | null): void {
@@ -265,6 +267,75 @@ export async function retirerSignatureBulletin(
     .select('date');
   verifie(error);
   if (!data || data.length === 0) throw new Error('Signature non retirée : droits insuffisants.');
+}
+
+/** Journal des visas d'une date (21/12/2026), du plus ancien au plus récent. */
+export async function getJournalBulletin(
+  client: SupabaseClient,
+  date: string,
+): Promise<LigneJournalBulletin[]> {
+  const { data, error } = await client
+    .from('bulletins_journal')
+    .select('id,date,version,evenement,le,par,nom,empreinte_contenu,empreinte,contenu')
+    .eq('date', date)
+    .order('id');
+  verifie(error);
+  return ((data ?? []) as Record<string, unknown>[]).map(ligneJournal);
+}
+
+const EVENEMENTS = ['signature', 'retrait', 'invalidation', 'prevenu'] as const;
+
+/** Une ligne lue → le type du front. Le contenu signé n'est pas gardé : seuls les destinataires. */
+export function ligneJournal(l: Record<string, unknown>): LigneJournalBulletin {
+  const evenement = EVENEMENTS.find((e) => e === l.evenement) ?? 'signature';
+  const contenu = l.contenu as { destinataires?: unknown } | null;
+  const destinataires =
+    evenement === 'prevenu' && Array.isArray(contenu?.destinataires)
+      ? contenu.destinataires.filter((d): d is string => typeof d === 'string')
+      : [];
+  return {
+    id: Number(l.id),
+    date: String(l.date),
+    version: Number(l.version) || 1,
+    evenement,
+    le: String(l.le),
+    par: texteOuNull(l.par),
+    nom: texteOuNull(l.nom),
+    empreinte_contenu: texteOuNull(l.empreinte_contenu),
+    empreinte: String(l.empreinte ?? ''),
+    destinataires,
+  };
+}
+
+/** Courriel « bulletin prêt à signer » (Edge Function `prevenir-responsable`). */
+export async function prevenirResponsable(
+  client: SupabaseClient,
+  date: string,
+): Promise<ResultatPrevenir> {
+  const { data, error } = await client.functions.invoke('prevenir-responsable', {
+    body: { date },
+  });
+  if (error) {
+    // La fonction répond `{ erreur }` en clair : c'est ce message qu'on montre.
+    let message = error.message;
+    const reponse = (error as { context?: unknown }).context;
+    if (reponse instanceof Response) {
+      try {
+        const corps = (await reponse.json()) as { erreur?: unknown };
+        if (typeof corps.erreur === 'string') message = corps.erreur;
+      } catch {
+        /* corps illisible : le message générique reste */
+      }
+    }
+    throw new Error(message);
+  }
+  const r = data as { destinataires?: unknown; tous?: unknown };
+  return {
+    destinataires: Array.isArray(r?.destinataires)
+      ? r.destinataires.filter((d): d is string => typeof d === 'string')
+      : [],
+    tous: r?.tous === true,
+  };
 }
 
 async function idSession(client: SupabaseClient): Promise<string> {

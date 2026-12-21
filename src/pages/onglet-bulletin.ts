@@ -106,6 +106,8 @@ export interface ContexteBulletin {
   profil: () => Profil | null;
   /** « AAAA-MM-JJ » décalé de n jours, fuseau Europe/Paris. */
   dateDecalee: (jours: number) => string;
+  /** Date à ouvrir d'abord (lien du courriel « à signer ») ; sinon demain. */
+  dateInitiale?: string | null;
   /**
    * Machines du jour (rubrique C) : vue et gestes servis par la supervision,
    * qui tient le brouillon et la barre « Publier ». `base` = la journée lue
@@ -208,7 +210,7 @@ export async function lectureBulletin(
 }
 
 export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
-  let date = ctx.dateDecalee(1); // demain par défaut, comme l'outil d'août
+  let date = ctx.dateInitiale ?? ctx.dateDecalee(1); // demain par défaut, comme l'outil d'août
   let saisie: SaisieBulletin = saisieVide(date);
   let veille: SaisieBulletin | null = null;
   let grille: Grille | null = null;
@@ -267,8 +269,11 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   let selectionRouge: { id: string; debut: number; fin: number } | null = null;
   let confirmation = false;
   const signe = (): boolean => annexe?.estSigne(date) ?? false;
-  /** Signé ET journée passée : verrou définitif, tenu par la base. */
-  const fige = (): boolean => signe() && date < ctx.dateDecalee(0);
+  /**
+   * Signé ET journée commencée (dès minuit, décision du 21/12/2026) : verrou
+   * définitif, tenu par la base.
+   */
+  const fige = (): boolean => signe() && date <= ctx.dateDecalee(0);
   const verrouille = (): boolean => signe() && (fige() || deverrouille !== date);
   /** Écrire le CONTENU : le droit, et pas de verrou. */
   const peutModifier = (): boolean => peutEcrire() && !verrouille();

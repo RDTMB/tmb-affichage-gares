@@ -1080,6 +1080,33 @@ export interface ResumeBulletin {
  * imprimait quand il a signé. Lu tel quel, donc de forme NON GARANTIE — à
  * valider avant usage (`contenuSigne`, src/core/bulletin-feuille.ts).
  */
+/**
+ * Ligne du JOURNAL DES VISAS (21/12/2026) : gardée à vie, jamais modifiée.
+ * `empreinte_contenu` = SHA-256 de la feuille signée ; `empreinte` = celle de
+ * la ligne, chaînée à la précédente.
+ */
+export interface LigneJournalBulletin {
+  id: number;
+  date: string;
+  version: number;
+  evenement: 'signature' | 'retrait' | 'invalidation' | 'prevenu';
+  le: string;
+  par: string | null;
+  nom: string | null;
+  empreinte_contenu: string | null;
+  empreinte: string;
+  /** `prevenu` : les adresses prévenues. */
+  destinataires: string[];
+}
+
+/** Réponse de « Prévenir le responsable ». */
+export interface ResultatPrevenir {
+  /** Noms des comptes prévenus. */
+  destinataires: string[];
+  /** true : personne au planning n'avait de compte, tous les responsables ont été prévenus. */
+  tous: boolean;
+}
+
 export interface VisaBulletin {
   version: number;
   signe_le: string | null;

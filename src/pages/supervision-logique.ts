@@ -1986,6 +1986,18 @@ export function ongletAOuvrir(
   return visibles[0];
 }
 
+/**
+ * Lien du courriel « bulletin prêt à signer » (21/12/2026) :
+ * `supervision.html?bulletin=AAAA-MM-JJ` ouvre l'onglet Bulletin sur cette
+ * date. Toute autre valeur est ignorée.
+ */
+export function dateBulletinDuLien(parametres: URLSearchParams): string | null {
+  const v = parametres.get('bulletin') ?? '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const d = new Date(`${v}T12:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : null;
+}
+
 /** Un onglet relève-t-il du groupe d'administration ? (rendu de la barre) */
 export function estOngletAdministration(onglet: Onglet): boolean {
   return ONGLETS_ADMINISTRATION.includes(onglet);
