@@ -182,7 +182,7 @@ export interface VueVisa {
   fige?: boolean;
   /** Journal des visas de la date ; null = illisible (base pas encore migrée). */
   journal?: LigneJournalBulletin[] | null;
-  /** Le compte peut prévenir le responsable (droit `bulletin`, bulletin enregistré). */
+  /** Le compte peut prévenir le responsable (droit `bulletin`) ; prévenir enregistre d'abord. */
   peutPrevenir?: boolean;
 }
 
@@ -609,8 +609,9 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
           journal: dateVisa === e.date ? journal : null,
           peutPrevenir:
             aLeDroit(ctx.roles(), 'bulletin') &&
+            // Pas besoin d'un bulletin déjà enregistré : prévenir enregistre
+            // d'abord la feuille affichée, comme signer.
             journal !== null &&
-            resumes.some((r) => r.date === e.date) &&
             !e.enModification,
           maSignature,
           padOuvert,
