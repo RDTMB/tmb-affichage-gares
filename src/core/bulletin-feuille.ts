@@ -7,6 +7,7 @@
 // Elle part de `DonneesWord` — exactement ce que le Word imprime —, si bien
 // que feuille, Word et contenu signé ne peuvent pas diverger.
 import type { DonneesWord } from './bulletin-docx';
+import { colorerMarie57Html } from './bulletin-marie57';
 import { segmentsRouge } from './bulletin-texte-rouge';
 import type { Consigne, EquipeConsigne, Machine } from './types';
 import { EQUIPES_CONSIGNES } from './types';
@@ -109,10 +110,11 @@ function couleurSure(couleur: string): string | null {
 /**
  * Colore les noms de machines dans un texte DÉJÀ ÉCHAPPÉ (rubriques C et D),
  * comme sur le bulletin papier. Mot entier, casse indifférente ; le texte
- * n'est pas modifié, seulement enveloppé.
+ * n'est pas modifié, seulement enveloppé — sauf MARIE57, écrite « MARIE57 »
+ * en violet quelle que soit la saisie, et AVANT Marie.
  */
 export function colorerMachines(html: string, machines: readonly Machine[]): string {
-  let sortie = html;
+  let sortie = colorerMarie57Html(html);
   for (const m of machines) {
     // Marguerite est BLANCHE cerclée de rouge : sur du papier blanc, c'est
     // son cercle qui se lit.
@@ -187,7 +189,7 @@ export function htmlFeuille(d: DonneesWord, o: OptionsFeuille): string {
       'bj-f-a',
     )}
     <h4>B- GRAPHIQUE D’EXPLOITATION</h4>
-    <div class="bj-f-texte">${d.b.length > 0 ? d.b.map((l) => `<div>${texteRouge(l)}</div>`).join('') : '/'}</div>
+    <div class="bj-f-texte">${d.b.length > 0 ? d.b.map((l) => `<div>${colorerMarie57Html(texteRouge(l))}</div>`).join('') : '/'}</div>
     <h4>C- MACHINES AU ROULEMENT</h4>
     <div class="bj-f-texte">${d.c.length > 0 ? d.c.map((l) => `<div>${colorerMachines(ech(l), machines)}</div>`).join('') : '/'}</div>
     <h4>D- AFFECTATIONS DU JOUR</h4>
