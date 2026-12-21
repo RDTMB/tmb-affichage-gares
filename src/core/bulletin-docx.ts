@@ -14,6 +14,7 @@
 // supervision, à la demande.
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
+import { estMarie57, MARIE57, MOTIF_MARIE57 } from './bulletin-marie57';
 import { segmentsRouge } from './bulletin-texte-rouge';
 import type { Consigne, EquipeConsigne, Machine } from './types';
 import { EQUIPES_CONSIGNES } from './types';
@@ -176,7 +177,8 @@ interface Morceau {
 /**
  * Découpe un texte comme la feuille en ligne le colore : rouge de
  * l'exploitant (`[[…]]`, si `rouge`), puis noms de machines dans leur couleur
- * et en gras — mot entier, casse indifférente (rubriques C et D).
+ * et en gras — mot entier, casse indifférente (rubriques C et D). MARIE57,
+ * quelle que soit son écriture, sort « MARIE57 » en violet (B, C et D).
  */
 export function morceauxColores(
   texte: string,
@@ -188,15 +190,8 @@ export function morceauxColores(
     .filter((m): m is { nom: string; couleur: string } => m.nom !== '' && m.couleur !== null)
     .sort((x, y) => y.nom.length - x.nom.length);
   const base = rouge ? segmentsRouge(texte) : texte === '' ? [] : [{ texte, rouge: false }];
-  if (noms.length === 0) {
-    return base.map((s) => ({
-      texte: s.texte,
-      couleur: s.rouge ? ROUGE_CONSIGNE : null,
-      gras: false,
-    }));
-  }
   const motif = new RegExp(
-    `(?<![\\p{L}\\p{N}])(${noms.map((m) => m.nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}\\p{N}])`,
+    `(?<![\\p{L}\\p{N}])(${[MOTIF_MARIE57, ...noms.map((m) => m.nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))].join('|')})(?![\\p{L}\\p{N}])`,
     'giu',
   );
   const sortie: Morceau[] = [];
@@ -207,10 +202,14 @@ export function morceauxColores(
       const i = m.index ?? 0;
       if (i > curseur)
         sortie.push({ texte: s.texte.slice(curseur, i), couleur: fond, gras: false });
-      const machine = noms.find(
-        (x) => x.nom.toLocaleLowerCase('fr') === m[0].toLocaleLowerCase('fr'),
-      );
-      sortie.push({ texte: m[0], couleur: machine?.couleur ?? fond, gras: true });
+      if (estMarie57(m[0])) {
+        sortie.push({ texte: MARIE57.nom, couleur: MARIE57.word, gras: true });
+      } else {
+        const machine = noms.find(
+          (x) => x.nom.toLocaleLowerCase('fr') === m[0].toLocaleLowerCase('fr'),
+        );
+        sortie.push({ texte: m[0], couleur: machine?.couleur ?? fond, gras: true });
+      }
       curseur = i + m[0].length;
     }
     if (curseur < s.texte.length)
@@ -337,6 +336,7 @@ export function remplirDocument(
     ['{{b_ligne}}'],
     d.b.map((t) => ({ valeurs: [t] })),
     // Pas de machines passées : la feuille en ligne ne les colore pas en B.
+    // MARIE57, elle, sort en violet partout (règle fixe, comme en ligne).
     { '{{b_ligne}}': { rouge: true } },
   );
   r = duplique(

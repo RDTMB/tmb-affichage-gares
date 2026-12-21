@@ -64,7 +64,8 @@ describe('rouge des rubriques B et D', () => {
     expect(rouge('Terminus ')).toBe(false);
     expect(rouge('Col de Voza')).toBe(true);
     expect(rouge(' pour T15.')).toBe(false);
-    expect(rouge('MARIE 57 + Fourgon. ')).toBe(false);
+    expect(rouge('MARIE57')).toBe(false);
+    expect(rouge(' + Fourgon. ')).toBe(false);
     expect(rouge('Le T1, T2 est supprimé.')).toBe(true);
     expect(rouge(' Puis départ sur T7.')).toBe(false);
     expect(rouge('Déneigement avec D31.')).toBe(false);
@@ -125,7 +126,8 @@ describe('couleurs des machines dans le Word (comme la feuille en ligne)', () =>
     ]);
     // « Annecy » ne contient pas la machine Anne ; « MARIE57 » n'est pas « Marie ».
     expect(morceauxColores('Annecy, MARIE57', MACHINES, true)).toEqual([
-      { texte: 'Annecy, MARIE57', couleur: null, gras: false },
+      { texte: 'Annecy, ', couleur: null, gras: false },
+      { texte: 'MARIE57', couleur: '7030A0', gras: true },
     ]);
   });
 
@@ -168,8 +170,11 @@ describe('couleurs des machines dans le Word (comme la feuille en ligne)', () =>
     expect(run('Marie reste au dépôt')).not.toContain('<w:b/>');
   });
 
-  it('sans machines : le Word reste celui d’avant', () => {
-    expect(xml()).not.toContain('<w:b/><w:color');
+  it('sans machines : aucune couleur de machine, sauf MARIE57 (règle fixe)', () => {
+    const colores = [...xml().matchAll(/<w:b\/><w:color w:val="([0-9A-F]{6})"\/>/g)].map(
+      (m) => m[1],
+    );
+    expect(colores).toEqual(['7030A0']);
   });
 });
 
