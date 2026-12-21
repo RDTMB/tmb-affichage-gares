@@ -52,9 +52,11 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
       ferme();
       return;
     }
-    ctx.zoneFeuille
-      .querySelector(`[data-champ="${CSS.escape(champ)}"]`)
-      ?.classList.add('bj-f-active');
+    const cellule = caseOuverte();
+    if (!cellule) return;
+    cellule.classList.add('bj-f-active');
+    // La case a grandi ou bougé avec le texte : le champ la suit.
+    place(cellule);
   }
 
   function ferme(): void {
@@ -64,22 +66,49 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
     marque();
   }
 
-  /** Place le panneau sous la case (ordinateur) ou en bas de l'écran (téléphone). */
+  /**
+   * Ordinateur : le champ se pose EXACTEMENT sur la case, à la police de la
+   * feuille — on écrit dans la case (choix de l'exploitant du 21/12/2026) ;
+   * les boutons (Rouge, nouvelle, Terminé) flottent juste au-dessus.
+   * Téléphone : zone de saisie en bas de l'écran, plus lisible au pouce.
+   */
   function place(cellule: HTMLElement): void {
     if (!panneau) return;
     if (window.matchMedia(ETROIT).matches) {
       panneau.classList.add('bj-editeur-bas');
+      panneau.classList.remove('bj-editeur-case');
       panneau.style.cssText = '';
       return;
     }
     panneau.classList.remove('bj-editeur-bas');
+    panneau.classList.add('bj-editeur-case');
     const r = cellule.getBoundingClientRect();
-    const largeur = Math.min(Math.max(r.width, 380), window.innerWidth - 24);
-    const gauche = Math.min(Math.max(12, r.left), window.innerWidth - largeur - 12);
-    panneau.style.width = `${largeur}px`;
-    panneau.style.left = `${gauche + window.scrollX}px`;
-    panneau.style.top = `${r.bottom + window.scrollY + 6}px`;
+    const cs = getComputedStyle(cellule);
+    panneau.style.left = `${r.left + window.scrollX}px`;
+    panneau.style.top = `${r.top + window.scrollY}px`;
+    panneau.style.width = `${Math.max(r.width, 160)}px`;
+    const saisie = panneau.querySelector<HTMLElement>('.bj-editeur-champ');
+    if (!saisie) return;
+    saisie.style.font = cs.font;
+    saisie.style.color = cs.color;
+    saisie.style.padding = cs.padding;
+    saisie.style.textAlign = cs.textAlign;
+    if (saisie instanceof HTMLTextAreaElement) {
+      // Une seule ligne avant mesure : `rows` (réglé pour le téléphone)
+      // fausserait la hauteur naturelle du texte.
+      saisie.rows = 1;
+      saisie.style.height = 'auto';
+      saisie.style.height = `${Math.max(r.height, saisie.scrollHeight)}px`;
+    } else {
+      saisie.style.height = `${r.height}px`;
+    }
   }
+
+  /** La case ouverte, telle que la feuille vient d'être redessinée. */
+  const caseOuverte = (): HTMLElement | null =>
+    champ === ''
+      ? null
+      : ctx.zoneFeuille.querySelector<HTMLElement>(`[data-champ="${CSS.escape(champ)}"]`);
 
   function ouvre(id: string, libelle: string, cellule: HTMLElement): void {
     if (!ctx.peutModifier()) return;
@@ -134,6 +163,8 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
     } else if (saisie) {
       saisie.addEventListener('input', () => {
         saisie.rows = Math.max(2, saisie.value.split('\n').length + 1);
+        const cellule = caseOuverte();
+        if (cellule) place(cellule);
         const s = source();
         if (!s) return;
         s.value = saisie.value;
@@ -170,9 +201,6 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
         n.dispatchEvent(new Event('change', { bubbles: true }));
       });
     panneau.querySelector('[data-editeur-fermer]')?.addEventListener('click', ferme);
-    panneau.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') ferme();
-    });
   }
 
   /** « + consigne » sur la feuille : la rubrique ajoute la ligne, on l'ouvre. */
@@ -204,6 +232,10 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
     if (!caseFeuille || (e.key !== 'Enter' && e.key !== ' ')) return;
     e.preventDefault();
     ouvre(caseFeuille.dataset.champ ?? '', caseFeuille.dataset.libelle ?? '', caseFeuille);
+  });
+  // Échap referme, où que soit le focus (une liste peut le rendre à la page).
+  document.addEventListener('keydown', (e) => {
+    if (panneau && e.key === 'Escape') ferme();
   });
   // Un clic ailleurs que dans l'éditeur ou sur une case referme.
   document.addEventListener('mousedown', (e) => {
