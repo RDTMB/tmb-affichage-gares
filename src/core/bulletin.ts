@@ -640,6 +640,12 @@ export interface EntreesBulletin {
   machines: readonly Machine[];
   /** Affectations du planning à CETTE date. */
   affectations: readonly AffectationPlanning[];
+  /**
+   * Affectations de la VEILLE (J-1) : le bulletin de J est préparé et signé
+   * la veille, donc le visa attendu est le responsable de J-1 (règle de
+   * Thomas, 21/12/2026). Absent = personne d'attendu.
+   */
+  affectationsVeille?: readonly AffectationPlanning[];
   roulements: readonly Roulement[];
   /** Saisie du jour (vide si jamais touchée). */
   saisie: SaisieBulletin;
@@ -799,7 +805,7 @@ export function composerBulletin(e: EntreesBulletin): BulletinCompose {
     consignes,
     consignesReprises: !saisies && e.veille !== null,
     f,
-    visa: visaResponsable(e.affectations) ?? '',
+    visa: visaResponsable(e.affectationsVeille ?? []) ?? '',
     trains,
   };
 }

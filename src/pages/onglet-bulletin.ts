@@ -163,6 +163,8 @@ export async function lectureBulletin(
   affluence: Affluence[];
   machines: Machine[];
   affectations: AffectationPlanning[];
+  /** Planning de la VEILLE : le bulletin de J se signe à J-1 (visa attendu). */
+  affectationsVeille: AffectationPlanning[];
   roulements: Roulement[];
   saisie: SaisieBulletin | null;
   veille: SaisieBulletin | null;
@@ -178,7 +180,7 @@ export async function lectureBulletin(
     p.getJour(date, { avecCommanditaire: true }),
     p.getAffluence(date),
     p.getParams(),
-    p.listAffectationsPlanning(date, date),
+    p.listAffectationsPlanning(decaleDate(date, -1), date),
     p.listRoulements(),
     p.getBulletin(date),
     p.getBulletinPrecedent(date),
@@ -200,7 +202,8 @@ export async function lectureBulletin(
     jour: j,
     affluence: aff,
     machines: par.machines,
-    affectations: affs,
+    affectations: affs.filter((a) => a.date === date),
+    affectationsVeille: affs.filter((a) => a.date !== date),
     roulements: roul,
     saisie: s,
     veille: v,
@@ -219,6 +222,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   let affluence: Affluence[] = [];
   let machines: Machine[] = [];
   let affectations: AffectationPlanning[] = [];
+  let affectationsVeille: AffectationPlanning[] = [];
   let roulements: Roulement[] = [];
   let compose: BulletinCompose | null = null;
   /** C et D sont calculées sur des machines ou des rames NON PUBLIÉES. */
@@ -310,6 +314,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     affluence = lu.affluence;
     machines = lu.machines;
     affectations = lu.affectations;
+    affectationsVeille = lu.affectationsVeille;
     roulements = lu.roulements;
     saisie = lu.saisie ?? saisieVide(date);
     veille = lu.veille;
@@ -373,6 +378,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       affluence,
       machines,
       affectations,
+      affectationsVeille,
       roulements,
       saisie,
       veille,
@@ -915,7 +921,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
             )
             .join('')}</tbody>
         </table>
-        <p class="note">Visa : <strong>${echapper(b.visa || '—')}</strong> (responsable en FX, sinon JO, sinon OX).</p>
+        <p class="note">Visa : <strong>${echapper(b.visa || '—')}</strong> (responsable de la veille au planning : FX, sinon JO, sinon OX).</p>
       </div>`;
 
     if (lecture) rendImport();

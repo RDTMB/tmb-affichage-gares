@@ -1524,45 +1524,105 @@ function verrouilleApercu(): void {
 }
 
 /**
- * Badges de rôle d'un compte. Chacun garde la largeur fixe qui aligne les
- * colonnes des lignes utilisateur ; ils passent à la ligne proprement quand un
- * compte en cumule plusieurs. Un compte sans aucun rôle le dit, plutôt que de
- * n'afficher rien du tout.
+ * Une FICHE de l'annuaire, refaite le 21/12/2026 : l'ancienne ligne alignait
+ * badges, cinq cases, interrupteur et trois boutons sur une seule rangée — les
+ * adresses tronquées chevauchaient les badges, « Responsable d'exploitation »
+ * débordait sur deux lignes, et au téléphone rien ne tenait.
+ *
+ * Deux temps, comme on lit un annuaire : la ligne repliée dit QUI et QUOI
+ * (nom, adresse, rôles, compte désactivé) ; on l'ouvre pour AGIR (rôles à
+ * cocher, activation, aperçu, mot de passe, suppression). Les badges et les
+ * cases ne se répètent plus : repliée on lit, ouverte on modifie. Et une
+ * pression maladroite au doigt ne retire plus un rôle en faisant défiler.
+ *
+ * Tout ce que l'agent connecté n'a pas le droit de faire est désactivé ET
+ * expliqué — un bouton qui échoue sans dire pourquoi envoie l'agent chercher
+ * une panne qui n'existe pas.
  */
-/**
- * Une ligne de l'annuaire : badges, cases à cocher des rôles, activation et
- * commandes. Tout ce que l'agent connecté n'a pas le droit de faire est
- * désactivé ET expliqué — un bouton qui échoue sans dire pourquoi envoie
- * l'agent chercher une panne qui n'existe pas.
- */
-function ligneUtilisateur(u: User): string {
+function ligneUtilisateur(u: User, ouverte = false): string {
   const moi = profilConnecte?.user_id ?? '';
   const cases = ROLES.map((r) => {
     const motif = motifCaseVerrouillee(roles, moi, u, r, utilisateurs);
     const coche = u.roles.includes(r) ? 'checked' : '';
     const bloque = motif ? 'disabled' : '';
     const titre = motif ?? DESCRIPTION_ROLE[r];
-    return `<label class="case-role${motif ? ' verrouillee' : ''}" title="${echapper(titre)}">
-        <input type="checkbox" data-role="${r}" ${coche} ${bloque} />${echapper(LIBELLE_ROLE[r])}
+    return `<label class="case-role r-${r}${motif ? ' verrouillee' : ''}" title="${echapper(titre)}">
+        <input type="checkbox" data-role="${r}" ${coche} ${bloque} /><span>${echapper(LIBELLE_ROLE[r])}</span>
       </label>`;
   }).join('');
 
   const motifCompte = motifCompteVerrouille(roles, moi, u, utilisateurs);
   const verrou = motifCompte ? 'disabled' : '';
   const titreCompte = motifCompte ? ` title="${echapper(motifCompte)}"` : '';
+  const estMoi = u.user_id === moi;
+  const motifMoi = estMoi
+    ? '<p class="fiche-motif">C’est votre compte : vos propres rôles se modifient depuis un autre compte habilité.</p>'
+    : '';
+  const classes = ['user-row', u.actif ? '' : 'inactif', estMoi ? 'moi' : ''].filter(Boolean);
   return `
-    <div class="user-row" data-user="${echapper(u.user_id)}">
-      <div class="user-identite">
-        <b>${echapper(u.nom)}</b>
-        <span class="user-email">${echapper(u.email)}</span>
+    <details class="${classes.join(' ')}" data-user="${echapper(u.user_id)}" data-cherche="${echapper(
+      `${u.nom} ${u.email} ${u.roles.map((r) => LIBELLE_ROLE[r]).join(' ')}${u.actif ? '' : ' désactivé'}`.toLowerCase(),
+    )}"${ouverte ? ' open' : ''}>
+      <summary>
+        <span class="user-monogramme" aria-hidden="true">${echapper(
+          // « (démo) », « (intérim) » : une parenthèse n'est pas un prénom.
+          initiales({ nom: u.nom.replace(/\([^)]*\)/g, ' '), email: u.email }),
+        )}</span>
+        <span class="user-identite">
+          <b>${echapper(u.nom)}${estMoi ? ' <small>(vous)</small>' : ''}</b>
+          <span class="user-email" title="${echapper(u.email)}">${echapper(u.email)}</span>
+        </span>
+        <span class="user-badges">${badgesRoles(u.roles, false)}${
+          u.actif ? '' : '<span class="user-etat">désactivé</span>'
+        }</span>
+        <span class="user-chevron" aria-hidden="true"></span>
+      </summary>
+      <div class="fiche-corps">
+        <fieldset class="fiche-roles">
+          <legend>Rôles</legend>
+          <div class="user-roles">${cases}</div>
+          ${motifMoi}
+        </fieldset>
+        <div class="fiche-actions">
+          <label class="switch"${titreCompte}><input type="checkbox" ${u.actif ? 'checked' : ''} data-champ="actif" ${verrou} />Compte actif</label>
+          <span class="fiche-boutons">
+            <button class="leger" data-champ="voir-comme" data-apercu="lecture" title="Prévisualiser l’interface avec les rôles de ce compte, en lecture seule">Voir comme</button>
+            <button class="leger" data-champ="reset" title="Envoyer à ${echapper(u.email)} un lien pour choisir un nouveau mot de passe">Réinitialiser le mot de passe</button>
+            <button class="leger danger" data-champ="supprimer" ${verrou}${titreCompte}>Supprimer</button>
+          </span>
+        </div>
       </div>
-      <div class="user-badges">${badgesRoles(u.roles)}</div>
-      <div class="user-roles">${cases}</div>
-      <label class="switch"${titreCompte}><input type="checkbox" ${u.actif ? 'checked' : ''} data-champ="actif" ${verrou} />Actif</label>
-      <button class="leger" data-champ="voir-comme" data-apercu="lecture" title="Prévisualiser l’interface avec les rôles de ce compte, en lecture seule">Voir comme</button>
-      <button class="leger" data-champ="reset">Réinit. mdp</button>
-      <button class="leger danger" data-champ="supprimer" ${verrou}${titreCompte}>Supprimer</button>
-    </div>`;
+    </details>`;
+}
+
+/**
+ * Filtre de l'annuaire : nom, adresse, rôle ou « désactivé ». Il ne fait que
+ * MASQUER des fiches déjà rendues — il se réapplique donc après chaque rendu,
+ * sans quoi une attribution de rôle ferait réapparaître toute la liste.
+ */
+function filtreUtilisateurs(): void {
+  const champ = document.getElementById('user-filtre') as HTMLInputElement | null;
+  const conteneur = document.getElementById('users');
+  if (!conteneur) return;
+  const mots = (champ?.value ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  let visibles = 0;
+  conteneur.querySelectorAll<HTMLElement>('.user-row').forEach((fiche) => {
+    const texte = fiche.dataset.cherche ?? '';
+    const garde = mots.every((m) => texte.includes(m));
+    fiche.hidden = !garde;
+    if (garde) visibles++;
+  });
+  const total = utilisateurs.length;
+  const inactifs = utilisateurs.filter((u) => !u.actif).length;
+  const compte = document.getElementById('users-compte');
+  if (compte) {
+    compte.textContent =
+      mots.length > 0
+        ? `${visibles} sur ${total}`
+        : `${total} compte${total > 1 ? 's' : ''}${inactifs ? ` · ${inactifs} désactivé${inactifs > 1 ? 's' : ''}` : ''}`;
+  }
+  const vide = document.getElementById('users-vide');
+  if (vide) vide.hidden = !(mots.length > 0 && visibles === 0);
 }
 
 /**
@@ -1580,23 +1640,29 @@ function rendreCasesInvitation(): void {
       : attribuables
           .map(
             (r) =>
-              `<label class="case-role" title="${echapper(DESCRIPTION_ROLE[r])}">
-                 <input type="checkbox" data-role="${r}" />${echapper(LIBELLE_ROLE[r])}
+              `<label class="case-role r-${r}" title="${echapper(DESCRIPTION_ROLE[r])}">
+                 <input type="checkbox" data-role="${r}" /><span>${echapper(LIBELLE_ROLE[r])}</span>
                </label>`,
           )
           .join('');
   ($('btn-user-inviter') as HTMLButtonElement).disabled = attribuables.length === 0;
 }
 
-function badgesRoles(liste: readonly Role[]): string {
-  if (liste.length === 0) return '<span class="role-tag role-aucun">SANS RÔLE</span>';
+/**
+ * Badges de rôle d'un compte. Un compte sans aucun rôle le dit, plutôt que de
+ * n'afficher rien du tout.
+ *
+ * `capitales` : l'en-tête garde ses badges en capitales ; l'annuaire les écrit
+ * en bas de casse, comme le veut la charte (refonte du 10/11/2026).
+ */
+function badgesRoles(liste: readonly Role[], capitales = true): string {
+  if (liste.length === 0)
+    return `<span class="role-tag role-aucun">${capitales ? 'SANS RÔLE' : 'sans rôle'}</span>`;
   return liste
-    .map(
-      (r) =>
-        `<span class="role-tag role-${r}" title="${echapper(DESCRIPTION_ROLE[r])}">${LIBELLE_ROLE[
-          r
-        ].toUpperCase()}</span>`,
-    )
+    .map((r) => {
+      const libelle = capitales ? LIBELLE_ROLE[r].toUpperCase() : LIBELLE_ROLE[r];
+      return `<span class="role-tag role-${r}" title="${echapper(DESCRIPTION_ROLE[r])}">${echapper(libelle)}</span>`;
+    })
     .join('');
 }
 
@@ -5014,10 +5080,18 @@ function rendreParametres(): void {
     </div>`,
     )
     .join('');
-  // Utilisateurs : une ligne peut porter PLUSIEURS badges, et l'édition des
-  // rôles se fait par cases à cocher — seules celles que l'agent connecté a le
+  // Utilisateurs : une fiche peut porter PLUSIEURS badges, et l'édition des
+  // rôles se fait par cases à cocher, dans la fiche ouverte — seules celles que l'agent connecté a le
   // droit d'attribuer sont actives, chaque case verrouillée disant pourquoi.
-  $('users').innerHTML = utilisateurs.map((u) => ligneUtilisateur(u)).join('');
+  // Une fiche ouverte le RESTE : chaque attribution de rôle repasse par ici, et
+  // la refermer sous le doigt obligerait à la rouvrir pour la case suivante.
+  const ouvertes = new Set(
+    [...$('users').querySelectorAll<HTMLElement>('.user-row[open]')].map((d) => d.dataset.user),
+  );
+  $('users').innerHTML = utilisateurs
+    .map((u) => ligneUtilisateur(u, ouvertes.has(u.user_id)))
+    .join('');
+  filtreUtilisateurs();
   rendreCasesInvitation();
   // Grilles horaires : elles se gèrent dans l'onglet Horaires (chargement
   // depuis l'Excel exploitation, activation, retour arrière). Ici, un simple
@@ -5641,6 +5715,7 @@ function initParametres(): void {
       })
       .catch(erreurVersToast);
   });
+  $('user-filtre').addEventListener('input', filtreUtilisateurs);
   $('users').addEventListener('change', (e) => {
     const champ = e.target as HTMLInputElement;
     const id = (champ.closest('.user-row') as HTMLElement | null)?.dataset.user;

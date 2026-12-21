@@ -2,8 +2,9 @@
 // responsable d'exploitation qu'un bulletin journalier est prêt à signer
 // (demande de l'exploitant du 21/12/2026).
 //
-// QUI EST PRÉVENU : le responsable inscrit au planning de ce jour-là (codes
-// FX, puis JO, puis OX — la même règle que le visa du bulletin), s'il a un
+// QUI EST PRÉVENU : le responsable inscrit au planning de la VEILLE (J-1 :
+// le bulletin de J se prépare et se signe la veille — règle de Thomas du
+// 21/12/2026) (codes FX, puis JO, puis OX — la même règle que le visa du bulletin), s'il a un
 // compte actif « responsable » dont le nom correspond. Sinon, TOUS les comptes
 // actifs « responsable ». Le courriel ne porte aucun contenu du bulletin :
 // seulement la date et le lien qui l'ouvre dans la supervision, derrière la
@@ -317,11 +318,14 @@ Deno.serve(async (req) => {
       return reponse(400, { erreur: 'Aucun compte « responsable » actif avec une adresse.' }, entetes);
     }
 
-    // Le responsable du planning, s'il a un compte.
+    // Le responsable du planning de la VEILLE, s'il a un compte : le bulletin
+    // du jour J est préparé et signé à J-1.
+    const veille = new Date(`${date}T12:00:00Z`);
+    veille.setUTCDate(veille.getUTCDate() - 1);
     const { data: planning } = await admin
       .from('planning_affectations')
       .select('nom, code, rang')
-      .eq('date', date)
+      .eq('date', veille.toISOString().slice(0, 10))
       .eq('section', 'responsables');
     let auPlanning: string | null = null;
     for (const code of CODES_RESPONSABLE) {
@@ -345,8 +349,8 @@ Deno.serve(async (req) => {
     const mention = tous
       ? auPlanning
         ? `Ce message est envoyé à tous les responsables : « ${auPlanning} », inscrit au planning, n’a pas de compte à son nom.`
-        : 'Ce message est envoyé à tous les responsables : aucun responsable n’est inscrit au planning ce jour-là.'
-      : 'Vous recevez ce message parce que vous êtes inscrit au planning comme responsable ce jour-là.';
+        : 'Ce message est envoyé à tous les responsables : aucun responsable n’est inscrit au planning la veille.'
+      : 'Vous recevez ce message parce que vous êtes inscrit au planning comme responsable la veille de ce bulletin.';
     const texte = [
       'Bonjour,',
       '',
