@@ -34,6 +34,8 @@ import {
   instantane,
   LIBELLE_SERVICE,
   LIBELLES_ROULEMENTS,
+  cleGareF,
+  NOM_GARE_BULLETIN,
   nomFichierBulletin,
   ROULEMENTS_LIBRES,
   saisieVide,
@@ -63,7 +65,7 @@ import type {
   SaisieBulletin,
   ServiceBulletin,
 } from '../core/types';
-import { EQUIPES_CONSIGNES, SERVICES_BULLETIN } from '../core/types';
+import { EQUIPES_CONSIGNES, ORDRE_GARES, SERVICES_BULLETIN } from '../core/types';
 import type { DataProvider } from '../data/provider';
 import { contenuSigne } from '../core/bulletin-feuille';
 import { basculeRouge, segmentsRouge } from '../core/bulletin-texte-rouge';
@@ -464,6 +466,23 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       return `<textarea id="${id}" rows="${options.lignes}"${classe}${ph}${lecture}>${echapper(valeur)}</textarea>`;
     }
     return `<input type="text" id="${id}" value="${echapper(valeur)}"${classe}${ph}${lecture} />`;
+  }
+
+  /**
+   * Gare de la rubrique F : un CHOIX parmi les gares de la ligne (demande de
+   * l'exploitant du 21/12/2026). Sans choix, la gare de départ que donne
+   * l'affichage pour une course affrétée, s'il y en a une.
+   */
+  function choixGare(l: { numero: number; gareChoisie: string; gare: string }): string {
+    const lecture = peutModifier() ? '' : ' disabled';
+    const parDefaut = l.gareChoisie === '' && l.gare !== '' ? `${l.gare} (affichage)` : '—';
+    return `<select id="bj-fg-${l.numero}" aria-label="Gare"${lecture}>
+      <option value=""${l.gareChoisie === '' ? ' selected' : ''}>${echapper(parDefaut)}</option>
+      ${ORDRE_GARES.map(
+        (g) =>
+          `<option value="${g}"${l.gareChoisie === g ? ' selected' : ''}>${echapper(NOM_GARE_BULLETIN[g])}</option>`,
+      ).join('')}
+    </select>`;
   }
 
   function marque(differe: boolean, texte: string, bouton: string): string {
@@ -914,7 +933,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
             .map(
               (l) => `<tr>
                 <th>${echapper(l.train)}</th>
-                <td class="bj-deduit">${echapper(l.gare)}</td>
+                <td>${choixGare(l)}</td>
                 <td class="bj-deduit">${echapper(l.automatique)}</td>
                 <td>${champ(`bj-f-${l.numero}`, l.note)}</td>
               </tr>`,
@@ -1146,6 +1165,13 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         if (v === '') delete saisie.notes_trains[String(l.numero)];
         else saisie.notes_trains[String(l.numero)] = v;
         enregistreBientot();
+      });
+      const gare = r.querySelector<HTMLSelectElement>(`#bj-fg-${l.numero}`);
+      gare?.addEventListener('change', () => {
+        if (gare.value === '') delete saisie.notes_trains[cleGareF(l.numero)];
+        else saisie.notes_trains[cleGareF(l.numero)] = gare.value;
+        enregistreMaintenant();
+        rendu();
       });
     });
     brancheReprendre();

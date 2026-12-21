@@ -10,7 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import {
+  cleGareF,
   composerBulletin,
+  gareChoisieF,
   ROULEMENTS_INITIAUX,
   rubriqueD,
   saisieVide,
@@ -197,5 +199,36 @@ describe('visa attendu : le responsable de la VEILLE (règle du 21/12/2026)', ()
   it('veille sans responsable au planning : personne d’attendu', () => {
     expect(composerBulletin(entrees([])).visa).toBe('');
     expect(composerBulletin(entrees()).visa).toBe('');
+  });
+});
+
+describe('rubrique F : la gare se choisit dans la liste (21/12/2026)', () => {
+  it('une gare choisie s’imprime ; une valeur hors liste est ignorée', () => {
+    expect(gareChoisieF({ 'gare:5': 'saint-gervais' }, 5)).toBe('saint-gervais');
+    expect(gareChoisieF({ 'gare:5': 'Paris' }, 5)).toBe('');
+    expect(gareChoisieF({ '5': 'Diana Tours 53 px' }, 5)).toBe('');
+    expect(cleGareF(12)).toBe('gare:12');
+  });
+
+  it('le bulletin composé imprime la gare choisie, et la note reste séparée', () => {
+    const saisie = saisieVide('2026-12-12');
+    saisie.notes_trains = { '5': 'Diana Tours 53 px', 'gare:5': 'saint-gervais' };
+    const b = composerBulletin({
+      date: '2026-12-12',
+      grille: GRILLE,
+      jour: publiee('2026-12-12', ['Jeanne', 'Anne']),
+      suivants: [],
+      affluence: [],
+      machines: MACHINES,
+      affectations: [],
+      roulements: ROULEMENTS_INITIAUX,
+      saisie,
+      veille: null,
+    });
+    const t5 = b.f.find((l) => l.numero === 5);
+    expect(t5?.gare).toBe('Saint-Gervais');
+    expect(t5?.gareChoisie).toBe('saint-gervais');
+    expect(t5?.texte).toBe('Diana Tours 53 px');
+    expect(b.f.find((l) => l.numero === 7)?.gare).toBe('');
   });
 });

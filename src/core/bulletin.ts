@@ -491,6 +491,20 @@ export interface LigneF {
  * courses hors grille dans l'ordre de départ. Pré-remplie avec ce que
  * l'affichage sait déjà ; la note libre de l'agent s'y ajoute à part.
  */
+/**
+ * Gare de la rubrique F CHOISIE par l'agent (demande de l'exploitant du
+ * 21/12/2026 : une gare de la ligne, choisie dans la liste). Rangée dans
+ * `notes_trains` sous la clé « gare:<numéro> » : aucune colonne de plus, et
+ * le visa voit déjà tout changement de `notes_trains`. Une valeur hors de la
+ * liste des gares vaut « pas de choix ».
+ */
+export const cleGareF = (numero: number): string => `gare:${numero}`;
+
+export function gareChoisieF(notes: Readonly<Record<string, string>>, numero: number): GareId | '' {
+  const v = notes[cleGareF(numero)];
+  return (ORDRE_GARES as readonly string[]).includes(v ?? '') ? (v as GareId) : '';
+}
+
 export function lignesF(
   trains: readonly TrainBulletin[],
   circulations: readonly Pick<Circulation, 'numero' | 'commanditaire'>[],
@@ -665,6 +679,8 @@ export interface LigneEquipageComposee {
 }
 
 export interface LigneFComposee extends LigneF {
+  /** Gare CHOISIE par l'agent (id) ; '' = celle de l'affichage, s'il y en a une. */
+  gareChoisie: GareId | '';
   note: string;
   texte: string;
 }
@@ -792,7 +808,14 @@ export function composerBulletin(e: EntreesBulletin): BulletinCompose {
 
   const f = lignesF(trains, e.jour?.circulations ?? [], e.affluence).map((l) => {
     const note = (e.saisie.notes_trains[String(l.numero)] ?? '').trim();
-    return { ...l, note, texte: [l.automatique, note].filter((x) => x !== '').join(' — ') };
+    const gareChoisie = gareChoisieF(e.saisie.notes_trains, l.numero);
+    return {
+      ...l,
+      gare: gareChoisie ? NOM_GARE_BULLETIN[gareChoisie] : l.gare,
+      gareChoisie,
+      note,
+      texte: [l.automatique, note].filter((x) => x !== '').join(' — '),
+    };
   });
 
   return {
