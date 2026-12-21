@@ -179,7 +179,10 @@ describe('visa attendu : le responsable de la VEILLE (règle du 21/12/2026)', ()
     suivants: [],
     affluence: [],
     machines: MACHINES,
-    affectations: [aff('2026-12-22', 'CROIZAT Jean-Marie', 'FX', 0), aff('2026-12-22', 'MUSSET Thomas', 'OX', 1)],
+    affectations: [
+      aff('2026-12-22', 'CROIZAT Jean-Marie', 'FX', 0),
+      aff('2026-12-22', 'MUSSET Thomas', 'OX', 1),
+    ],
     affectationsVeille,
     roulements: ROULEMENTS_INITIAUX,
     saisie: saisieVide('2026-12-22'),
