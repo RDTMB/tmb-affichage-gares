@@ -5180,6 +5180,56 @@ body.en-apercu {
   font-size: 13px;
 }
 
+/* Ordinateur : on écrit DANS la case. Le champ recouvre exactement la case,
+   à la police de la feuille ; les boutons flottent au-dessus. */
+.bj-editeur.bj-editeur-case {
+  padding: 0;
+  gap: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.bj-editeur-case .bj-editeur-tete {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  margin-bottom: 4px;
+  padding: 4px;
+  border: 1px solid var(--bord);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgb(33 59 87 / 20%);
+}
+
+.bj-editeur-case .bj-editeur-titre {
+  display: none;
+}
+
+.bj-editeur-case .bj-editeur-champ {
+  display: block;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  outline: 2px solid #213b57;
+  background: #fff;
+  overflow: hidden;
+  resize: none;
+}
+
+.bj-editeur-case .bj-editeur-nouvelle {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--bord);
+  border-radius: 8px;
+  background: #fff;
+  white-space: nowrap;
+}
+
 /* Phrase ou mots mis en rouge par l'exploitant, rubriques B et D. */
 .bj-f-rouge {
   color: #c00000;
