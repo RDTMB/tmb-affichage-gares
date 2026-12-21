@@ -317,3 +317,16 @@ describe('Sections repliables', () => {
     expect(estSectionFeuille('B — Graphique d’exploitation')).toBe(false);
   });
 });
+
+describe('visa — bulletin pas encore enregistré', () => {
+  it('le dit, au lieu d’annoncer une version 1 à signer', () => {
+    const html = htmlVisa(vue({ nonEnregistre: true }));
+    expect(html).toContain('Bulletin pas encore enregistré');
+    expect(html).not.toContain('version 1');
+    expect(html).not.toContain('bj-prevenir');
+  });
+  it('laisse le responsable signer d’emblée (signer enregistre)', () => {
+    const html = htmlVisa(vue({ nonEnregistre: true, peutSigner: true }));
+    expect(html).toContain('id="bj-signer"');
+  });
+});

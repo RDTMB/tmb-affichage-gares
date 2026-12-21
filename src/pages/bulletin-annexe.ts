@@ -184,6 +184,8 @@ export interface VueVisa {
   journal?: LigneJournalBulletin[] | null;
   /** Le compte peut prévenir le responsable (droit `bulletin`, bulletin enregistré). */
   peutPrevenir?: boolean;
+  /** Aucun bulletin enregistré pour cette date : rien à signer, personne à prévenir. */
+  nonEnregistre?: boolean;
 }
 
 const LIBELLE_EVENEMENT: Record<LigneJournalBulletin['evenement'], string> = {
@@ -304,6 +306,13 @@ function corpsVisa(v: VueVisa): string {
     </div>`;
   }
   const attendu = v.attendu ? ` Attendu au visa : ${echapper(v.attendu)}.` : '';
+  // Le responsable, lui, peut signer d'emblée : signer enregistre d'abord.
+  if (v.nonEnregistre && !v.peutSigner) {
+    return `<div class="bj-visa">
+      ${titre}
+      <p class="bj-visa-note">Bulletin pas encore enregistré.${attendu} Enregistrez-le : le responsable pourra alors être prévenu, puis le signer.</p>
+    </div>`;
+  }
   if (!v.peutSigner) {
     return `<div class="bj-visa">
       ${titre}
@@ -612,6 +621,7 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
             journal !== null &&
             resumes.some((r) => r.date === e.date) &&
             !e.enModification,
+          nonEnregistre: !v?.signe_le && !resumes.some((r) => r.date === e.date),
           maSignature,
           padOuvert,
           attendu: e.donnees.visa,
