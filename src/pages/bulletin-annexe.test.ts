@@ -317,3 +317,19 @@ describe('Sections repliables', () => {
     expect(estSectionFeuille('B — Graphique d’exploitation')).toBe(false);
   });
 });
+
+describe('verrou d’un bulletin fait à la main', () => {
+  it('rouge, « Signé manuellement », sans bouton pour modifier', () => {
+    const h = htmlVerrou({
+      signe: true,
+      definitif: true,
+      deverrouille: false,
+      confirmation: false,
+      peutEcrire: true,
+      manuel: true,
+    });
+    expect(h).toContain('bj-verrou-rouge');
+    expect(h).toContain('Signé manuellement');
+    expect(h).not.toContain('bj-deverrouiller');
+  });
+});

@@ -46,6 +46,7 @@ import type {
   PassageGrille,
   Profil,
   ResumeBulletin,
+  BulletinManuel,
   Role,
   SectionJour,
   Sens,
@@ -677,6 +678,18 @@ export class SupabaseProvider implements DataProvider {
 
   async listResumesBulletins(du: string, au: string): Promise<ResumeBulletin[]> {
     return (await this.bulletin()).listResumesBulletins(this.client, du, au);
+  }
+
+  async listBulletinsManuels(): Promise<BulletinManuel[]> {
+    return (await this.bulletin()).listBulletinsManuels(this.client);
+  }
+
+  async verserBulletinManuel(m: BulletinManuel, contenu: string): Promise<void> {
+    return (await this.bulletin()).verserBulletinManuel(this.client, m, contenu);
+  }
+
+  async getContenuBulletinManuel(date: string): Promise<string | null> {
+    return (await this.bulletin()).getContenuBulletinManuel(this.client, date);
   }
 
   async getVisaBulletin(date: string): Promise<VisaBulletin | null> {

@@ -9,6 +9,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   AffectationPlanning,
   ResumeBulletin,
+  BulletinManuel,
   Roulement,
   SaisieBulletin,
   TrainRoulement,
@@ -214,6 +215,45 @@ export async function listResumesBulletins(
     maj_le: texteOuNull(l.maj_le),
     maj_par: texteOuNull(l.maj_par),
   }));
+}
+
+export async function listBulletinsManuels(client: SupabaseClient): Promise<BulletinManuel[]> {
+  const { data, error } = await client
+    .from('bulletins_manuels')
+    .select('date,fichier')
+    .order('date');
+  verifie(error);
+  return ((data ?? []) as Record<string, unknown>[]).map((l) => ({
+    date: String(l.date),
+    fichier: String(l.fichier),
+  }));
+}
+
+export async function verserBulletinManuel(
+  client: SupabaseClient,
+  m: BulletinManuel,
+  contenu: string,
+): Promise<void> {
+  const { error } = await client
+    .from('bulletins_manuels')
+    .insert({ date: m.date, fichier: m.fichier, contenu });
+  if (error?.code === '23505') {
+    throw new Error(`Un bulletin manuel est déjà versé pour le ${m.date}.`);
+  }
+  verifie(error);
+}
+
+export async function getContenuBulletinManuel(
+  client: SupabaseClient,
+  date: string,
+): Promise<string | null> {
+  const { data, error } = await client
+    .from('bulletins_manuels')
+    .select('contenu')
+    .eq('date', date)
+    .maybeSingle();
+  verifie(error);
+  return texteOuNull((data as Record<string, unknown> | null)?.contenu);
 }
 
 export async function getVisaBulletin(

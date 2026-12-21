@@ -41,6 +41,7 @@ import type { CorrectionParam } from '../core/params';
 import type {
   AffectationPlanning,
   ResumeBulletin,
+  BulletinManuel,
   Roulement,
   SaisieBulletin,
   TrainRoulement,
@@ -391,6 +392,8 @@ export interface EtatMock {
   bulletins?: Record<string, SaisieBulletin>;
   /** Visa par date, et image de signature par adresse de compte (18/12/2026). */
   visas?: Record<string, VisaBulletin>;
+  /** Bulletins faits à la main (Word d’origine en base64). */
+  bulletinsManuels?: Record<string, { fichier: string; contenu: string }>;
   signatures?: Record<string, string>;
   /** Journal des visas (21/12/2026). */
   journal_bulletins?: LigneJournalBulletin[];
@@ -1020,6 +1023,18 @@ export class MockProvider implements DataProvider {
 
   async listResumesBulletins(du: string, au: string): Promise<ResumeBulletin[]> {
     return (await this.bulletin()).listResumesBulletins(du, au);
+  }
+
+  async listBulletinsManuels(): Promise<BulletinManuel[]> {
+    return (await this.bulletin()).listBulletinsManuels();
+  }
+
+  async verserBulletinManuel(m: BulletinManuel, contenu: string): Promise<void> {
+    return (await this.bulletin()).verserBulletinManuel(m, contenu);
+  }
+
+  async getContenuBulletinManuel(date: string): Promise<string | null> {
+    return (await this.bulletin()).getContenuBulletinManuel(date);
   }
 
   async getVisaBulletin(date: string): Promise<VisaBulletin | null> {
