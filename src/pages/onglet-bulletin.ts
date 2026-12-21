@@ -680,6 +680,8 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       racine: ctx.racine,
       peutModifier,
       toast: ctx.toast,
+      surcharge: (champ) => cleSurchargee(champ.replace(/^bj-/, '')),
+      reprendre: (champ) => reprendre(champ.replace(/^bj-/, '')),
     });
     // Même barre, mêmes gestes que Circulations ; la date reste la SIENNE.
     const r = ctx.racine;
@@ -1228,18 +1230,31 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     ctx.racine.querySelectorAll<HTMLButtonElement>('button[data-reprendre]').forEach((bt) => {
       if (bt.dataset.branche === '1') return;
       bt.dataset.branche = '1';
-      bt.addEventListener('click', () => {
-        const cle = bt.dataset.reprendre ?? '';
-        if (cle === 'b') saisie.texte_b = null;
-        else if (cle.startsWith('a-')) delete saisie.equipage[cle.slice(2) as LigneEquipage];
-        else if (cle.startsWith('d-')) {
-          const l = compose?.d[Number(cle.slice(2))];
-          if (l) delete saisie.lignes_d[l.libelle];
-        }
-        enregistreMaintenant();
-        rendu();
-      });
+      bt.addEventListener('click', () => reprendre(bt.dataset.reprendre ?? ''));
     });
+  }
+
+  /** La case (`b`, `a-<ligne>`, `d-<k>`) porte-t-elle une saisie qui masque le déduit ? */
+  function cleSurchargee(cle: string): boolean {
+    if (cle === 'b') return saisie.texte_b !== null;
+    if (cle.startsWith('a-')) return saisie.equipage[cle.slice(2) as LigneEquipage] !== undefined;
+    if (cle.startsWith('d-')) {
+      const l = compose?.d[Number(cle.slice(2))];
+      return !!l && !l.libre && saisie.lignes_d[l.libelle] !== undefined;
+    }
+    return false;
+  }
+
+  /** Abandonner la saisie d'une case et revenir au texte déduit. */
+  function reprendre(cle: string): void {
+    if (cle === 'b') saisie.texte_b = null;
+    else if (cle.startsWith('a-')) delete saisie.equipage[cle.slice(2) as LigneEquipage];
+    else if (cle.startsWith('d-')) {
+      const l = compose?.d[Number(cle.slice(2))];
+      if (l) delete saisie.lignes_d[l.libelle];
+    }
+    enregistreMaintenant();
+    rendu();
   }
 
   /**
