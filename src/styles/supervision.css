@@ -4633,6 +4633,17 @@ body.en-apercu {
   background: var(--bleu-bg);
 }
 
+.bj-dos-verser {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--sec);
+}
+
+.bj-dos-verser input {
+  display: block;
+  margin-top: 4px;
+}
+
 .bj-dos-fichier {
   min-height: 32px;
   padding: 2px 0;

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   arborescence,
   bornesMois,
+  dateDepuisNomFichier,
   dateHeureCourte,
   lignesDuMois,
   nomBulletin,
@@ -129,4 +130,57 @@ describe('Petits formats', () => {
     expect(dateHeureCourte('n’importe quoi')).toBe('');
     expect(dateHeureCourte(null)).toBe('');
   });
+});
+
+describe('bulletins faits à la main (21/12/2026)', () => {
+  const resume = (date: string): ResumeBulletin => ({
+    date,
+    version: 1,
+    signe_le: null,
+    signe_nom: null,
+    maj_le: '2026-12-18T19:08:51Z',
+    maj_par: null,
+  });
+
+  it('un bulletin manuel prime sur la saisie enregistrée : « Signé manuellement », verrouillé', () => {
+    const l = lignesDuMois(
+      '2026-12',
+      [resume('2026-12-18'), resume('2026-12-22')],
+      '2026-12-21',
+      '2026-12-22',
+      new Set(['2026-12-12', '2026-12-18']),
+    );
+    expect(l.map((x) => [x.date, x.etat, x.libelleEtat])).toEqual([
+      ['2026-12-12', 'manuel', 'Signé manuellement'],
+      ['2026-12-18', 'manuel', 'Signé manuellement'],
+      ['2026-12-21', 'a-preparer', 'À préparer'],
+      ['2026-12-22', 'a-signer', 'À signer · version 1'],
+    ]);
+  });
+
+  it('sans bulletins manuels, rien ne change', () => {
+    const l = lignesDuMois('2026-12', [resume('2026-12-18')], '2026-12-21', '2026-12-22');
+    expect(l[0]?.etat).toBe('a-signer');
+  });
+});
+
+describe('date d’un bulletin manuel, lue dans le nom du Word', () => {
+  it.each([
+    ['12 dec 26.docx', '2026-12-12'],
+    ['20 dec 26.docx', '2026-12-20'],
+    ['3 janv 27.docx', '2027-01-03'],
+    ['19 déc. 2026.docx', '2026-12-19'],
+    ['2026-12-20-TM-21 DECEMBRE 2026.docx', '2026-12-21'],
+    ['5 juil 27.docx', '2027-07-05'],
+    ['5 juin 27.docx', '2027-06-05'],
+  ])('%s → %s', (nom, date) => {
+    expect(dateDepuisNomFichier(nom)).toBe(date);
+  });
+
+  it.each(['bulletin.docx', '31 fev 27.docx', '12 truc 26.docx', 'note 2026.docx'])(
+    '%s → rien',
+    (nom) => {
+      expect(dateDepuisNomFichier(nom)).toBeNull();
+    },
+  );
 });

@@ -9,6 +9,7 @@ import { aLeDroit } from '../core/roles';
 import type {
   AffectationPlanning,
   ResumeBulletin,
+  BulletinManuel,
   Role,
   Roulement,
   SaisieBulletin,
@@ -35,6 +36,9 @@ export interface AccesBulletinMock {
   getBulletinPrecedent(date: string): Promise<SaisieBulletin | null>;
   saveBulletin(b: SaisieBulletin): Promise<void>;
   listResumesBulletins(du: string, au: string): Promise<ResumeBulletin[]>;
+  listBulletinsManuels(): Promise<BulletinManuel[]>;
+  verserBulletinManuel(m: BulletinManuel, contenu: string): Promise<void>;
+  getContenuBulletinManuel(date: string): Promise<string | null>;
   getVisaBulletin(date: string): Promise<VisaBulletin | null>;
   signerBulletin(date: string, contenu: object): Promise<void>;
   retirerSignatureBulletin(date: string): Promise<void>;
@@ -199,6 +203,31 @@ export function accesBulletinMock(o: OutilsMock): AccesBulletinMock {
             maj_par: b.maj_par ?? null,
           };
         });
+    },
+
+    async listBulletinsManuels() {
+      exige(false);
+      return Object.keys(o.litEtat().bulletinsManuels ?? {})
+        .sort()
+        .map((date) => ({ date, fichier: o.litEtat().bulletinsManuels?.[date]?.fichier ?? '' }));
+    },
+
+    async verserBulletinManuel(m, contenu) {
+      exige(true);
+      const etat = o.litEtat();
+      if (etat.bulletinsManuels?.[m.date]) {
+        throw new Error(`Un bulletin manuel est déjà versé pour le ${m.date}.`);
+      }
+      etat.bulletinsManuels = {
+        ...etat.bulletinsManuels,
+        [m.date]: { fichier: m.fichier, contenu },
+      };
+      o.ecritEtat(etat);
+    },
+
+    async getContenuBulletinManuel(date) {
+      exige(false);
+      return o.litEtat().bulletinsManuels?.[date]?.contenu ?? null;
     },
 
     async getVisaBulletin(date) {

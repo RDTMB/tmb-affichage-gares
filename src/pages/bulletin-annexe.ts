@@ -14,8 +14,10 @@
 import {
   arborescence,
   bornesMois,
+  dateDepuisNomFichier,
   dateHeureCourte,
   lignesDuMois,
+  nomBulletin,
   saisonDe,
   type DossierSaison,
   type LigneDossier,
@@ -31,6 +33,7 @@ import {
   type InscriptionDoubleAuth,
 } from '../core/double-auth';
 import type {
+  BulletinManuel,
   LigneJournalBulletin,
   Machine,
   ResumeBulletin,
@@ -77,6 +80,8 @@ export interface VueDossiers {
   lignes: readonly LigneDossier[];
   /** Date du bulletin ouvert dessous. */
   date: string;
+  /** Le compte peut verser des bulletins faits à la main (droit `bulletin`). */
+  peutVerser?: boolean;
 }
 
 const CLASSE_ETAT: Record<LigneDossier['etat'], string> = {
@@ -84,6 +89,7 @@ const CLASSE_ETAT: Record<LigneDossier['etat'], string> = {
   fige: 'bj-etat-fige',
   'a-signer': 'bj-etat-a-signer',
   'a-preparer': 'bj-etat-a-preparer',
+  manuel: 'bj-etat-fige',
 };
 
 /** Le cadenas de la liste : le même code couleur que le verrou du haut. */
@@ -157,9 +163,23 @@ export function htmlDossiers(v: VueDossiers): string {
           <thead><tr><th scope="col">Nom</th><th scope="col">État</th><th scope="col">Signé par</th><th scope="col">Modifié le</th><th scope="col">Word</th></tr></thead>
           <tbody>${lignes}</tbody>
         </table>
+        ${
+          v.peutVerser
+            ? `<p class="bj-dos-verser"><label>Verser des bulletins faits à la main (Word, plusieurs à la fois, date lue dans le nom : « 12 dec 26.docx ») <input type="file" id="bj-manuels-fichiers" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple /></label></p>`
+            : ''
+        }
       </div>
     </div>
   </div>`;
+}
+
+/** Octets → base64, par morceaux (un bulletin pèse ~190 Ko). */
+function base64Depuis(octets: Uint8Array): string {
+  let binaire = '';
+  for (let i = 0; i < octets.length; i += 0x8000) {
+    binaire += String.fromCharCode(...octets.subarray(i, i + 0x8000));
+  }
+  return btoa(binaire);
 }
 
 export interface VueVisa {
@@ -337,6 +357,8 @@ export interface VueVerrou {
   confirmation: boolean;
   /** Le compte a le droit d'écrire le bulletin. */
   peutEcrire: boolean;
+  /** Bulletin fait à la main, signé sur papier : seul le Word d'origine fait foi. */
+  manuel?: boolean;
 }
 
 /**
@@ -347,6 +369,10 @@ export interface VueVerrou {
  *  - ROUGE, cadenas fermé : signé et journée commencée, verrou définitif.
  */
 export function htmlVerrou(v: VueVerrou): string {
+  if (v.manuel) {
+    return `<div class="bj-verrou bj-verrou-rouge"><span class="bj-verrou-etat">${cadenas(false)} Signé manuellement · verrouillé</span>
+      <span class="bj-verrou-texte">Bulletin fait à la main avant l’onglet : le Word d’origine fait foi.</span></div>`;
+  }
   if (!v.signe) {
     return `<div class="bj-verrou bj-verrou-orange"><span class="bj-verrou-etat">${cadenas(true)} À signer</span></div>`;
   }
@@ -458,12 +484,45 @@ export interface Annexe {
   estSigne(date: string): boolean;
   /** Le visa lu pour cette date, ou null. */
   visaDe(date: string): VisaBulletin | null;
+  /** Bulletin fait à la main, signé manuellement (d'après la dernière lecture) ? */
+  estManuel(date: string): boolean;
+  /** Télécharge le Word d'origine d'un bulletin manuel. */
+  telechargeManuel(date: string): Promise<void>;
+}
+
+/** Le Word d'origine d'un bulletin manuel : base64 → fichier téléchargé, sous son nom. */
+function telechargeBase64(base64: string, nom: string): void {
+  const binaire = atob(base64);
+  const octets = new Uint8Array(binaire.length);
+  for (let i = 0; i < binaire.length; i++) octets[i] = binaire.charCodeAt(i);
+  const lien = document.createElement('a');
+  lien.href = URL.createObjectURL(
+    new Blob([octets], {
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    }),
+  );
+  lien.download = nom;
+  document.body.appendChild(lien);
+  lien.click();
+  lien.remove();
+  window.setTimeout(() => URL.revokeObjectURL(lien.href), 10_000);
+}
+
+/** La carte d'un bulletin manuel, à la place de la feuille calculée. */
+export function htmlFeuilleManuelle(m: BulletinManuel): string {
+  return `<div class="carte bj-feuille-carte">
+    <h2>La feuille <span class="sous">bulletin fait à la main, signé manuellement</span></h2>
+    <p class="note">Ce bulletin a été préparé et signé à la main, avant la mise en service de l’onglet. Seul le Word d’origine fait foi ; la supervision ne le recalcule pas.</p>
+    <div class="bj-visa-actions"><button type="button" id="bj-manuel-telecharger">Télécharger le Word d’origine (${echapper(m.fichier)})</button></div>
+  </div>`;
 }
 
 const TOUTES_DATES = { du: '2000-01-01', au: '2999-12-31' };
 
 export function initAnnexe(ctx: ContexteAnnexe): Annexe {
   let resumes: ResumeBulletin[] = [];
+  /** Bulletins faits à la main ; vide si la table manque (base pas encore migrée). */
+  let manuels: BulletinManuel[] = [];
   let visa: VisaBulletin | null = null;
   let dateVisa = '';
   /** Journal des visas de `dateVisa` ; null = illisible (base pas encore migrée). */
@@ -510,6 +569,8 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
       ctx.provider.getVisaBulletin(date),
     ]);
     resumes = liste;
+    // Un PLUS, comme le journal : illisible, il se tait sans emporter le reste.
+    manuels = await ctx.provider.listBulletinsManuels().catch(() => []);
     visa = v;
     dateVisa = date;
     // Le journal est un PLUS : illisible (base pas encore migrée), il se tait
@@ -522,8 +583,9 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
   }
 
   function rendDossiers(date: string): void {
+    const datesManuelles = new Set(manuels.map((m) => m.date));
     const arbre = arborescence(
-      resumes.map((r) => r.date),
+      [...new Set([...resumes.map((r) => r.date), ...datesManuelles])],
       [date, ctx.aujourdhui(), `${moisAffiche}-01`],
     );
     const { du, au } = bornesMois(moisAffiche);
@@ -536,9 +598,18 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
         resumes.filter((r) => r.date >= du && r.date <= au),
         ctx.aujourdhui(),
         ctx.demain(),
+        datesManuelles,
       ),
       date,
+      peutVerser: aLeDroit(ctx.roles(), 'bulletin'),
     });
+    ctx.zoneDossiers
+      .querySelector<HTMLInputElement>('#bj-manuels-fichiers')
+      ?.addEventListener('change', (ev) => {
+        const champ = ev.target as HTMLInputElement;
+        void verse([...(champ.files ?? [])], date);
+        champ.value = '';
+      });
     ctx.apresRendu?.();
     ctx.zoneDossiers.querySelectorAll<HTMLElement>('[data-saison]').forEach((b) =>
       b.addEventListener('click', () => {
@@ -557,7 +628,9 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
     ctx.zoneDossiers.querySelectorAll<HTMLElement>('[data-telecharge]').forEach((b) =>
       b.addEventListener('click', () => {
         const d = b.dataset.telecharge ?? '';
-        if (/^\d{4}-\d{2}-\d{2}$/.test(d)) ctx.telecharger?.(d);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+        if (datesManuelles.has(d)) void telechargeManuel(d);
+        else ctx.telecharger?.(d);
       }),
     );
     ctx.zoneDossiers.querySelectorAll<HTMLElement>('[data-date]').forEach((b) =>
@@ -586,6 +659,15 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
   function rendFeuille(e: EntreesRendu): void {
     dernier = e;
     if (erreurLecture !== '') return;
+    const manuel = manuels.find((m) => m.date === e.date);
+    if (manuel) {
+      ctx.zoneFeuille.innerHTML = htmlFeuilleManuelle(manuel);
+      ctx.apresRendu?.();
+      ctx.zoneFeuille
+        .querySelector('#bj-manuel-telecharger')
+        ?.addEventListener('click', () => void telechargeManuel(e.date));
+      return;
+    }
     // Le visa lu vaut pour UNE date : pendant un changement de date, on
     // n'affiche pas la signature d'un autre jour.
     const v = dateVisa === e.date ? visa : null;
@@ -875,9 +957,83 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
     ctx.surVisa?.(estSigne(date));
   }
 
-  const estSigne = (date: string): boolean => dateVisa === date && visa?.signe_le != null;
+  const estManuel = (date: string): boolean => manuels.some((m) => m.date === date);
+
+  /** Manuel = signé (sur papier) : l'onglet le verrouille comme un bulletin signé. */
+  const estSigne = (date: string): boolean =>
+    estManuel(date) || (dateVisa === date && visa?.signe_le != null);
+
+  /**
+   * Verse des Word faits à la main : la date vient du NOM du fichier ; un nom
+   * illisible ou une date déjà versée est écarté et dit, jamais deviné.
+   */
+  async function verse(fichiers: File[], date: string): Promise<void> {
+    if (occupe || fichiers.length === 0) return;
+    occupe = true;
+    const verses: string[] = [];
+    const ecartes: string[] = [];
+    try {
+      for (const f of fichiers) {
+        const d = dateDepuisNomFichier(f.name);
+        if (!d) {
+          ecartes.push(`${f.name} (date illisible dans le nom)`);
+          continue;
+        }
+        if (manuels.some((m) => m.date === d)) {
+          ecartes.push(`${f.name} (déjà versé)`);
+          continue;
+        }
+        if (resumes.some((r) => r.date === d && r.signe_le)) {
+          ecartes.push(`${f.name} (bulletin déjà signé en ligne)`);
+          continue;
+        }
+        try {
+          const contenu = base64Depuis(new Uint8Array(await f.arrayBuffer()));
+          await ctx.provider.verserBulletinManuel({ date: d, fichier: f.name }, contenu);
+          verses.push(nomBulletin(d));
+        } catch (erreur) {
+          ecartes.push(`${f.name} (${erreur instanceof Error ? erreur.message : String(erreur)})`);
+        }
+      }
+    } finally {
+      occupe = false;
+    }
+    ctx.toast(
+      [
+        verses.length > 0 ? `Versés, signés manuellement : ${verses.join(', ')}.` : '',
+        ecartes.length > 0 ? `Écartés : ${ecartes.join(' ; ')}.` : '',
+      ]
+        .filter((t) => t !== '')
+        .join(' '),
+    );
+    if (verses.length > 0) {
+      await charge(date);
+      if (dernier) rend(dernier);
+      ctx.surVisa?.(estSigne(date));
+    }
+  }
+
+  async function telechargeManuel(date: string): Promise<void> {
+    try {
+      const m = manuels.find((x) => x.date === date);
+      const contenu = m ? await ctx.provider.getContenuBulletinManuel(date) : null;
+      if (!m || !contenu) throw new Error('Word d’origine introuvable pour cette date.');
+      telechargeBase64(contenu, m.fichier);
+    } catch (erreur) {
+      ctx.erreurVersToast(erreur);
+    }
+  }
 
   const visaDe = (date: string): VisaBulletin | null => (dateVisa === date ? visa : null);
 
-  return { charge, rend, rendFeuille, apresEnregistrement, estSigne, visaDe };
+  return {
+    charge,
+    rend,
+    rendFeuille,
+    apresEnregistrement,
+    estSigne,
+    visaDe,
+    estManuel,
+    telechargeManuel,
+  };
 }

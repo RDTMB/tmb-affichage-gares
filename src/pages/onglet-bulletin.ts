@@ -686,6 +686,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       deverrouille: deverrouille === date,
       confirmation,
       peutEcrire: peutEcrire(),
+      manuel: annexe?.estManuel(date) ?? false,
     });
     zone.querySelector('#bj-deverrouiller')?.addEventListener('click', () => {
       confirmation = true;
@@ -1245,6 +1246,11 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   }
 
   async function exporte(): Promise<void> {
+    // Bulletin fait à la main : on rend le Word d'origine, jamais un recalcul.
+    if (annexe?.estManuel(date)) {
+      await annexe.telechargeManuel(date);
+      return;
+    }
     try {
       // Recalculé AU MOMENT de l'export : la journée publiée a pu changer.
       await enregistre();

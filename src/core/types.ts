@@ -1063,6 +1063,18 @@ export interface SaisieBulletin {
  * Une ligne de la liste des bulletins (navigation en dossiers, 18/12/2026) :
  * ce que la base sait d'un bulletin sans le composer.
  */
+/**
+ * Bulletin fait À LA MAIN avant l'onglet (hiver 2026-2027, jusqu'au
+ * 20/12/2026) : le Word d'origine, « signé manuellement ». Versé par le SQL,
+ * jamais écrit par l'interface (table `bulletins_manuels`).
+ */
+export interface BulletinManuel {
+  /** « AAAA-MM-JJ ». */
+  date: string;
+  /** Nom du Word d'origine (« 18 dec 26.docx »). */
+  fichier: string;
+}
+
 export interface ResumeBulletin {
   /** « AAAA-MM-JJ ». */
   date: string;
