@@ -174,7 +174,7 @@ export interface VueVisa {
   maSignature: string | null;
   /** Le panneau « ma signature » est ouvert. */
   padOuvert: boolean;
-  /** Nom du planning (FX, sinon JO, sinon OX) : qui est attendu au visa. */
+  /** Nom du planning de la VEILLE (FX, sinon JO, sinon OX) : qui est attendu au visa. */
   attendu: string;
   /** Bulletin signé en cours de modification : la signature va tomber. */
   enModification?: boolean;
