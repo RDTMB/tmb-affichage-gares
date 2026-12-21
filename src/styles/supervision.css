@@ -4870,6 +4870,23 @@ body.en-apercu {
   min-height: 40px;
 }
 
+/* Double authentification avant le visa (préparée le 21/12/2026). */
+.bj-da-qr {
+  display: block;
+  width: 180px;
+  height: 180px;
+  margin-top: 8px;
+  background: #fff;
+}
+
+.bj-da input {
+  width: 9ch;
+  min-height: 40px;
+  font-size: 18px;
+  letter-spacing: 0.15em;
+  text-align: center;
+}
+
 /* Historique du visa (21/12/2026) : sous le visa, replié par défaut. */
 .bj-journal {
   margin-top: 12px;
