@@ -53,6 +53,8 @@ import type {
   TerminusFlag,
   User,
   VisaBulletin,
+  LigneJournalBulletin,
+  ResultatPrevenir,
   VisibiliteOnglets,
 } from '../core/types';
 import { GARE_DEBUT_DEFAUT, GARE_FIN_DEFAUT, horsGrille } from '../core/types';
@@ -686,6 +688,14 @@ export class SupabaseProvider implements DataProvider {
 
   async retirerSignatureBulletin(date: string): Promise<void> {
     return (await this.bulletin()).retirerSignatureBulletin(this.client, date);
+  }
+
+  async getJournalBulletin(date: string): Promise<LigneJournalBulletin[]> {
+    return (await this.bulletin()).getJournalBulletin(this.client, date);
+  }
+
+  async prevenirResponsable(date: string): Promise<ResultatPrevenir> {
+    return (await this.bulletin()).prevenirResponsable(this.client, date);
   }
 
   async getMaSignature(): Promise<string | null> {

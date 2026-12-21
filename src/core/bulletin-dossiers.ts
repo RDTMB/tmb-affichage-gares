@@ -133,7 +133,7 @@ export function arborescence(
 }
 
 /**
- * État d'un bulletin dans la liste. `fige` = signé ET journée passée : verrou
+ * État d'un bulletin dans la liste. `fige` = signé ET journée commencée : verrou
  * définitif (rouge). `signe` = signé, encore modifiable sur demande (vert).
  * `a-signer` = enregistré, pas signé (orange).
  */
@@ -214,7 +214,7 @@ export function lignesDuMois(
       ? 'a-preparer'
       : !r.signe_le
         ? 'a-signer'
-        : aujourdhui !== '' && date < aujourdhui
+        : aujourdhui !== '' && date <= aujourdhui
           ? 'fige'
           : 'signe';
     return {

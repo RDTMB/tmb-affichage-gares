@@ -276,8 +276,10 @@ select p.email, p.actif, array_agg(pr.role order by pr.role) as roles
 
 ## E. Edge Functions (traduction + invitations + guetteur) (~10 min)
 
-Quatre fonctions à déployer : `traduire`, `inviter-utilisateur`,
-`supprimer-utilisateur` et `alerte-ecrans`. Le dépôt fournit un script qui
+Cinq fonctions à déployer : `traduire`, `inviter-utilisateur`,
+`supprimer-utilisateur`, `alerte-ecrans` et `prevenir-responsable` (courriel
+« bulletin prêt à signer », 21/12/2026 : vérification du jeton ACTIVE, elle
+lit `BREVO_API_KEY` et `BREVO_EXPEDITEUR` comme le guetteur). Le dépôt fournit un script qui
 fait tout, appelé par `outils\deployer-edge-functions.cmd`. C'est la voie
 normale ; le tableau de bord n'est qu'un dépannage.
 

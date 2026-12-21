@@ -93,7 +93,7 @@ describe('Lignes d’un mois', () => {
     expect(lignesDuMois('2027-02', resumes, '2026-12-18', '2026-12-19')).toEqual([]);
   });
 
-  it('signé : « figé » dès que la journée est passée, « signé » le jour même et après', () => {
+  it('signé : « figé » dès que la journée a commencé (minuit), « signé » avant', () => {
     const signe = (date: string): ResumeBulletin =>
       resume(date, { signe_le: '2026-12-10T10:00:00Z', signe_nom: 'X' });
     const etats = lignesDuMois(
@@ -106,7 +106,8 @@ describe('Lignes d’un mois', () => {
       // Passé mais jamais signé : il reste « à signer ».
       ['2026-12-16', 'a-signer'],
       ['2026-12-17', 'fige'],
-      ['2026-12-18', 'signe'],
+      // Le jour même : figé dès minuit (décision du 21/12/2026).
+      ['2026-12-18', 'fige'],
       ['2026-12-19', 'signe'],
     ]);
   });

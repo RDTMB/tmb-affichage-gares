@@ -78,7 +78,9 @@ const FICHIERS = ['schema.sql', 'securite-advisors.sql', MIGRATION_ROLES];
  * contrôlé DANS le corps, et PROPRIÉTAIRE NOMMÉ. Elles n'existaient pas avant
  * ce lot : l'exception est plus exigeante que l'interdiction qu'elle perce.
  */
-const DEFINER_PUBLIC_AUTORISES = ['definir_acces'] as const;
+// `bulletin_prevenu` (21/12/2026) : inscrit « responsable prévenu » au journal
+// des visas, où personne n'a de droit d'écriture — d'où la fonction.
+const DEFINER_PUBLIC_AUTORISES = ['definir_acces', 'bulletin_prevenu'] as const;
 
 describe('Fonctions SECURITY DEFINER hors de portée de PostgREST', () => {
   // LA RÈGLE PORTE SUR TOUS LES SCRIPTS, pas sur les trois qui définissent le

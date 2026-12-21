@@ -44,6 +44,8 @@ import type {
   SaisieBulletin,
   TrainRoulement,
   VisaBulletin,
+  LigneJournalBulletin,
+  ResultatPrevenir,
 } from '../core/types';
 import type {
   AccesCourse,
@@ -389,6 +391,8 @@ export interface EtatMock {
   /** Visa par date, et image de signature par adresse de compte (18/12/2026). */
   visas?: Record<string, VisaBulletin>;
   signatures?: Record<string, string>;
+  /** Journal des visas (21/12/2026). */
+  journal_bulletins?: LigneJournalBulletin[];
   /** Absent = valeurs initiales de la migration (ROULEMENTS_INITIAUX). */
   roulements?: Roulement[];
 }
@@ -1027,6 +1031,14 @@ export class MockProvider implements DataProvider {
 
   async retirerSignatureBulletin(date: string): Promise<void> {
     return (await this.bulletin()).retirerSignatureBulletin(date);
+  }
+
+  async getJournalBulletin(date: string): Promise<LigneJournalBulletin[]> {
+    return (await this.bulletin()).getJournalBulletin(date);
+  }
+
+  async prevenirResponsable(date: string): Promise<ResultatPrevenir> {
+    return (await this.bulletin()).prevenirResponsable(date);
   }
 
   async getMaSignature(): Promise<string | null> {
