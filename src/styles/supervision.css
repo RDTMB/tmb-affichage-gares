@@ -736,6 +736,7 @@ button.leger.danger:hover {
 
 input[type='text'],
 input[type='email'],
+input[type='search'],
 input[type='password'],
 input[type='date'],
 input[type='time'],
@@ -2111,8 +2112,7 @@ tr.paire-fin td {
   }
 }
 
-.machine-row,
-.user-row {
+.machine-row {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2188,16 +2188,6 @@ tr.paire-fin td {
   width: auto;
 }
 
-/* Plusieurs badges sur une même ligne : ils passent à la ligne proprement
-   plutôt que d'écraser le reste de la ligne utilisateur. */
-.user-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  width: 116px;
-  flex: 0 0 auto;
-}
-
 .role-technique {
   background: var(--technique-bg);
   color: var(--technique);
@@ -2218,6 +2208,13 @@ tr.paire-fin td {
   color: var(--ok);
 }
 
+/* Responsable d'exploitation : ocre, ni le rouge de l'admin ni le bleu de la
+   supervision. Sans couleur propre, son badge tombait en texte nu. */
+.role-responsable {
+  background: var(--retard-bg);
+  color: var(--retard-fonce);
+}
+
 /* Compte sans aucun rôle : il ne peut rien faire, l'interface le DIT plutôt
    que de laisser une ligne muette. */
 .role-aucun {
@@ -2225,41 +2222,280 @@ tr.paire-fin td {
   color: var(--sec);
 }
 
-/* Cases à cocher des rôles (ligne utilisateur et formulaire d'invitation). */
-.user-roles {
+/* ---- Annuaire des comptes (refonte du 21/12/2026) ------------------------
+   Une FICHE repliable par compte. Repliée, elle se LIT : initiales, nom,
+   adresse, rôles. Ouverte, elle s'ÉDITE : rôles à cocher, activation,
+   commandes. L'ancienne rangée unique mettait côte à côte badges ET cases
+   (deux fois la même information) et trois boutons ; les adresses tronquées
+   chevauchaient les badges et « Responsable d'exploitation » débordait. */
+.users-outils {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  flex: 1 1 260px;
-}
-
-.case-role {
-  display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 12.5px;
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
+  gap: 8px 14px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--filet);
 }
 
-/* Une case verrouillée reste LISIBLE : son infobulle explique pourquoi, et la
-   masquer laisserait croire que le rôle n'existe pas. */
-.case-role.verrouillee {
-  opacity: 0.45;
-  cursor: not-allowed;
+.users-outils input[type='search'] {
+  flex: 1 1 240px;
+  max-width: 380px;
+}
+
+.users-vide {
+  margin: 0;
+  padding: 14px 18px;
+  border-top: 1px solid var(--filet);
+}
+
+.user-row {
+  border-top: 1px solid var(--filet);
+}
+
+.user-row[hidden] {
+  display: none;
+}
+
+.user-row > summary {
+  list-style: none;
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 18rem) minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 9px 18px;
+  min-height: 58px;
+  box-sizing: border-box;
+}
+
+.user-row > summary::-webkit-details-marker {
+  display: none;
+}
+
+.user-row > summary:hover,
+.user-row[open] {
+  background: var(--carte-douce);
+}
+
+.user-row > summary:focus-visible {
+  outline: 2px solid var(--bleu);
+  outline-offset: -2px;
+}
+
+/* Les initiales, en Amaranth : c'est un nom propre (charte). */
+.user-monogramme {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--bleu-clair);
+  color: var(--marine);
+  font-family: 'Amaranth', sans-serif;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.5px;
 }
 
 .user-identite {
   display: flex;
   flex-direction: column;
-  width: 190px;
-  flex: 0 0 auto;
+  min-width: 0;
+}
+
+/* L'adresse se coupe PROPREMENT, points de suspension compris, au lieu de
+   glisser sous les badges ; elle reste entière dans l'infobulle. */
+.user-identite b,
+.user-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-identite small {
+  font-weight: 400;
+  color: var(--sec);
 }
 
 .user-email {
   color: var(--sec);
   font-size: 12.5px;
+}
+
+.user-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+/* Dans l'annuaire, un badge prend la largeur de son texte, sur UNE ligne :
+   la largeur fixe de 108 px faisait passer « Responsable d'exploitation » sur
+   deux lignes, qui débordaient sur le badge voisin. */
+.user-badges .role-tag {
+  width: auto;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 3px 9px;
+}
+
+/* Compte désactivé : la fiche s'éteint, et le DIT en toutes lettres. */
+.user-etat {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--sec);
+  border: 1.5px dashed var(--bord-fort);
+  border-radius: 5px;
+  padding: 2px 8px;
+}
+
+.user-row.inactif .user-monogramme {
+  background: var(--neutre-bg);
+  color: var(--sec);
+}
+
+.user-row.inactif .user-identite b {
+  color: var(--sec);
+}
+
+.user-row.inactif .user-badges .role-tag {
+  opacity: 0.55;
+}
+
+.user-chevron {
+  width: 8px;
+  height: 8px;
+  justify-self: center;
+  border-right: 2px solid var(--sec);
+  border-bottom: 2px solid var(--sec);
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+
+.user-row[open] .user-chevron {
+  transform: rotate(45deg);
+}
+
+/* Le corps s'aligne sur le NOM, pas sur les initiales. */
+.fiche-corps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 18px 16px calc(18px + 38px + 14px);
+}
+
+.fiche-roles {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.fiche-roles legend {
+  padding: 0;
+  margin-bottom: 7px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--sec);
+}
+
+.fiche-motif {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--sec);
+}
+
+.fiche-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+}
+
+.fiche-boutons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* Rôles à cocher (fiche ouverte et formulaire d'invitation) : un ovale par
+   rôle, puisqu'il se BASCULE (charte). Coché, il prend la couleur du badge du
+   rôle — ce qu'on coche est ce qu'on lira une fois la fiche refermée. */
+.user-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.case-role {
+  --c: var(--accent);
+  --c-bg: var(--neutre-bg);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  box-sizing: border-box;
+  padding: 5px 13px 5px 10px;
+  border: 1.5px solid var(--bord-fort);
+  border-radius: 99px;
+  background: var(--carte);
+  color: var(--texte);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.case-role input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--c);
+}
+
+.case-role:has(input:checked) {
+  background: var(--c-bg);
+  border-color: var(--c);
+  color: var(--c);
+}
+
+.case-role:focus-within {
+  outline: 2px solid var(--bleu);
+  outline-offset: 2px;
+}
+
+.case-role.r-technique {
+  --c: var(--technique);
+  --c-bg: var(--technique-bg);
+}
+
+.case-role.r-admin {
+  --c: var(--alerte);
+  --c-bg: var(--alerte-bg);
+}
+
+.case-role.r-supervision {
+  --c: var(--bleu);
+  --c-bg: var(--bleu-bg);
+}
+
+.case-role.r-responsable {
+  --c: var(--retard-fonce);
+  --c-bg: var(--retard-bg);
+}
+
+.case-role.r-caisse {
+  --c: var(--ok);
+  --c-bg: var(--ok-bg);
+}
+
+/* Une case verrouillée reste LISIBLE : son infobulle explique pourquoi, et la
+   masquer laisserait croire que le rôle n'existe pas. */
+.case-role.verrouillee {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* Pastille de l'en-tête : sur quelle base travaille-t-on ? La production est
@@ -3697,8 +3933,7 @@ td.cell-sens > .sens-groupe {
   }
 
   .modele-row,
-  .machine-row,
-  .user-row {
+  .machine-row {
     padding: 9px 12px;
   }
 
@@ -4019,6 +4254,56 @@ td.cell-sens > .sens-groupe {
   #tab-circ .rame-fixe,
   #tab-circ .a-traiter {
     flex-wrap: wrap;
+  }
+
+  /* Téléphone : initiales, nom et adresse sur la première ligne, rôles dessous ;
+     cibles de 44 px ; les commandes prennent la largeur. */
+
+  .users-outils {
+    flex-wrap: wrap;
+    padding: 10px 12px;
+  }
+
+  .users-outils input[type='search'] {
+    max-width: none;
+    min-height: 44px;
+  }
+
+  .user-row > summary {
+    grid-template-columns: 38px minmax(0, 1fr) 16px;
+    padding: 10px 12px;
+  }
+
+  .user-monogramme {
+    grid-row: span 2;
+    align-self: start;
+  }
+
+  .user-chevron {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .user-badges {
+    grid-column: 2;
+  }
+
+  .fiche-corps {
+    padding: 4px 12px 16px;
+  }
+
+  .case-role {
+    min-height: 44px;
+    padding-inline: 12px 15px;
+  }
+
+  .fiche-boutons {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .fiche-boutons button {
+    flex: 1 1 auto;
   }
 }
 
