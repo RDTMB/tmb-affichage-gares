@@ -16,14 +16,30 @@
 //
 // Déploiement : supabase functions deploy prevenir-responsable
 // (vérification du jeton ACTIVE — jamais --no-verify-jwt). Secrets lus :
-// BREVO_API_KEY et BREVO_EXPEDITEUR, déjà posés pour le guetteur d'écrans.
+// BREVO_API_KEY et BREVO_EXPEDITEUR (posés le 21/12/2026 sur les deux projets).
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 // Origines autorisées (CORS) : le site public et le serveur de dév local.
 const ORIGINES_AUTORISEES = ['https://rdtmb.github.io', 'http://localhost:5173'];
 
-/** Adresse de la supervision que le courriel ouvre. */
-const SUPERVISION = 'https://rdtmb.github.io/tmb-affichage-gares/supervision.html';
+/**
+ * Adresse de la supervision que le courriel ouvre : la production pour la base
+ * de production, la préversion (branche dev) pour toute autre base. Un lien
+ * vers la production depuis la base de test ouvrirait un AUTRE bulletin.
+ */
+const REF_PRODUCTION = 'csstkdcqdzaiibfqrscv';
+const SUPERVISION = (Deno.env.get('SUPABASE_URL') ?? '').includes(REF_PRODUCTION)
+  ? 'https://rdtmb.github.io/tmb-affichage-gares/supervision.html'
+  : 'https://rdtmb.github.io/tmb-affichage-gares/preview/supervision.html';
+
+/** Échappement HTML du corps du courriel (le nom du planning vient d'un Excel). */
+function html(texte: string): string {
+  return texte
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 /** Rôles qui écrivent le bulletin (miroir de `aLeDroit(…, 'bulletin')`). */
 const ROLES_QUI_PREVIENNENT = ['admin', 'supervision', 'responsable'];
@@ -80,6 +96,7 @@ async function envoyer(
   destinataires: string[],
   sujet: string,
   corps: string,
+  corpsHtml: string,
 ): Promise<string | null> {
   const cle = Deno.env.get('BREVO_API_KEY');
   const expediteur = Deno.env.get('BREVO_EXPEDITEUR');
@@ -97,6 +114,7 @@ async function envoyer(
         to: destinataires.map((email) => ({ email })),
         subject: sujet,
         textContent: corps,
+        htmlContent: corpsHtml,
       }),
     });
     if (!reponse.ok) {
@@ -296,8 +314,22 @@ Deno.serve(async (req) => {
       'Supervision de l’affichage — Tramway du Mont-Blanc',
     ].join('\n');
 
+    // Même texte en HTML, avec un vrai bouton : le lien brut se coupe sur deux
+    // lignes dans Outlook.
+    const lignesHtml = texte
+      .split('\n')
+      .map((l) =>
+        l.startsWith('Pour le relire et le signer')
+          ? `<p><a href="${html(lien)}" style="display:inline-block;padding:10px 18px;background:#1f3a5f;color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold">Ouvrir le bulletin à signer</a></p>`
+          : l === ''
+            ? ''
+            : `<p>${html(l)}</p>`,
+      )
+      .join('');
+    const corpsHtml = `<div style="font-family:Calibri,Arial,sans-serif;font-size:15px;color:#222">${lignesHtml}</div>`;
+
     const adresses = [...new Set(cibles.map((c) => c.email.trim().toLowerCase()))];
-    const echec = await envoyer(adresses, sujet, texte);
+    const echec = await envoyer(adresses, sujet, texte, corpsHtml);
     if (echec) return reponse(502, { erreur: `Courriel non envoyé : ${echec}.` }, entetes);
 
     // Inscrit au journal AVEC LE JETON de l'agent : la base revérifie le droit.
