@@ -57,6 +57,7 @@ import type {
   ResultatPrevenir,
   VisibiliteOnglets,
 } from '../core/types';
+import type { EtatDoubleAuth, InscriptionDoubleAuth } from '../core/double-auth';
 import { GARE_DEBUT_DEFAUT, GARE_FIN_DEFAUT, horsGrille } from '../core/types';
 import type {
   AffectationPlanning,
@@ -696,6 +697,42 @@ export class SupabaseProvider implements DataProvider {
 
   async prevenirResponsable(date: string): Promise<ResultatPrevenir> {
     return (await this.bulletin()).prevenirResponsable(this.client, date);
+  }
+
+  async getDoubleAuth(): Promise<EtatDoubleAuth> {
+    const [{ data: niveau, error: e1 }, { data: facteurs, error: e2 }] = await Promise.all([
+      this.client.auth.mfa.getAuthenticatorAssuranceLevel(),
+      this.client.auth.mfa.listFactors(),
+    ]);
+    if (e1) throw new Error(e1.message);
+    if (e2) throw new Error(e2.message);
+    const verifie = (facteurs?.totp ?? []).find((f) => f.status === 'verified');
+    return {
+      niveau: niveau?.currentLevel === 'aal2' ? 'aal2' : 'aal1',
+      facteur: verifie?.id ?? null,
+    };
+  }
+
+  async inscrireDoubleAuth(): Promise<InscriptionDoubleAuth> {
+    // Une inscription abandonnée laisse un facteur NON vérifié, qui bloquerait
+    // la suivante : on le retire d'abord.
+    const { data: facteurs } = await this.client.auth.mfa.listFactors();
+    for (const f of facteurs?.all ?? []) {
+      if (f.factor_type === 'totp' && f.status === 'unverified') {
+        await this.client.auth.mfa.unenroll({ factorId: f.id });
+      }
+    }
+    const { data, error } = await this.client.auth.mfa.enroll({
+      factorType: 'totp',
+      friendlyName: 'Supervision TMB',
+    });
+    if (error) throw new Error(error.message);
+    return { facteur: data.id, qr: data.totp.qr_code, secret: data.totp.secret };
+  }
+
+  async verifierDoubleAuth(facteur: string, code: string): Promise<void> {
+    const { error } = await this.client.auth.mfa.challengeAndVerify({ factorId: facteur, code });
+    if (error) throw new Error('Code refusé : vérifiez l’heure du téléphone et réessayez.');
   }
 
   async getMaSignature(): Promise<string | null> {

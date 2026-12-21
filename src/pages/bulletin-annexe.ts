@@ -23,6 +23,13 @@ import {
 import type { DonneesWord } from '../core/bulletin-docx';
 import { contenuSigne, htmlFeuille, memeContenu } from '../core/bulletin-feuille';
 import { aLeDroit } from '../core/roles';
+import {
+  codeSaisi,
+  DOUBLE_AUTH_ACTIVE,
+  etapeAvantVisa,
+  qrSur,
+  type InscriptionDoubleAuth,
+} from '../core/double-auth';
 import type {
   LigneJournalBulletin,
   Machine,
@@ -211,6 +218,28 @@ export function htmlJournalVisa(
     <p class="bj-visa-note">Chaque ligne est conservée à vie et ne peut être ni modifiée ni supprimée.</p></details>`;
 }
 
+/**
+ * Panneau de DOUBLE AUTHENTIFICATION, avant le visa (préparé le 21/12/2026,
+ * inactif tant que `DOUBLE_AUTH_ACTIVE` est faux). `inscription` = première
+ * fois : le QR code à scanner ; sinon, seulement le code.
+ */
+export function htmlDoubleAuth(inscription: InscriptionDoubleAuth | null): string {
+  const qr = inscription ? qrSur(inscription.qr) : null;
+  const premiere = inscription
+    ? `<p class="bj-visa-note">Première signature : ouvrez votre application d’authentification (Microsoft Authenticator, Google Authenticator…) et scannez ce code.</p>
+      ${qr ? `<img class="bj-da-qr" src="${echapper(qr)}" alt="QR code à scanner" />` : ''}
+      <p class="bj-visa-note">Sans appareil photo, saisissez cette clé dans l’application : <code>${echapper(inscription.secret)}</code></p>`
+    : '<p class="bj-visa-note">Pour signer, saisissez le code à six chiffres affiché par votre application d’authentification.</p>';
+  return `<div class="bj-pad bj-da">
+    ${premiere}
+    <div class="bj-visa-actions">
+      <input type="text" id="bj-da-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" aria-label="Code à six chiffres" />
+      <button type="button" class="principal" id="bj-da-valider">Valider et signer</button>
+      <button type="button" id="bj-da-annuler">Annuler</button>
+    </div>
+  </div>`;
+}
+
 /** Bouton « Prévenir le responsable », et le dernier envoi s'il y en a un. */
 function htmlPrevenir(v: VueVisa): string {
   if (!v.peutPrevenir || v.fige) return '';
@@ -269,7 +298,7 @@ function corpsVisa(v: VueVisa): string {
           ? `<div class="bj-visa-actions">
               ${v.changeDepuisSignature ? `<button type="button" class="principal" id="bj-signer"${v.blocage ? ' disabled' : ''}>Signer la nouvelle version</button>` : ''}
               <button type="button" id="bj-retirer-visa">Retirer la signature</button>
-            </div>${v.changeDepuisSignature && v.blocage ? `<p class="bj-visa-note bj-visa-alerte">${echapper(v.blocage)}</p>` : ''}`
+            </div><div id="bj-da-place"></div>${v.changeDepuisSignature && v.blocage ? `<p class="bj-visa-note bj-visa-alerte">${echapper(v.blocage)}</p>` : ''}`
           : ''
       }
     </div>`;
@@ -293,6 +322,7 @@ function corpsVisa(v: VueVisa): string {
       <button type="button" id="bj-ma-signature" aria-expanded="${v.padOuvert}">${mienne ? 'Ma signature : la modifier' : 'Ma signature : la dessiner ou l’importer'}</button>
     </div>
     <div id="bj-pad-place"></div>
+    <div id="bj-da-place"></div>
     ${htmlPrevenir(v)}
   </div>`;
 }
@@ -443,6 +473,8 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
   let moisAffiche = '';
   const ouvertes = new Set<string>();
   let padOuvert = false;
+  /** Double authentification demandée avant le visa ; `inscription` = QR à montrer. */
+  let doubleAuth: { inscription: InscriptionDoubleAuth | null } | null = null;
   let pad: HTMLElement | null = null;
   let dernier: EntreesRendu | null = null;
   let occupe = false;
@@ -595,6 +627,21 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
       padOuvert = !padOuvert;
       rendFeuille(e);
     });
+    const placeDa = z.querySelector<HTMLElement>('#bj-da-place');
+    if (placeDa && doubleAuth) {
+      placeDa.innerHTML = htmlDoubleAuth(doubleAuth.inscription);
+      const champ = placeDa.querySelector<HTMLInputElement>('#bj-da-code');
+      champ?.focus();
+      const valide = (): void => void valideCode(e, champ?.value ?? '');
+      placeDa.querySelector('#bj-da-valider')?.addEventListener('click', valide);
+      champ?.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter') valide();
+      });
+      placeDa.querySelector('#bj-da-annuler')?.addEventListener('click', () => {
+        doubleAuth = null;
+        rendFeuille(e);
+      });
+    }
     const place = z.querySelector<HTMLElement>('#bj-pad-place');
     if (place && padOuvert) {
       // Le MÊME panneau d'un rendu à l'autre : un tracé en cours n'est pas
@@ -604,10 +651,50 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
     }
   }
 
+  /**
+   * Double authentification avant le visa. true = on peut signer ; false = le
+   * panneau du code est ouvert, la signature attend sa validation.
+   */
+  async function doubleAuthPrete(e: EntreesRendu): Promise<boolean> {
+    if (!DOUBLE_AUTH_ACTIVE) return true;
+    const etat = await ctx.provider.getDoubleAuth();
+    const etape = etapeAvantVisa(true, etat);
+    if (etape === 'signer') return true;
+    doubleAuth = {
+      inscription: etape === 'inscription' ? await ctx.provider.inscrireDoubleAuth() : null,
+    };
+    rendFeuille(e);
+    return false;
+  }
+
+  async function valideCode(e: EntreesRendu, texte: string): Promise<void> {
+    const code = codeSaisi(texte);
+    if (!code) {
+      ctx.toast('Saisissez les six chiffres affichés par l’application.');
+      return;
+    }
+    if (occupe || !doubleAuth) return;
+    occupe = true;
+    try {
+      const facteur =
+        doubleAuth.inscription?.facteur ?? (await ctx.provider.getDoubleAuth()).facteur;
+      if (!facteur) throw new Error('Aucune application enregistrée : recommencez.');
+      await ctx.provider.verifierDoubleAuth(facteur, code);
+      doubleAuth = null;
+    } catch (erreur) {
+      ctx.erreurVersToast(erreur);
+      return;
+    } finally {
+      occupe = false;
+    }
+    await signe_(e);
+  }
+
   async function signe_(e: EntreesRendu): Promise<void> {
     if (occupe) return;
     occupe = true;
     try {
+      if (!(await doubleAuthPrete(e))) return;
       await ctx.enregistrer();
       await ctx.provider.signerBulletin(e.date, e.donnees);
       await charge(e.date);
