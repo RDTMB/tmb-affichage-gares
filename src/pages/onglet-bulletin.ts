@@ -266,7 +266,9 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
    * 20/12/2026) : l'onglet s'ouvre sur ce qui s'imprime. Une section ouverte
    * ou refermée à la main garde ensuite l'état choisi sur ce poste.
    */
-  const estRepliee = (cle: string): boolean => replis.get(cle) ?? !estSectionFeuille(cle);
+  // Ouvertes d'office : la feuille et le choix des machines (geste quotidien).
+  const estRepliee = (cle: string): boolean =>
+    replis.get(cle) ?? !(estSectionFeuille(cle) || cle.startsWith('Machines du jour'));
   /** Une saisie attend d'être enregistrée. */
   let aEnregistrer = false;
   let deverrouille: string | null = null;
@@ -626,8 +628,8 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         </div>
         <div id="bj-tete-suite"></div>
       </div>
-      <div id="bj-feuille"></div>
       <div id="bj-rubriques"></div>
+      <div id="bj-feuille"></div>
     </div>`;
     monSquelette = ctx.racine.querySelector<HTMLElement>('#bj-squelette');
     // Replis : UN écouteur pour tout l'onglet, les cartes sont redessinées.
@@ -680,6 +682,8 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       racine: ctx.racine,
       peutModifier,
       toast: ctx.toast,
+      surcharge: (champ) => cleSurchargee(champ.replace(/^bj-/, '')),
+      reprendre: (champ) => reprendre(champ.replace(/^bj-/, '')),
     });
     // Même barre, mêmes gestes que Circulations ; la date reste la SIENNE.
     const r = ctx.racine;
@@ -865,10 +869,15 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         }
         ${avertissements.map((a) => `<p class="note bj-avert">${echapper(a)}</p>`).join('')}
         <div id="bj-import"></div>
-        <p class="note bj-legende"><span class="bj-deduit-exemple">Texte en italique</span> : déduit de l’affichage ou du planning. Texte droit : saisi à la main.</p>
+        <p class="note bj-legende">Cliquez une case de la feuille pour y écrire. <span class="bj-f-main">Fond crème</span> : saisi à la main ; le reste est déduit de l’affichage ou du planning.</p>
 `;
+    // RUBRIQUES RETIRÉES DE LA VUE (exploitant, 21/12/2026) : on écrit sur la
+    // feuille. Leurs champs restent dans le DOM, CACHÉS : l'éditeur de la
+    // feuille écrit dedans, et tout le chemin habituel (surcharges, rouge,
+    // enregistrement) en part. Seuls restent visibles ce que la feuille ne
+    // sait pas faire : machines du jour et table des roulements.
     (ctx.racine.querySelector('#bj-rubriques') as HTMLElement).innerHTML = `
-      <div class="carte">
+      <div class="carte" hidden>
         <h2>A — Équipages du jour <span class="sous">planning d’exploitation${affectations[0]?.source ? ` « ${echapper(affectations[0].source)} »` : ''}</span></h2>
         <table class="bj-table">
           <thead><tr><th>Affectation</th><th>Nom-Prénom</th><th></th></tr></thead>
@@ -891,25 +900,42 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         </table>
       </div>
 
-      <div class="carte">
+      <div class="carte" hidden>
         <h2>B — Graphique d’exploitation
           ${ecrit ? `<span class="actions">${BOUTON_ROUGE('b')}${saisie.texte_b !== null ? '<button class="leger" data-reprendre="b">Revenir au texte généré</button>' : ''}</span>` : ''}
         </h2>
         <div class="bj-corps">${champ('bj-b', b.b.join('\n'), { lignes: Math.max(3, b.b.length + 1), deduit: saisie.texte_b === null })}</div>
       </div>
 
-      <div class="carte">
-        <h2>C — Machines au roulement ${sousTitreMachines('machines du jour publiées')}</h2>
-        <div class="bj-corps bj-deduit">${b.c.length > 0 ? b.c.map((l) => `<div>${echapper(l)}</div>`).join('') : '<div>—</div>'}</div>
+      <div class="carte"${ctx.machines && jour ? '' : ' hidden'}>
+        <h2>Machines du jour ${sousTitreMachines('machines du jour publiées')}</h2>
+        <div class="bj-corps bj-deduit" hidden>${b.c.length > 0 ? b.c.map((l) => `<div>${echapper(l)}</div>`).join('') : '<div>—</div>'}</div>
         ${
           ctx.machines && jour
             ? `<div class="bj-machines" id="bj-machines">${htmlChoixMachines(vueMachines(ctx.machines, jour), 'bj-cm')}</div>
-               <p class="note">Choisir les machines recalcule tout de suite les rames de la journée, ici (C et D) et dans Circulations. Rien n’atteint les écrans avant « Publier ».</p>`
+               <p class="note">Choisir les machines recalcule tout de suite les rames de la journée, sur la feuille (C et D) et dans Circulations. Rien n’atteint les écrans avant « Publier ».</p>`
             : ''
         }
       </div>
 
       <div class="carte">
+        <h2>Roulements <span class="sous">table « roulement → train(s) » par service, qui remplit la rubrique D</span></h2>
+        <div class="bj-roulements">
+          <p class="note">Un train par virgule, dans l’ordre : le premier qui circule ce jour-là fait la phrase. « T20 descente » pour un train pris à la descente.</p>
+          ${SERVICES_BULLETIN.map(
+            (s) => `<h3>${echapper(LIBELLE_SERVICE[s])}</h3>
+              <table class="bj-table"><tbody>${LIBELLES_ROULEMENTS[s]
+                .map((lib) => {
+                  const r = roulements.find((x) => x.service === s && x.libelle === lib);
+                  return `<tr><th>${echapper(lib)}${ROULEMENTS_LIBRES.has(lib) ? ' <span class="sous">(libre)</span>' : ''}</th>
+                    <td><input type="text" data-roulement="${s}|${echapper(lib)}" value="${echapper(trainsRoulementEnTexte(r?.trains ?? []))}"${ecrit && r ? '' : ' disabled'} placeholder="aucun train" /></td></tr>`;
+                })
+                .join('')}</tbody></table>`,
+          ).join('')}
+        </div>
+      </div>
+
+      <div class="carte" hidden>
         <h2>D — Affectations du jour <span class="sous">${b.service ? `service ${echapper(LIBELLE_SERVICE[b.service].toLocaleLowerCase('fr'))}` : 'aucun service choisi'}</span>${enAttente ? ` ${mentionNonPublie()}` : ''}${ecrit ? `<span class="actions">${BOUTON_ROUGE('d')}</span>` : ''}</h2>
         <table class="bj-table">
           <thead><tr><th>Roulement</th><th>Opérations à réaliser</th><th></th></tr></thead>
@@ -936,23 +962,9 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
             })
             .join('')}</tbody>
         </table>
-        <details class="bj-roulements">
-          <summary>Roulements — table « roulement → train(s) » par service</summary>
-          <p class="note">Un train par virgule, dans l’ordre : le premier qui circule ce jour-là fait la phrase. « T20 descente » pour un train pris à la descente.</p>
-          ${SERVICES_BULLETIN.map(
-            (s) => `<h3>${echapper(LIBELLE_SERVICE[s])}</h3>
-              <table class="bj-table"><tbody>${LIBELLES_ROULEMENTS[s]
-                .map((lib) => {
-                  const r = roulements.find((x) => x.service === s && x.libelle === lib);
-                  return `<tr><th>${echapper(lib)}${ROULEMENTS_LIBRES.has(lib) ? ' <span class="sous">(libre)</span>' : ''}</th>
-                    <td><input type="text" data-roulement="${s}|${echapper(lib)}" value="${echapper(trainsRoulementEnTexte(r?.trains ?? []))}"${ecrit && r ? '' : ' disabled'} placeholder="aucun train" /></td></tr>`;
-                })
-                .join('')}</tbody></table>`,
-          ).join('')}
-        </details>
       </div>
 
-      <div class="carte">
+      <div class="carte" hidden>
         <h2>E — Consignes particulières <span class="sous">${b.consignesReprises ? 'reprises du dernier bulletin — ' : ''}cochez « nouvelle » : elle sort en rouge</span></h2>
         <div class="bj-corps">${EQUIPES_CONSIGNES.map(
           (q) => `<div class="bj-equipe">
@@ -971,7 +983,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         ).join('')}</div>
       </div>
 
-      <div class="carte">
+      <div class="carte" hidden>
         <h2>F — Groupes et circulations spéciales</h2>
         <table class="bj-table">
           <thead><tr><th>Train</th><th>Gare</th><th>Depuis l’affichage</th><th>Groupe et nombre de personnes</th></tr></thead>
@@ -1228,18 +1240,31 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     ctx.racine.querySelectorAll<HTMLButtonElement>('button[data-reprendre]').forEach((bt) => {
       if (bt.dataset.branche === '1') return;
       bt.dataset.branche = '1';
-      bt.addEventListener('click', () => {
-        const cle = bt.dataset.reprendre ?? '';
-        if (cle === 'b') saisie.texte_b = null;
-        else if (cle.startsWith('a-')) delete saisie.equipage[cle.slice(2) as LigneEquipage];
-        else if (cle.startsWith('d-')) {
-          const l = compose?.d[Number(cle.slice(2))];
-          if (l) delete saisie.lignes_d[l.libelle];
-        }
-        enregistreMaintenant();
-        rendu();
-      });
+      bt.addEventListener('click', () => reprendre(bt.dataset.reprendre ?? ''));
     });
+  }
+
+  /** La case (`b`, `a-<ligne>`, `d-<k>`) porte-t-elle une saisie qui masque le déduit ? */
+  function cleSurchargee(cle: string): boolean {
+    if (cle === 'b') return saisie.texte_b !== null;
+    if (cle.startsWith('a-')) return saisie.equipage[cle.slice(2) as LigneEquipage] !== undefined;
+    if (cle.startsWith('d-')) {
+      const l = compose?.d[Number(cle.slice(2))];
+      return !!l && !l.libre && saisie.lignes_d[l.libelle] !== undefined;
+    }
+    return false;
+  }
+
+  /** Abandonner la saisie d'une case et revenir au texte déduit. */
+  function reprendre(cle: string): void {
+    if (cle === 'b') saisie.texte_b = null;
+    else if (cle.startsWith('a-')) delete saisie.equipage[cle.slice(2) as LigneEquipage];
+    else if (cle.startsWith('d-')) {
+      const l = compose?.d[Number(cle.slice(2))];
+      if (l) delete saisie.lignes_d[l.libelle];
+    }
+    enregistreMaintenant();
+    rendu();
   }
 
   /**
