@@ -21,6 +21,10 @@ export interface ContexteEditeur {
   /** Le compte peut-il écrire maintenant (droits, verrou) ? */
   peutModifier: () => boolean;
   toast: (texte: string) => void;
+  /** La case porte-t-elle une saisie à la main (qui masque le texte déduit) ? */
+  surcharge: (champ: string) => boolean;
+  /** Revenir au texte déduit de l'affichage ou du planning. */
+  reprendre: (champ: string) => void;
 }
 
 export interface Editeur {
@@ -123,6 +127,15 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
     const nouvelle = idNouvelle
       ? ctx.racine.querySelector<HTMLInputElement>(`#${CSS.escape(idNouvelle)}`)
       : null;
+    // Ce que les rubriques (désormais cachées) offraient en plus du texte :
+    // revenir au texte déduit, retirer une consigne.
+    const reprendre = ctx.surcharge(id);
+    const consigne = /^bj-e-([a-z_]+)-(\d+)$/.exec(id);
+    const retirer = consigne
+      ? ctx.racine.querySelector<HTMLButtonElement>(
+          `button[data-retire="${CSS.escape(`${consigne[1]}|${consigne[2]}`)}"]`,
+        )
+      : null;
     panneau = document.createElement('div');
     panneau.className = 'bj-editeur';
     panneau.setAttribute('role', 'dialog');
@@ -133,6 +146,8 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
       <div class="bj-editeur-tete">
         <span class="bj-editeur-titre">${echapper(libelle)}</span>
         ${rouge ? '<button type="button" class="leger bj-rouge" data-editeur-rouge title="Sélectionner des mots, puis cliquer : ils sortent en rouge. Un second clic retire le rouge.">Rouge</button>' : ''}
+        ${reprendre ? '<button type="button" class="leger" data-editeur-reprendre title="Revenir au texte déduit de l’affichage ou du planning">Texte d’origine</button>' : ''}
+        ${retirer ? '<button type="button" class="leger" data-editeur-retirer>Retirer</button>' : ''}
         <button type="button" class="principal" data-editeur-fermer>Terminé</button>
       </div>
       ${
@@ -201,6 +216,20 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
         n.dispatchEvent(new Event('change', { bubbles: true }));
       });
     panneau.querySelector('[data-editeur-fermer]')?.addEventListener('click', ferme);
+    panneau.querySelector('[data-editeur-reprendre]')?.addEventListener('click', () => {
+      const cible = champ;
+      ferme();
+      ctx.reprendre(cible);
+    });
+    panneau.querySelector('[data-editeur-retirer]')?.addEventListener('click', () => {
+      if (!consigne) return;
+      ctx.racine
+        .querySelector<HTMLButtonElement>(
+          `button[data-retire="${CSS.escape(`${consigne[1]}|${consigne[2]}`)}"]`,
+        )
+        ?.click();
+      ferme();
+    });
   }
 
   /** « + consigne » sur la feuille : la rubrique ajoute la ligne, on l'ouvre. */

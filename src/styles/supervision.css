@@ -5532,3 +5532,9 @@ body.en-apercu {
   align-items: center;
   gap: 8px;
 }
+
+/* Rubriques de saisie cachées (21/12/2026) : on écrit sur la feuille ; leurs
+   champs restent dans la page, l'éditeur de la feuille écrit dedans. */
+#bj-rubriques [hidden] {
+  display: none;
+}
