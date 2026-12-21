@@ -69,15 +69,18 @@ function mots(nom: string): Set<string> {
 }
 
 /**
- * Le nom du planning désigne-t-il ce compte ? Tous les mots du planning
- * doivent se retrouver dans le nom du compte (« CROIZAT Jean » ↔ « Jean
- * CROIZAT »). Un nom d'un seul mot ne suffit pas : trop d'homonymes.
+ * Le nom du planning désigne-t-il ce compte ? Les mots du nom le plus COURT
+ * doivent tous se retrouver dans l'autre : « CROIZAT Jean-Marie » au planning
+ * désigne le compte « Jean Croizat », et l'inverse (constaté le 21/12/2026 :
+ * l'exigence à sens unique envoyait le courriel à tous les responsables). Au
+ * moins deux mots en commun : un nom de famille seul a trop d'homonymes.
  */
 function memePersonne(planning: string, compte: string): boolean {
   const p = mots(planning);
   const c = mots(compte);
-  if (p.size < 2) return false;
-  for (const m of p) if (!c.has(m)) return false;
+  const [court, long] = p.size <= c.size ? [p, c] : [c, p];
+  if (court.size < 2) return false;
+  for (const m of court) if (!long.has(m)) return false;
   return true;
 }
 
@@ -89,6 +92,47 @@ function dateLisible(iso: string): string {
     month: 'long',
     year: 'numeric',
   }).format(new Date(`${iso}T12:00:00Z`));
+}
+
+/** Racine du site servi (production ou préversion) : les images du courriel y sont. */
+const SITE = SUPERVISION.replace(/supervision\.html$/, '');
+
+/**
+ * Le courriel en HTML. Mise en page en TABLEAUX et styles en ligne : c'est ce
+ * qu'Outlook (moteur de Word) sait afficher ; ni flex, ni grille, ni SVG. Les
+ * couleurs sont celles de la charte (marine 213B57, rouge E52A23, crème F1E5D1).
+ * Le logo est une image PNG servie par le site : si le client bloque les
+ * images, le texte de remplacement et le reste du courriel suffisent.
+ */
+function courrielHtml(c: { quand: string; lien: string; mention: string }): string {
+  const lien = html(c.lien);
+  return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
+<body style="margin:0;padding:0;background:#F1E5D1">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F1E5D1"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:6px;overflow:hidden;font-family:Calibri,'Segoe UI',Arial,sans-serif;color:#213B57">
+<tr><td align="center" style="padding:22px 24px 14px"><img src="${html(SITE)}logos/courriel-logo-long.png" width="240" alt="Tramway du Mont-Blanc" style="display:block;width:240px;max-width:100%;height:auto;border:0"></td></tr>
+<tr><td style="height:4px;background:#E52A23;font-size:0;line-height:0">&nbsp;</td></tr>
+<tr><td style="background:#213B57;padding:18px 28px;color:#ffffff">
+<div style="font-size:13px;letter-spacing:2px;text-transform:uppercase;color:#BDDCF4">Bulletin journalier · à signer</div>
+<div style="font-size:22px;font-weight:bold;margin-top:4px">${html(c.quand.charAt(0).toUpperCase() + c.quand.slice(1))}</div>
+</td></tr>
+<tr><td style="padding:24px 28px 8px;font-size:15px;line-height:1.5">
+<p style="margin:0 0 12px">Bonjour,</p>
+<p style="margin:0 0 20px">Le bulletin journalier est prêt. Il attend la signature d’un responsable d’exploitation.</p>
+<table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:#E52A23;border-radius:4px">
+<a href="${lien}" style="display:inline-block;padding:12px 22px;color:#ffffff;font-weight:bold;font-size:15px;text-decoration:none">Relire et signer le bulletin</a>
+</td></tr></table>
+<p style="margin:16px 0 0;font-size:12px;color:#708DA4">Le lien ouvre la supervision, derrière votre connexion habituelle.</p>
+</td></tr>
+<tr><td style="padding:16px 28px 22px;font-size:13px;color:#708DA4;line-height:1.4">${html(c.mention)}</td></tr>
+<tr><td style="background:#F7F1E6;border-top:1px solid #E8DCC6;padding:16px 28px;font-size:12px;line-height:1.5;color:#213B57">
+<strong>Supervision de l’affichage voyageurs</strong><br>
+Tramway du Mont-Blanc — Régie Départementale, Haute-Savoie<br>
+<span style="color:#708DA4">Message automatique : merci de ne pas y répondre.</span>
+</td></tr>
+</table>
+</td></tr></table>
+</body></html>`;
 }
 
 /** Envoi Brevo. `null` = parti ; sinon une raison COURTE, jamais un corps brut. */
@@ -298,6 +342,11 @@ Deno.serve(async (req) => {
     const lien = `${SUPERVISION}?bulletin=${date}`;
     const quand = dateLisible(date);
     const sujet = `Bulletin journalier du ${quand} : à signer`;
+    const mention = tous
+      ? auPlanning
+        ? `Ce message est envoyé à tous les responsables : « ${auPlanning} », inscrit au planning, n’a pas de compte à son nom.`
+        : 'Ce message est envoyé à tous les responsables : aucun responsable n’est inscrit au planning ce jour-là.'
+      : 'Vous recevez ce message parce que vous êtes inscrit au planning comme responsable ce jour-là.';
     const texte = [
       'Bonjour,',
       '',
@@ -305,28 +354,12 @@ Deno.serve(async (req) => {
       '',
       `Pour le relire et le signer : ${lien}`,
       '',
-      tous
-        ? auPlanning
-          ? `Ce message est envoyé à tous les responsables : « ${auPlanning} », inscrit au planning, n’a pas de compte à son nom.`
-          : 'Ce message est envoyé à tous les responsables : aucun responsable n’est inscrit au planning ce jour-là.'
-        : 'Vous recevez ce message parce que vous êtes inscrit au planning comme responsable ce jour-là.',
+      mention,
       '',
       'Supervision de l’affichage — Tramway du Mont-Blanc',
     ].join('\n');
 
-    // Même texte en HTML, avec un vrai bouton : le lien brut se coupe sur deux
-    // lignes dans Outlook.
-    const lignesHtml = texte
-      .split('\n')
-      .map((l) =>
-        l.startsWith('Pour le relire et le signer')
-          ? `<p><a href="${html(lien)}" style="display:inline-block;padding:10px 18px;background:#1f3a5f;color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold">Ouvrir le bulletin à signer</a></p>`
-          : l === ''
-            ? ''
-            : `<p>${html(l)}</p>`,
-      )
-      .join('');
-    const corpsHtml = `<div style="font-family:Calibri,Arial,sans-serif;font-size:15px;color:#222">${lignesHtml}</div>`;
+    const corpsHtml = courrielHtml({ quand, lien, mention });
 
     const adresses = [...new Set(cibles.map((c) => c.email.trim().toLowerCase()))];
     const echec = await envoyer(adresses, sujet, texte, corpsHtml);
