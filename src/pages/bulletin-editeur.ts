@@ -1,0 +1,217 @@
+// ÉCRIRE SUR LA FEUILLE (décision de l'exploitant du 21/12/2026, étape 1).
+//
+// Un clic (ou un appui) sur une case de « La feuille » ouvre un petit
+// éditeur. L'éditeur n'a AUCUNE logique de saisie à lui : il écrit dans le
+// champ de rubrique que la case désigne (`data-champ`) et y déclenche
+// l'événement habituel (`input`, `change`). Surcharges, rouge, consignes
+// nouvelles, enregistrement et visa suivent donc exactement le même chemin
+// que la frappe dans les rubriques, qui restent en dessous, repliées.
+//
+// La feuille est redessinée à chaque frappe : l'éditeur vit HORS d'elle
+// (dans `document.body`), et retrouve son champ par identifiant à chaque
+// geste — le champ a pu être redessiné entre-temps.
+import { basculeRouge } from '../core/bulletin-texte-rouge';
+import { echapper } from './affichage-commun';
+
+export interface ContexteEditeur {
+  /** Zone qui contient la feuille (persistante, son contenu est redessiné). */
+  zoneFeuille: HTMLElement;
+  /** Racine de l'onglet : on y cherche les champs de rubrique. */
+  racine: HTMLElement;
+  /** Le compte peut-il écrire maintenant (droits, verrou) ? */
+  peutModifier: () => boolean;
+  toast: (texte: string) => void;
+}
+
+export interface Editeur {
+  /** À rappeler après chaque rendu de la feuille : repère la case ouverte. */
+  marque(): void;
+  ferme(): void;
+}
+
+/** Sur téléphone, l'éditeur s'ouvre en bas de l'écran, en grand. */
+const ETROIT = '(max-width: 768px)';
+
+export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
+  let panneau: HTMLElement | null = null;
+  let champ = '';
+
+  const source = (): HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null =>
+    champ === ''
+      ? null
+      : ctx.racine.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
+          `#${CSS.escape(champ)}`,
+        );
+
+  function marque(): void {
+    ctx.zoneFeuille
+      .querySelectorAll('.bj-f-active')
+      .forEach((el) => el.classList.remove('bj-f-active'));
+    if (!panneau) return;
+    if (!ctx.peutModifier()) {
+      ferme();
+      return;
+    }
+    ctx.zoneFeuille
+      .querySelector(`[data-champ="${CSS.escape(champ)}"]`)
+      ?.classList.add('bj-f-active');
+  }
+
+  function ferme(): void {
+    panneau?.remove();
+    panneau = null;
+    champ = '';
+    marque();
+  }
+
+  /** Place le panneau sous la case (ordinateur) ou en bas de l'écran (téléphone). */
+  function place(cellule: HTMLElement): void {
+    if (!panneau) return;
+    if (window.matchMedia(ETROIT).matches) {
+      panneau.classList.add('bj-editeur-bas');
+      panneau.style.cssText = '';
+      return;
+    }
+    panneau.classList.remove('bj-editeur-bas');
+    const r = cellule.getBoundingClientRect();
+    const largeur = Math.min(Math.max(r.width, 380), window.innerWidth - 24);
+    const gauche = Math.min(Math.max(12, r.left), window.innerWidth - largeur - 12);
+    panneau.style.width = `${largeur}px`;
+    panneau.style.left = `${gauche + window.scrollX}px`;
+    panneau.style.top = `${r.bottom + window.scrollY + 6}px`;
+  }
+
+  function ouvre(id: string, libelle: string, cellule: HTMLElement): void {
+    if (!ctx.peutModifier()) return;
+    const el0 = ctx.racine.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
+    if (!el0) return;
+    panneau?.remove();
+    champ = id;
+    const estListe = el0 instanceof HTMLSelectElement;
+    const rouge = id === 'bj-b' || id.startsWith('bj-d-');
+    // Consigne : sa case « nouvelle » (bj-e-q-k → bj-en-q-k).
+    const idNouvelle = /^bj-e-[a-z_]+-\d+$/.test(id) ? id.replace(/^bj-e-/, 'bj-en-') : '';
+    const nouvelle = idNouvelle
+      ? ctx.racine.querySelector<HTMLInputElement>(`#${CSS.escape(idNouvelle)}`)
+      : null;
+    panneau = document.createElement('div');
+    panneau.className = 'bj-editeur';
+    panneau.setAttribute('role', 'dialog');
+    panneau.setAttribute('aria-label', `Modifier : ${libelle}`);
+    const valeur = (el0 as HTMLInputElement).value ?? '';
+    const placeholder = el0.getAttribute('placeholder') ?? '';
+    panneau.innerHTML = `
+      <div class="bj-editeur-tete">
+        <span class="bj-editeur-titre">${echapper(libelle)}</span>
+        ${rouge ? '<button type="button" class="leger bj-rouge" data-editeur-rouge title="Sélectionner des mots, puis cliquer : ils sortent en rouge. Un second clic retire le rouge.">Rouge</button>' : ''}
+        <button type="button" class="principal" data-editeur-fermer>Terminé</button>
+      </div>
+      ${
+        estListe
+          ? `<select class="bj-editeur-champ">${[...(el0 as HTMLSelectElement).options]
+              .map(
+                (o) =>
+                  `<option value="${echapper(o.value)}"${o.selected ? ' selected' : ''}>${echapper(o.text)}</option>`,
+              )
+              .join('')}</select>`
+          : `<textarea class="bj-editeur-champ" rows="${Math.max(2, valeur.split('\n').length + 1)}" placeholder="${echapper(placeholder)}">${echapper(valeur)}</textarea>`
+      }
+      ${nouvelle ? `<label class="bj-editeur-nouvelle"><input type="checkbox"${nouvelle.checked ? ' checked' : ''} /> nouvelle (sort en rouge)</label>` : ''}`;
+    document.body.appendChild(panneau);
+    place(cellule);
+    marque();
+
+    const saisie = panneau.querySelector<HTMLTextAreaElement | HTMLSelectElement>(
+      '.bj-editeur-champ',
+    );
+    if (saisie instanceof HTMLSelectElement) {
+      saisie.addEventListener('change', () => {
+        const s = source();
+        if (!s) return;
+        s.value = saisie.value;
+        s.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    } else if (saisie) {
+      saisie.addEventListener('input', () => {
+        saisie.rows = Math.max(2, saisie.value.split('\n').length + 1);
+        const s = source();
+        if (!s) return;
+        s.value = saisie.value;
+        s.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      saisie.focus();
+      saisie.setSelectionRange(saisie.value.length, saisie.value.length);
+    }
+    panneau.querySelector('[data-editeur-rouge]')?.addEventListener('mousedown', (e) => {
+      // Le clic ne doit pas retirer la sélection du champ.
+      e.preventDefault();
+    });
+    panneau.querySelector('[data-editeur-rouge]')?.addEventListener('click', () => {
+      if (!(saisie instanceof HTMLTextAreaElement)) return;
+      const debut = saisie.selectionStart ?? 0;
+      const fin = saisie.selectionEnd ?? 0;
+      if (debut === fin) {
+        ctx.toast('Sélectionner d’abord les mots à mettre en rouge.');
+        return;
+      }
+      const r = basculeRouge(saisie.value, debut, fin);
+      if (r.valeur === saisie.value) return;
+      saisie.value = r.valeur;
+      saisie.focus();
+      saisie.setSelectionRange(r.debut, r.fin);
+      saisie.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    panneau
+      .querySelector<HTMLInputElement>('.bj-editeur-nouvelle input')
+      ?.addEventListener('change', (e) => {
+        const n = ctx.racine.querySelector<HTMLInputElement>(`#${CSS.escape(idNouvelle)}`);
+        if (!n) return;
+        n.checked = (e.target as HTMLInputElement).checked;
+        n.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    panneau.querySelector('[data-editeur-fermer]')?.addEventListener('click', ferme);
+    panneau.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') ferme();
+    });
+  }
+
+  /** « + consigne » sur la feuille : la rubrique ajoute la ligne, on l'ouvre. */
+  function ajouteConsigne(q: string, cellule: HTMLElement): void {
+    if (!ctx.peutModifier()) return;
+    const bouton = ctx.racine.querySelector<HTMLButtonElement>(
+      `button[data-ajoute="${CSS.escape(q)}"]`,
+    );
+    if (!bouton) return;
+    bouton.click();
+    const champs = ctx.racine.querySelectorAll<HTMLTextAreaElement>(`textarea[id^="bj-e-${q}-"]`);
+    const dernier = champs[champs.length - 1];
+    if (dernier) ouvre(dernier.id, 'E — nouvelle consigne', cellule);
+  }
+
+  ctx.zoneFeuille.addEventListener('click', (e) => {
+    const cible = e.target as HTMLElement;
+    const ajout = cible.closest<HTMLElement>('[data-ajoute-consigne]');
+    if (ajout) {
+      ajouteConsigne(ajout.dataset.ajouteConsigne ?? '', ajout.closest('td') ?? ajout);
+      return;
+    }
+    const caseFeuille = cible.closest<HTMLElement>('[data-champ]');
+    if (!caseFeuille) return;
+    ouvre(caseFeuille.dataset.champ ?? '', caseFeuille.dataset.libelle ?? '', caseFeuille);
+  });
+  ctx.zoneFeuille.addEventListener('keydown', (e) => {
+    const caseFeuille = (e.target as HTMLElement).closest<HTMLElement>('[data-champ]');
+    if (!caseFeuille || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    ouvre(caseFeuille.dataset.champ ?? '', caseFeuille.dataset.libelle ?? '', caseFeuille);
+  });
+  // Un clic ailleurs que dans l'éditeur ou sur une case referme.
+  document.addEventListener('mousedown', (e) => {
+    if (!panneau) return;
+    const cible = e.target as HTMLElement;
+    if (panneau.contains(cible) || cible.closest('[data-champ], [data-ajoute-consigne]')) return;
+    ferme();
+  });
+
+  return { marque, ferme };
+}

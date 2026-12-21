@@ -70,6 +70,8 @@ import type { DataProvider } from '../data/provider';
 import { contenuSigne } from '../core/bulletin-feuille';
 import { basculeRouge, segmentsRouge } from '../core/bulletin-texte-rouge';
 import { echapper } from './affichage-commun';
+import { initEditeurFeuille, type Editeur } from './bulletin-editeur';
+import type { EditionFeuille } from '../core/bulletin-feuille';
 import {
   CLE_REPLIS,
   cleSection,
@@ -273,6 +275,8 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
    * agit sur elle (demande de l'exploitant du 20/12/2026).
    */
   let selectionRouge: { id: string; debut: number; fin: number } | null = null;
+  /** L'éditeur des cases de la feuille (21/12/2026). */
+  let editeur: Editeur | null = null;
   let confirmation = false;
   const signe = (): boolean => annexe?.estSigne(date) ?? false;
   /**
@@ -388,10 +392,43 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   }
 
   /** Ce que la feuille reçoit : exactement ce que le Word imprimerait maintenant. */
+  /**
+   * Cases de la feuille modifiables (21/12/2026) : chacune pointe le champ de
+   * rubrique qu'elle pilote, dans l'ordre exact des lignes que la feuille
+   * imprime (mêmes filtres que `donneesWord` et `htmlFeuille`).
+   */
+  function editionFeuille(b: BulletinCompose): EditionFeuille | undefined {
+    if (!peutModifier()) return undefined;
+    return {
+      a: b.equipage
+        .filter((l) => l.ligne !== 'autre' || (l.valeur !== '' && l.valeur !== LIGNE_VIDE))
+        .map((l) => ({ champ: `bj-a-${l.ligne}`, main: Boolean(saisie.equipage[l.ligne]) })),
+      b: { champ: 'bj-b', main: saisie.texte_b !== null },
+      d: b.d.map((l, k) => ({
+        champ: `bj-d-${k}`,
+        main: l.libre || saisie.lignes_d[l.libelle] !== undefined,
+      })),
+      e: Object.fromEntries(
+        EQUIPES_CONSIGNES.map((q) => [
+          q,
+          b.consignes[q]
+            .map((c, k) => ({ c, k }))
+            .filter((x) => x.c.texte.trim() !== '')
+            .map((x) => ({ champ: `bj-e-${q}-${x.k}`, main: true })),
+        ]),
+      ),
+      f: b.f.map((l) => ({
+        texte: { champ: `bj-f-${l.numero}`, main: l.note !== '' },
+        gare: { champ: `bj-fg-${l.numero}`, main: l.gareChoisie !== '' },
+      })),
+    };
+  }
+
   function entreesFeuille(b: BulletinCompose): EntreesRendu {
     return {
       date,
       donnees: donneesWord(b, date),
+      edition: editionFeuille(b),
       machines,
       enAttente,
       enModification: deverrouille === date && !fige(),
@@ -619,7 +656,10 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       allerA: (d) => void changeDate(d),
       enregistrer: () => enregistre(true),
       logo: ctx.logo,
-      apresRendu: appliqueReplis,
+      apresRendu: () => {
+        appliqueReplis();
+        editeur?.marque();
+      },
       // Icône de la liste : le Word de N'IMPORTE quel bulletin enregistré. On
       // ouvre sa date, puis on exporte comme le bouton de la barre — un
       // bulletin signé sort tel qu'il a été signé.
@@ -634,6 +674,12 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
           rendu();
         } else rendVerrou();
       },
+    });
+    editeur = initEditeurFeuille({
+      zoneFeuille: ctx.racine.querySelector('#bj-feuille') as HTMLElement,
+      racine: ctx.racine,
+      peutModifier,
+      toast: ctx.toast,
     });
     // Même barre, mêmes gestes que Circulations ; la date reste la SIENNE.
     const r = ctx.racine;

@@ -130,6 +130,35 @@ export function colorerMachines(html: string, machines: readonly Machine[]): str
   return sortie;
 }
 
+/**
+ * ÉCRIRE SUR LA FEUILLE (décision de l'exploitant du 21/12/2026, étape 1) :
+ * pour chaque case modifiable, l'identifiant du champ de rubrique qu'elle
+ * pilote. La feuille ne sait rien de la saisie : elle pose `data-champ` sur
+ * la case, la page ouvre un éditeur qui écrit DANS ce champ. Les tableaux
+ * suivent l'ordre des lignes imprimées ; `main` = texte saisi à la main
+ * (repère discret sur la feuille).
+ */
+export interface CibleCase {
+  champ: string;
+  main?: boolean;
+}
+
+export interface EditionFeuille {
+  /** Lignes de A imprimées, dans l'ordre. */
+  a: (CibleCase | null)[];
+  b: CibleCase | null;
+  d: (CibleCase | null)[];
+  /** Par équipe : une cible par consigne IMPRIMÉE (non vide), dans l'ordre. */
+  e: Partial<Record<EquipeConsigne, CibleCase[]>>;
+  f: { texte: CibleCase; gare: CibleCase | null }[];
+}
+
+/** Attributs d'une case modifiable ; '' si elle ne l'est pas. */
+function attrCase(c: CibleCase | null | undefined, libelle: string): string {
+  if (!c) return '';
+  return ` data-champ="${ech(c.champ)}" data-libelle="${ech(libelle)}" tabindex="0" class="bj-f-case${c.main ? ' bj-f-main' : ''}"`;
+}
+
 export interface OptionsFeuille {
   version: number;
   /** Logo de l'en-tête (`data:` inliné au build) ; absent = pas de logo. */
@@ -137,12 +166,20 @@ export interface OptionsFeuille {
   machines?: readonly Machine[];
   /** HTML du bloc de visa, fourni par la page (boutons, signature). */
   visaHtml?: string;
+  /** Cases modifiables ; absent = feuille en lecture (signée, droits…). */
+  edition?: EditionFeuille;
 }
 
-function tableau(entetes: [string, string], lignes: [string, string][], classe: string): string {
+function tableau(
+  entetes: [string, string],
+  lignes: [string, string][],
+  classe: string,
+  cibles: readonly (CibleCase | null)[] = [],
+  rubrique = '',
+): string {
   return `<table class="bj-f-table ${classe}">
     <thead><tr><th scope="col">${ech(entetes[0])}</th><th scope="col">${ech(entetes[1])}</th></tr></thead>
-    <tbody>${lignes.map(([a, b]) => `<tr><th scope="row">${ech(a)}</th><td>${b}</td></tr>`).join('')}</tbody>
+    <tbody>${lignes.map(([a, b], i) => `<tr><th scope="row">${ech(a)}</th><td${attrCase(cibles[i], `${rubrique} — ${a}`)}>${b}</td></tr>`).join('')}</tbody>
   </table>`;
 }
 
@@ -164,16 +201,25 @@ export function htmlFeuille(d: DonneesWord, o: OptionsFeuille): string {
     (q) => !EQUIPES_FACULTATIVES.has(q) || (d.consignes[q] ?? []).length > 0,
   ).map((q) => {
     const liste = (d.consignes[q] ?? []).filter((c) => c.texte.trim() !== '');
+    const cibles = o.edition?.e[q] ?? [];
+    const ajout = o.edition
+      ? `<button type="button" class="bj-f-ajout" data-ajoute-consigne="${q}">+ consigne</button>`
+      : '';
     return [
       LIBELLE_EQUIPE[q],
-      liste.length === 0
+      (liste.length === 0
         ? '/'
         : liste
-            .map(
-              (c) =>
-                `<div${c.nouvelle ? ' class="bj-f-nouvelle"' : ''}>${ech(c.texte).replace(/\n/g, '<br>')}</div>`,
-            )
-            .join(''),
+            .map((c, k) => {
+              const attr = attrCase(cibles[k], `E — ${LIBELLE_EQUIPE[q]}`);
+              // La classe de la case s'ajoute à celle d'une consigne nouvelle.
+              const classes = [c.nouvelle ? 'bj-f-nouvelle' : '', attr ? 'bj-f-case' : '']
+                .filter((x) => x !== '')
+                .join(' ');
+              const sansClasse = attr.replace(/ class="[^"]*"/, '');
+              return `<div${classes ? ` class="${classes}${cibles[k]?.main ? ' bj-f-main' : ''}"` : ''}${sansClasse}>${ech(c.texte).replace(/\n/g, '<br>')}</div>`;
+            })
+            .join('')) + ajout,
     ];
   });
   return `<div class="bj-feuille">
@@ -187,9 +233,11 @@ export function htmlFeuille(d: DonneesWord, o: OptionsFeuille): string {
       ['Affectation', 'Nom-Prénom'],
       d.equipage.map((l) => [l.libelle, lignesTexte(l.valeur)]),
       'bj-f-a',
+      o.edition?.a,
+      'A',
     )}
     <h4>B- GRAPHIQUE D’EXPLOITATION</h4>
-    <div class="bj-f-texte">${d.b.length > 0 ? d.b.map((l) => `<div>${colorerMarie57Html(texteRouge(l))}</div>`).join('') : '/'}</div>
+    <div${attrCase(o.edition?.b, 'B — Graphique d’exploitation').replace('class="', 'class="bj-f-texte ') || ' class="bj-f-texte"'}>${d.b.length > 0 ? d.b.map((l) => `<div>${colorerMarie57Html(texteRouge(l))}</div>`).join('') : '/'}</div>
     <h4>C- MACHINES AU ROULEMENT</h4>
     <div class="bj-f-texte">${d.c.length > 0 ? d.c.map((l) => `<div>${colorerMachines(ech(l), machines)}</div>`).join('') : '/'}</div>
     <h4>D- AFFECTATIONS DU JOUR</h4>
@@ -197,19 +245,34 @@ export function htmlFeuille(d: DonneesWord, o: OptionsFeuille): string {
       ['Roulement', 'Opérations à réaliser'],
       d.d.map((l) => [l.libelle, colorerMachines(texteRouge(l.texte), machines)]),
       'bj-f-d',
+      o.edition?.d,
+      'D',
     )}
     <h4>E- CONSIGNES PARTICULIERES</h4>
-    ${tableau(['Équipes', 'Consignes'], consignes, 'bj-f-e')}
+    ${tableau(['Équipes', 'Consignes'], consignes, 'bj-f-e')}${
+      o.edition
+        ? EQUIPES_CONSIGNES.filter(
+            (q) => EQUIPES_FACULTATIVES.has(q) && (d.consignes[q] ?? []).length === 0,
+          )
+            .map(
+              // Lignes OL / PM absentes de l'imprimé tant qu'elles sont vides :
+              // on doit pouvoir les ouvrir depuis la feuille.
+              (q) =>
+                `<button type="button" class="bj-f-ajout" data-ajoute-consigne="${q}">+ consigne ${ech(LIBELLE_EQUIPE[q])}</button>`,
+            )
+            .join('')
+        : ''
+    }
     <h4>F- GROUPES ET CIRCULATIONS SPECIALES</h4>
     <table class="bj-f-table bj-f-f">
       <thead><tr><th scope="col">Train</th><th scope="col">Gare</th><th scope="col">Groupe et nombre de personnes</th></tr></thead>
       <tbody>${
         d.f.length > 0
           ? d.f
-              .map(
-                (l) =>
-                  `<tr><th scope="row">${ech(l.train)}</th><td>${ech(l.gare)}</td><td>${ech(l.texte).replace(/\n/g, '<br>')}</td></tr>`,
-              )
+              .map((l, i) => {
+                const c = o.edition?.f[i];
+                return `<tr><th scope="row">${ech(l.train)}</th><td${attrCase(c?.gare, `F — ${l.train} — gare`)}>${ech(l.gare)}</td><td${attrCase(c?.texte, `F — ${l.train} — groupe`)}>${ech(l.texte).replace(/\n/g, '<br>')}</td></tr>`;
+              })
               .join('')
           : '<tr><th scope="row">/</th><td></td><td></td></tr>'
       }</tbody>
