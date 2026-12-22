@@ -1998,6 +1998,40 @@ export function dateBulletinDuLien(parametres: URLSearchParams): string | null {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : null;
 }
 
+/** Identifiant de l'appli Android « TMB Supervision » (android/app/build.gradle). */
+export const PAQUET_APPLI_ANDROID = 'fr.rdtmb.supervision';
+
+/**
+ * Pages que l'appli Android sait ouvrir : celles de son filtre d'intention
+ * (android/app/src/main/AndroidManifest.xml). Les deux listes vont ensemble.
+ */
+const PAGES_APPLI_ANDROID = [
+  '/tmb-affichage-gares/supervision.html',
+  '/tmb-affichage-gares/preview/supervision.html',
+];
+
+/**
+ * Lien « Ouvrir dans l'appli » (22/12/2026) : un téléphone Android qui ouvre
+ * le courriel « bulletin prêt à signer » atterrit dans le NAVIGATEUR, car
+ * Brevo réécrit les liens pour compter les clics et l'appli ne reconnaît pas
+ * l'adresse de suivi. Un lien `intent:` nommant le paquet ouvre l'appli si
+ * elle est installée, sans vérification de domaine ; sinon Chrome revient à
+ * la même page (`browser_fallback_url`).
+ *
+ * `null` hors Android, DANS l'appli (elle ajoute `TMBSupervision/` à son
+ * agent), hors lien de bulletin valide, ou hors des pages de l'appli.
+ */
+export function lienAppliAndroid(adresse: URL, agent: string): string | null {
+  if (!/\bAndroid\b/.test(agent) || /\bTMBSupervision\//.test(agent)) return null;
+  if (adresse.protocol !== 'https:' || adresse.host !== 'rdtmb.github.io') return null;
+  if (!PAGES_APPLI_ANDROID.includes(adresse.pathname)) return null;
+  const date = dateBulletinDuLien(adresse.searchParams);
+  if (!date) return null;
+  const cible = `${adresse.host}${adresse.pathname}?bulletin=${date}`;
+  const repli = encodeURIComponent(`https://${cible}`);
+  return `intent://${cible}#Intent;scheme=https;package=${PAQUET_APPLI_ANDROID};S.browser_fallback_url=${repli};end`;
+}
+
 /** Un onglet relève-t-il du groupe d'administration ? (rendu de la barre) */
 export function estOngletAdministration(onglet: Onglet): boolean {
   return ONGLETS_ADMINISTRATION.includes(onglet);

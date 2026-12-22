@@ -20,6 +20,27 @@ Supervision est donc visible dans l'appli sans la recompiler.
 - l'aperçu d'un écran s'ouvre dans l'appli, la touche Retour ramène à la
   Supervision ; un lien extérieur (GitHub…) part dans le navigateur.
 
+## Lien du courriel « bulletin prêt à signer » (version 1.1)
+
+Le lien `supervision.html?bulletin=AAAA-MM-JJ` s'ouvre dans l'appli, sur ce
+bulletin. Deux chemins y mènent :
+
+- **le bandeau « Ouvrir dans l'appli »** que la Supervision affiche quand ce
+  lien est ouvert dans le navigateur d'un téléphone Android. C'est le chemin
+  normal : Brevo réécrit les liens des courriels pour compter les clics, le
+  téléphone ouvre donc d'abord le navigateur. Le bandeau utilise un lien
+  `intent:` qui nomme le paquet : il ne demande aucune vérification de domaine.
+  L'appli ajoute `TMBSupervision/<version>` à son agent, la page ne lui propose
+  donc pas le bandeau ;
+- **le filtre d'intention** sur les deux pages Supervision (production et
+  préversion). Sans `https://rdtmb.github.io/.well-known/assetlinks.json`
+  (racine du domaine, donc un dépôt `rdtmb.github.io` à part), Android ne le
+  vérifie pas : il ne s'applique que si on l'active sur le téléphone
+  (Paramètres → Applis → TMB Supervision → Ouvrir par défaut → Ajouter un lien).
+
+Si l'appli est déjà ouverte avec un brouillon, la Supervision demande
+confirmation avant de le quitter.
+
 ## Limites connues
 
 - **Exports CSV et Excel** : non pris en charge (la WebView ne sait pas
