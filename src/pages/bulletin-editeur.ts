@@ -56,11 +56,9 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
       ferme();
       return;
     }
-    const cellule = caseOuverte();
-    if (!cellule) return;
-    cellule.classList.add('bj-f-active');
+    caseOuverte()?.classList.add('bj-f-active');
     // La case a grandi ou bougé avec le texte : le champ la suit.
-    place(cellule);
+    place();
   }
 
   function ferme(): void {
@@ -76,7 +74,7 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
    * les boutons (Rouge, nouvelle, Terminé) flottent juste au-dessus.
    * Téléphone : zone de saisie en bas de l'écran, plus lisible au pouce.
    */
-  function place(cellule: HTMLElement): void {
+  function place(): void {
     if (!panneau) return;
     if (window.matchMedia(ETROIT).matches) {
       panneau.classList.add('bj-editeur-bas');
@@ -86,8 +84,9 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
     }
     panneau.classList.remove('bj-editeur-bas');
     panneau.classList.add('bj-editeur-case');
-    const r = cellule.getBoundingClientRect();
-    const cs = getComputedStyle(cellule);
+    const a = ancre();
+    if (!a) return;
+    const { r, cs, padding } = a;
     panneau.style.left = `${r.left + window.scrollX}px`;
     panneau.style.top = `${r.top + window.scrollY}px`;
     panneau.style.width = `${Math.max(r.width, 160)}px`;
@@ -95,7 +94,7 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
     if (!saisie) return;
     saisie.style.font = cs.font;
     saisie.style.color = cs.color;
-    saisie.style.padding = cs.padding;
+    saisie.style.padding = padding;
     saisie.style.textAlign = cs.textAlign;
     if (saisie instanceof HTMLTextAreaElement) {
       // Une seule ligne avant mesure : `rows` (réglé pour le téléphone)
@@ -114,7 +113,42 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
       ? null
       : ctx.zoneFeuille.querySelector<HTMLElement>(`[data-champ="${CSS.escape(champ)}"]`);
 
-  function ouvre(id: string, libelle: string, cellule: HTMLElement): void {
+  /**
+   * Où poser le champ, relu dans la feuille ACTUELLE à chaque fois : elle a pu
+   * être redessinée depuis le clic, et un élément détaché mesure zéro — la
+   * saisie partait alors en haut à gauche de l'écran (22/12/2026).
+   * Une consigne encore vide n'a pas de case (elle ne s'imprime pas) : on
+   * écrit à la place de son bouton « + consigne », sur toute la largeur.
+   */
+  function ancre(): {
+    r: { left: number; top: number; width: number; height: number };
+    cs: CSSStyleDeclaration;
+    padding: string;
+  } | null {
+    const cellule = caseOuverte();
+    if (cellule) {
+      const cs = getComputedStyle(cellule);
+      return { r: cellule.getBoundingClientRect(), cs, padding: cs.padding };
+    }
+    const equipe = /^bj-e-([a-z_]+)-\d+$/.exec(champ)?.[1];
+    const bouton = equipe
+      ? ctx.zoneFeuille.querySelector<HTMLElement>(`[data-ajoute-consigne="${CSS.escape(equipe)}"]`)
+      : null;
+    const cadre = bouton?.parentElement;
+    if (!bouton || !cadre) return null;
+    const cs = getComputedStyle(cadre);
+    const b = bouton.getBoundingClientRect();
+    const c = cadre.getBoundingClientRect();
+    const gauche = parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth);
+    const droite = parseFloat(cs.paddingRight) + parseFloat(cs.borderRightWidth);
+    return {
+      r: { left: c.left + gauche, top: b.top, width: c.width - gauche - droite, height: b.height },
+      cs,
+      padding: '0px',
+    };
+  }
+
+  function ouvre(id: string, libelle: string): void {
     if (!ctx.peutModifier()) return;
     const el0 = ctx.racine.querySelector<HTMLElement>(`#${CSS.escape(id)}`);
     if (!el0) return;
@@ -162,7 +196,6 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
       }
       ${nouvelle ? `<label class="bj-editeur-nouvelle"><input type="checkbox"${nouvelle.checked ? ' checked' : ''} /> nouvelle (sort en rouge)</label>` : ''}`;
     document.body.appendChild(panneau);
-    place(cellule);
     marque();
 
     const saisie = panneau.querySelector<HTMLTextAreaElement | HTMLSelectElement>(
@@ -178,8 +211,7 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
     } else if (saisie) {
       saisie.addEventListener('input', () => {
         saisie.rows = Math.max(2, saisie.value.split('\n').length + 1);
-        const cellule = caseOuverte();
-        if (cellule) place(cellule);
+        place();
         const s = source();
         if (!s) return;
         s.value = saisie.value;
@@ -233,34 +265,36 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
   }
 
   /** « + consigne » sur la feuille : la rubrique ajoute la ligne, on l'ouvre. */
-  function ajouteConsigne(q: string, cellule: HTMLElement): void {
+  function ajouteConsigne(q: string): void {
     if (!ctx.peutModifier()) return;
-    const bouton = ctx.racine.querySelector<HTMLButtonElement>(
-      `button[data-ajoute="${CSS.escape(q)}"]`,
-    );
-    if (!bouton) return;
-    bouton.click();
-    const champs = ctx.racine.querySelectorAll<HTMLTextAreaElement>(`textarea[id^="bj-e-${q}-"]`);
-    const dernier = champs[champs.length - 1];
-    if (dernier) ouvre(dernier.id, 'E — nouvelle consigne', cellule);
+    const derniere = (): HTMLTextAreaElement | undefined =>
+      [...ctx.racine.querySelectorAll<HTMLTextAreaElement>(`textarea[id^="bj-e-${q}-"]`)].pop();
+    // Une ligne ajoutée puis laissée vide est reprise, pas empilée.
+    if (derniere()?.value.trim() !== '') {
+      ctx.racine
+        .querySelector<HTMLButtonElement>(`button[data-ajoute="${CSS.escape(q)}"]`)
+        ?.click();
+    }
+    const ligne = derniere();
+    if (ligne) ouvre(ligne.id, 'E — nouvelle consigne');
   }
 
   ctx.zoneFeuille.addEventListener('click', (e) => {
     const cible = e.target as HTMLElement;
     const ajout = cible.closest<HTMLElement>('[data-ajoute-consigne]');
     if (ajout) {
-      ajouteConsigne(ajout.dataset.ajouteConsigne ?? '', ajout.closest('td') ?? ajout);
+      ajouteConsigne(ajout.dataset.ajouteConsigne ?? '');
       return;
     }
     const caseFeuille = cible.closest<HTMLElement>('[data-champ]');
     if (!caseFeuille) return;
-    ouvre(caseFeuille.dataset.champ ?? '', caseFeuille.dataset.libelle ?? '', caseFeuille);
+    ouvre(caseFeuille.dataset.champ ?? '', caseFeuille.dataset.libelle ?? '');
   });
   ctx.zoneFeuille.addEventListener('keydown', (e) => {
     const caseFeuille = (e.target as HTMLElement).closest<HTMLElement>('[data-champ]');
     if (!caseFeuille || (e.key !== 'Enter' && e.key !== ' ')) return;
     e.preventDefault();
-    ouvre(caseFeuille.dataset.champ ?? '', caseFeuille.dataset.libelle ?? '', caseFeuille);
+    ouvre(caseFeuille.dataset.champ ?? '', caseFeuille.dataset.libelle ?? '');
   });
   // Échap referme, où que soit le focus (une liste peut le rendre à la page).
   document.addEventListener('keydown', (e) => {
