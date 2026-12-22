@@ -4322,6 +4322,63 @@ td.cell-sens > .sens-groupe {
     min-height: 30vh;
     font-size: 16px;
   }
+
+  /* La feuille tient dans la largeur du téléphone (exploitant, 22/12/2026) :
+     on la relit et on la signe sans balayer sur le côté. Mêmes rubriques, même
+     ordre ; seules les marges, les titres et les colonnes se resserrent. */
+  .bj-feuille-cadre {
+    padding: 0 8px 12px;
+  }
+
+  .bj-feuille-cadre .bj-feuille {
+    min-width: 0;
+    padding: 14px 10px;
+  }
+
+  .bj-feuille .bj-f-titre {
+    gap: 10px;
+  }
+
+  .bj-feuille .bj-f-logo {
+    width: 60px;
+    height: 60px;
+  }
+
+  .bj-feuille .bj-f-titre h3 {
+    font-size: 19px;
+  }
+
+  .bj-feuille .bj-f-date {
+    font-size: 15px;
+  }
+
+  .bj-feuille .bj-f-table th,
+  .bj-feuille .bj-f-table td {
+    padding: 6px;
+  }
+
+  /* Les intitulés gardent leurs mots entiers ; c'est le texte qui cède. */
+  .bj-feuille .bj-f-table td,
+  .bj-feuille .bj-f-texte {
+    overflow-wrap: anywhere;
+  }
+
+  .bj-feuille .bj-f-a th:first-child {
+    width: 34%;
+  }
+
+  .bj-feuille .bj-f-d th:first-child,
+  .bj-feuille .bj-f-e th:first-child {
+    width: 27%;
+  }
+
+  .bj-feuille .bj-f-f th:first-child {
+    width: 15%;
+  }
+
+  .bj-feuille .bj-f-f th:nth-child(2) {
+    width: 30%;
+  }
 }
 
 @media (max-width: 700px) {
