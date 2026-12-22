@@ -5589,3 +5589,40 @@ body.en-apercu {
   align-items: center;
   gap: 8px;
 }
+
+/* Bandeau « Ouvrir dans l'appli » (téléphone Android, lien du courriel). */
+.bandeau-appli {
+  /* Au-dessus de l'écran de connexion, qui couvre toute la fenêtre. */
+  position: relative;
+  z-index: 101;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--tmb-marine);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.bandeau-appli[hidden] {
+  display: none;
+}
+.bandeau-appli b {
+  color: #fff;
+}
+.bandeau-appli a {
+  margin-left: auto;
+  flex: 0 0 auto;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: #fff;
+  color: var(--tmb-marine);
+  font-weight: 700;
+  text-decoration: none;
+}
+.bandeau-appli button {
+  flex: 0 0 auto;
+  background: transparent;
+  color: #fff;
+  border: 0;
+}

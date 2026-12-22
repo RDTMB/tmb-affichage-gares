@@ -13,6 +13,7 @@ import {
   plafondOnglets,
 } from '../core/roles';
 import {
+  lienAppliAndroid,
   rotationsDeGrille,
   datetimeLocalVersIso,
   identifiantEcran,
@@ -855,5 +856,63 @@ describe('rotationsDeGrille : une descente sans montée est une rotation à elle
   it('une montée sans retour reste une rotation, sans descente', () => {
     const r = rotationsDeGrille({ montees: [train(1)], descentes: [] });
     expect(r).toEqual([{ numero: 1, montee: train(1), descente: undefined }]);
+  });
+});
+
+describe('lienAppliAndroid : le lien du courriel propose l’appli sur Android', () => {
+  const CHROME_ANDROID =
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
+  const prod = new URL(
+    'https://rdtmb.github.io/tmb-affichage-gares/supervision.html?bulletin=2026-12-22',
+  );
+
+  it('construit un lien intent vers le paquet de l’appli, avec repli sur la même page', () => {
+    expect(lienAppliAndroid(prod, CHROME_ANDROID)).toBe(
+      'intent://rdtmb.github.io/tmb-affichage-gares/supervision.html?bulletin=2026-12-22' +
+        '#Intent;scheme=https;package=fr.rdtmb.supervision;' +
+        'S.browser_fallback_url=https%3A%2F%2Frdtmb.github.io%2Ftmb-affichage-gares%2Fsupervision.html%3Fbulletin%3D2026-12-22;end',
+    );
+  });
+
+  it('accepte la préversion', () => {
+    const preview = new URL(
+      'https://rdtmb.github.io/tmb-affichage-gares/preview/supervision.html?bulletin=2026-12-22',
+    );
+    expect(lienAppliAndroid(preview, CHROME_ANDROID)).toContain(
+      '/preview/supervision.html?bulletin=2026-12-22#Intent;',
+    );
+  });
+
+  it('ne propose rien dans l’appli elle-même', () => {
+    expect(lienAppliAndroid(prod, `${CHROME_ANDROID} TMBSupervision/1.1`)).toBeNull();
+  });
+
+  it('ne propose rien hors Android', () => {
+    const iphone =
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148';
+    expect(lienAppliAndroid(prod, iphone)).toBeNull();
+    expect(
+      lienAppliAndroid(prod, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0'),
+    ).toBeNull();
+  });
+
+  it('ne propose rien sans date de bulletin valide, ni hors des pages de l’appli', () => {
+    const sans = new URL('https://rdtmb.github.io/tmb-affichage-gares/supervision.html');
+    const faux = new URL(
+      'https://rdtmb.github.io/tmb-affichage-gares/supervision.html?bulletin=2026-02-30',
+    );
+    const ailleurs = new URL(
+      'https://exemple.fr/tmb-affichage-gares/supervision.html?bulletin=2026-12-22',
+    );
+    const local = new URL('http://localhost:5173/supervision.html?bulletin=2026-12-22');
+    for (const u of [sans, faux, ailleurs, local])
+      expect(lienAppliAndroid(u, CHROME_ANDROID)).toBeNull();
+  });
+
+  it('ne recopie que la date validée, rien d’autre de l’adresse', () => {
+    const bruit = new URL(
+      'https://rdtmb.github.io/tmb-affichage-gares/supervision.html?bulletin=2026-12-22&x=;end;S.autre=1',
+    );
+    expect(lienAppliAndroid(bruit, CHROME_ANDROID)).not.toContain('S.autre');
   });
 });
