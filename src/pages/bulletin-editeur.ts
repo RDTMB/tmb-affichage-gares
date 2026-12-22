@@ -33,8 +33,12 @@ export interface Editeur {
   ferme(): void;
 }
 
-/** Sur téléphone, l'éditeur s'ouvre en bas de l'écran, en grand. */
-const ETROIT = '(max-width: 768px)';
+/**
+ * Sur téléphone, debout ou couché, l'éditeur s'ouvre en bas de l'écran, en
+ * grand. MÊME requête que le bloc téléphone de `supervision.css`.
+ */
+const TELEPHONE =
+  '(max-width: 768px), (min-width: 560px) and (max-width: 1000px) and (max-height: 500px) and (pointer: coarse)';
 
 export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
   let panneau: HTMLElement | null = null;
@@ -76,7 +80,7 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
    */
   function place(): void {
     if (!panneau) return;
-    if (window.matchMedia(ETROIT).matches) {
+    if (window.matchMedia(TELEPHONE).matches) {
       panneau.classList.add('bj-editeur-bas');
       panneau.classList.remove('bj-editeur-case');
       panneau.style.cssText = '';
