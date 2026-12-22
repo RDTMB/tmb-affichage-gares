@@ -21,10 +21,12 @@ android {
         // 34 et non 35 : à 35, Android impose l'affichage bord à bord et la
         // page passerait SOUS la barre d'état.
         targetSdk 34
-        versionCode 2
-        versionName '1.1'
+        versionCode 3
+        versionName '1.2'
         // L'adresse ouverte par l'appli : la Supervision de PRODUCTION.
         buildConfigField 'String', 'URL_SUPERVISION', '"https://rdtmb.github.io/tmb-affichage-gares/supervision.html"'
+        // Version publiée par le site (public/appli/), lue par MiseAJour.java.
+        buildConfigField 'String', 'URL_VERSION', '"https://rdtmb.github.io/tmb-affichage-gares/appli/version.json"'
         buildConfigField 'String', 'HOTE', '"rdtmb.github.io"'
         buildConfigField 'String', 'CHEMIN', '"/tmb-affichage-gares/"'
     }

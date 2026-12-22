@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Mise à jour intégrée (MiseAJour.java) : Android demande quand même
+         confirmation à chaque installation. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="false"
@@ -40,5 +43,9 @@
                 <data android:path="/tmb-affichage-gares/preview/supervision.html" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".ReceveurInstallation"
+            android:exported="false" />
     </application>
 </manifest>

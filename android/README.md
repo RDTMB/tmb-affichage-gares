@@ -41,6 +41,27 @@ bulletin. Deux chemins y mènent :
 Si l'appli est déjà ouverte avec un brouillon, la Supervision demande
 confirmation avant de le quitter.
 
+## Mise à jour intégrée (version 1.2)
+
+Au lancement, puis au plus toutes les six heures au retour dans l'appli,
+`MiseAJour.java` lit `appli/version.json` sur le site de production. Si
+`versionCode` est supérieur au sien, l'appli propose la mise à jour, télécharge
+l'APK, vérifie son empreinte SHA-256 et la remet à Android, qui demande
+confirmation. La première fois, Android fait autoriser l'appli à installer des
+applis. Une APK signée par une autre clé est refusée par Android.
+
+Publier une nouvelle version :
+
+1. augmenter `versionCode` et `versionName` dans `app/build.gradle` ;
+2. compiler l'APK signée avec la clé d'origine (voir « Signature ») ;
+3. la déposer dans `public/appli/` sous le nom `TMB-Supervision-<version>.apk`,
+   à la place de l'ancienne, et mettre à jour `public/appli/version.json` ;
+4. fusionner jusqu'à `main` : les téléphones la proposent d'eux-mêmes.
+
+`src/data/appli-android.test.ts` refuse une version, une empreinte ou un
+fichier qui ne concordent pas. Un changement de la Supervision, lui, n'a besoin
+de rien de tout cela.
+
 ## Limites connues
 
 - **Exports CSV et Excel** : non pris en charge (la WebView ne sait pas
