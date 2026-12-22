@@ -394,8 +394,17 @@ nav.tabs .choix-theme button:hover {
   flex-direction: column;
   gap: 14px;
   align-items: center;
-  justify-content: center;
   z-index: 100;
+  /* Écran trop bas pour la carte (téléphone couché, clavier ouvert) : elle
+     défile. Le centrage passe par des marges `auto` et non par
+     `justify-content: center`, qui rendrait le haut inaccessible. */
+  overflow-y: auto;
+}
+
+.connexion::before,
+.connexion::after {
+  content: '';
+  margin: auto;
 }
 
 .connexion-carte {
@@ -3808,7 +3817,15 @@ td.cell-sens > .sens-groupe {
   overflow-x: auto;
 }
 
-@media (max-width: 768px) {
+/* Le téléphone COUCHÉ (22/12/2026) est un téléphone : à 844 ou 915 px de
+   large, il retombait sur la mise en page du bureau, en-tête de 184 px compris,
+   et la page débordait de 410 px. On le reconnaît à sa faible hauteur ET au
+   doigt (`pointer: coarse`) : une fenêtre d'ordinateur basse n'est pas visée,
+   ni une tablette (1024 px et plus) dont le clavier est ouvert. Même requête
+   dans `bulletin-editeur.ts` (TELEPHONE). Ce que la faible hauteur impose EN
+   PLUS est dans le bloc « Téléphone couché », en fin de feuille. */
+@media (max-width: 768px),
+  (min-width: 560px) and (max-width: 1000px) and (max-height: 500px) and (pointer: coarse) {
   /* ---- Bloc du haut : seuls les ONGLETS restent collants. --------------
      Mesuré à 390 : l'en-tête fait 221 px (quatre rangs : logo, titre,
      pastilles sur deux lignes, identité) et le bloc collant 268 px, soit
@@ -5625,4 +5642,78 @@ body.en-apercu {
   background: transparent;
   color: #fff;
   border: 0;
+}
+
+/* ------- Téléphone couché -------
+   Le bloc téléphone s'applique déjà ; ici, seulement ce que la HAUTEUR impose.
+   Mesuré à 740 × 360 : onglets 48 px + barre Publier 115 px, il restait 197 px
+   utiles. En fin de feuille pour passer après les règles du bulletin. */
+@media (min-width: 560px) and (max-width: 1000px) and (max-height: 500px) and (pointer: coarse) {
+  /* La barre Publier tient sur UN rang : la largeur ne manque pas ici. */
+  .publier {
+    flex-wrap: nowrap;
+    padding: 5px 12px;
+  }
+
+  .publier .spacer {
+    display: none;
+  }
+
+  /* Un échec se lit EN ENTIER, lui : jamais tronqué. */
+  .publier:not(.pub-echec) .etat,
+  .publier:not(.pub-echec) .detail {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .publier button,
+  .publier button.primaire {
+    flex: none;
+    min-height: 44px;
+    padding: 8px 14px;
+  }
+
+  body {
+    padding-bottom: calc(var(--barre-publier-h, 57px) + 22px);
+  }
+
+  .toast {
+    bottom: calc(var(--barre-publier-h, 57px) + 10px);
+  }
+
+  .connexion-carte {
+    padding: 14px 24px;
+    gap: 8px;
+    width: min(480px, calc(100% - 20px));
+  }
+
+  .connexion .logo-connexion {
+    height: 48px;
+    width: auto;
+  }
+
+  .modale {
+    padding: 8px;
+  }
+
+  .modale > .carte-sup {
+    max-height: 100%;
+  }
+}
+
+/* Clavier ouvert, téléphone couché : il reste une centaine de pixels, laissés
+   au champ. La barre et les onglets reviennent dès que le clavier se ferme. */
+@media (min-width: 560px) and (max-width: 1000px) and (max-height: 230px) and (pointer: coarse) {
+  .publier {
+    display: none;
+  }
+
+  nav.tabs {
+    position: static;
+  }
+
+  .bj-editeur-bas .bj-editeur-champ {
+    min-height: 44px;
+  }
 }
