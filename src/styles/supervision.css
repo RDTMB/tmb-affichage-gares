@@ -5535,6 +5535,9 @@ body.en-apercu {
 
 /* Bandeau « Ouvrir dans l'appli » (téléphone Android, lien du courriel). */
 .bandeau-appli {
+  /* Au-dessus de l'écran de connexion, qui couvre toute la fenêtre. */
+  position: relative;
+  z-index: 101;
   display: flex;
   align-items: center;
   gap: 10px;
