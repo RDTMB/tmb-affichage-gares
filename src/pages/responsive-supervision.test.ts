@@ -95,7 +95,13 @@ function parSelecteur(fragment: string, propriete: string): Map<string, string> 
 }
 
 const { horsMedia, medias } = decoupe(css);
-const telephone = medias.find((b) => b.requete === '(max-width: 768px)');
+/** Téléphone couché : bas, tenu au doigt, et moins large qu'une tablette. */
+const COUCHE =
+  '(min-width: 560px) and (max-width: 1000px) and (max-height: 500px) and (pointer: coarse)';
+const TELEPHONE = `(max-width: 768px), ${COUCHE}`;
+const requeteDe = (b: BlocMedia): string => b.requete.replace(/\s+/g, ' ');
+const telephone = medias.find((b) => requeteDe(b) === TELEPHONE);
+const couche = medias.find((b) => requeteDe(b) === COUCHE);
 const etroit = medias.find((b) => b.requete === '(max-width: 700px)');
 const corpsTelephone = telephone?.corps ?? '';
 
@@ -105,7 +111,9 @@ describe('supervision.css — les seuils', () => {
     // elles ne bougent pas sans mesure (consigne). 768 est le seuil
     // téléphone/tablette, 700 celui où la carte passe de quatre colonnes à
     // deux. Un cinquième seuil serait une valeur non mesurée.
+    // Les blocs du téléphone couché (hauteur + doigt) ont leur propre test.
     const largeurs = medias
+      .filter((b) => !b.requete.startsWith('(min-width: 560px)'))
       .map((b) => /max-width:\s*(\d+)px/.exec(b.requete)?.[1])
       .filter(Boolean)
       .map(Number)
@@ -114,7 +122,8 @@ describe('supervision.css — les seuils', () => {
     // Le thème sombre (20/10/2026) n'est PAS une requête média : depuis le
     // choix Auto / Clair / Sombre, c'est `color-scheme` qui bascule les
     // `light-dark()` (theme-supervision.test.ts).
-    expect(medias).toHaveLength(4);
+    // Quatre par largeur, plus les deux du téléphone couché (bas / clavier).
+    expect(medias).toHaveLength(6);
   });
 
   it('les seuils préexistants gardent leur rôle', () => {
@@ -126,6 +135,22 @@ describe('supervision.css — les seuils', () => {
     expect(parSelecteur(m1150?.corps ?? '', 'grid-template-columns').get('.param-grid')).toBe(
       '1fr',
     );
+  });
+});
+
+describe('téléphone couché — un téléphone, pas un petit bureau', () => {
+  it('l’éditeur du bulletin lit la MÊME requête que la feuille de style', () => {
+    expect(source('src/pages/bulletin-editeur.ts')).toContain(`'${TELEPHONE}'`);
+  });
+
+  it('la barre Publier y tient sur un rang, après le bloc téléphone', () => {
+    expect(parSelecteur(couche?.corps ?? '', 'flex-wrap').get('.publier')).toBe('nowrap');
+    expect(medias.indexOf(couche!)).toBeGreaterThan(medias.indexOf(telephone!));
+  });
+
+  it('la connexion défile quand l’écran est trop bas, sans perdre son haut', () => {
+    expect(parSelecteur(horsMedia, 'overflow-y').get('.connexion')).toBe('auto');
+    expect(parSelecteur(horsMedia, 'justify-content').has('.connexion')).toBe(false);
   });
 });
 
