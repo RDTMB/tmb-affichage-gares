@@ -29,10 +29,12 @@ public class MainActivity extends Activity {
 
     private WebView vue;
     private ValueCallback<Uri[]> retourFichier;
+    private MiseAJour miseAJour;
 
     @Override
     protected void onCreate(Bundle etat) {
         super.onCreate(etat);
+        miseAJour = new MiseAJour(this);
         vue = new WebView(this);
         setContentView(vue);
 
@@ -88,6 +90,12 @@ public class MainActivity extends Activity {
     static String adresseDemandee(Intent intention) {
         Uri adresse = intention == null ? null : intention.getData();
         return adresse != null && estDuSite(adresse) ? adresse.toString() : BuildConfig.URL_SUPERVISION;
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        miseAJour.auRetour();
     }
 
     /** Vrai pour les pages du site d'affichage, faux pour tout le reste. */

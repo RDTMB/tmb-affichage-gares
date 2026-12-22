@@ -5,4 +5,11 @@
     <string name="hors_ligne_titre">Supervision injoignable</string>
     <string name="hors_ligne_texte">Vérifie la connexion du téléphone, puis réessaie.</string>
     <string name="reessayer">Réessayer</string>
+    <string name="maj_titre">Version %1$s disponible</string>
+    <string name="maj_texte">Publie d\'abord tes modifications en cours : l\'appli se ferme pendant la mise à jour.</string>
+    <string name="maj_oui">Mettre à jour</string>
+    <string name="maj_plus_tard">Plus tard</string>
+    <string name="maj_autorise">Autorise TMB Supervision à installer des applis, puis reviens ici.</string>
+    <string name="maj_telechargement">Téléchargement de la mise à jour…</string>
+    <string name="maj_echec">La mise à jour n\'a pas pu s\'installer. Réessaie plus tard.</string>
 </resources>
