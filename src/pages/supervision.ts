@@ -220,6 +220,7 @@ import {
   type FormulaireMessage,
   type SaisieAffluence,
   dateBulletinDuLien,
+  lienAppliAndroid,
 } from './supervision-logique';
 
 /**
@@ -1675,6 +1676,20 @@ let ongletBulletin: Promise<{ ouvrir(): Promise<void> }> | null = null;
 
 /** `?bulletin=AAAA-MM-JJ` : le lien du courriel « bulletin prêt à signer ». */
 const dateBulletinLien = dateBulletinDuLien(parametresUrl);
+
+/**
+ * Bandeau « Ouvrir dans l'appli » : lien du courriel ouvert dans le navigateur
+ * d'un téléphone Android (voir `lienAppliAndroid`). Visible dès l'écran de
+ * connexion : c'est là qu'on arrive quand le navigateur n'a pas de session.
+ */
+(function bandeauAppliAndroid(): void {
+  const lien = lienAppliAndroid(new URL(window.location.href), navigator.userAgent);
+  const bandeau = document.getElementById('bandeau-appli');
+  if (!lien || !bandeau) return;
+  bandeau.querySelector<HTMLAnchorElement>('a')!.href = lien;
+  bandeau.querySelector('button')!.addEventListener('click', () => (bandeau.hidden = true));
+  bandeau.hidden = false;
+})();
 
 /** Ouvre l'onglet Bulletin sur la date du lien, si l'agent le voit. */
 function ouvreBulletinDuLien(): void {

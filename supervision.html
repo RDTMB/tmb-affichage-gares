@@ -53,6 +53,13 @@
     <script src="./theme-supervision.js"></script>
   </head>
   <body>
+    <!-- Lien du courriel ouvert dans le navigateur d'un téléphone Android :
+         propose l'appli TMB Supervision (src/pages/supervision.ts). -->
+    <div class="bandeau-appli" id="bandeau-appli" hidden>
+      <span>Vous avez l'appli <b>TMB Supervision</b> ?</span>
+      <a class="primaire" href="#">Ouvrir dans l'appli</a>
+      <button class="leger" type="button" aria-label="Rester dans le navigateur">✕</button>
+    </div>
     <!-- En-tête et onglets forment UN SEUL bloc collant. La hauteur de
          l'en-tête varie — nombre de badges de rôle, longueur du nom,
          largeur de la fenêtre — et caler les onglets sur une hauteur

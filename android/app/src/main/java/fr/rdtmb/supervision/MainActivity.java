@@ -43,6 +43,10 @@ public class MainActivity extends Activity {
         reglages.setAllowFileAccess(false);
         reglages.setAllowContentAccess(false);
         reglages.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        // Marque de l'appli dans l'agent : la page ne propose pas « Ouvrir
+        // dans l'appli » à qui y est déjà (lienAppliAndroid).
+        reglages.setUserAgentString(reglages.getUserAgentString()
+                + " TMBSupervision/" + BuildConfig.VERSION_NAME);
         // `window.open(..., '_blank')` (aperçu d'un écran) s'ouvre dans la même
         // vue : la touche Retour ramène à la Supervision.
         reglages.setSupportMultipleWindows(false);
@@ -55,10 +59,35 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, R.string.export_indisponible, Toast.LENGTH_LONG).show());
 
         if (etat == null) {
-            vue.loadUrl(BuildConfig.URL_SUPERVISION);
+            vue.loadUrl(adresseDemandee(getIntent()));
         } else {
             vue.restoreState(etat);
         }
+    }
+
+    /**
+     * Lien reçu alors que l'appli tourne déjà (singleTask) : on l'ouvre. Si un
+     * brouillon attend, la page a posé un `beforeunload` et la WebView demande
+     * confirmation avant de la quitter (dialogue par défaut de Dialogues).
+     */
+    @Override
+    protected void onNewIntent(Intent intention) {
+        super.onNewIntent(intention);
+        setIntent(intention);
+        Uri adresse = intention.getData();
+        if (adresse != null && estDuSite(adresse)) {
+            vue.loadUrl(adresse.toString());
+        }
+    }
+
+    /**
+     * L'adresse à ouvrir au lancement : celle du lien reçu (courriel du
+     * bulletin, `?bulletin=AAAA-MM-JJ`) si elle est du site, sinon la
+     * Supervision de production.
+     */
+    static String adresseDemandee(Intent intention) {
+        Uri adresse = intention == null ? null : intention.getData();
+        return adresse != null && estDuSite(adresse) ? adresse.toString() : BuildConfig.URL_SUPERVISION;
     }
 
     /** Vrai pour les pages du site d'affichage, faux pour tout le reste. */
