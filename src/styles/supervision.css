@@ -5199,7 +5199,7 @@ body.en-apercu {
   padding: 4px;
   border: 1px solid var(--bord);
   border-radius: 8px;
-  background: #fff;
+  background: var(--carte);
   box-shadow: 0 4px 14px rgb(33 59 87 / 20%);
 }
 
@@ -5226,7 +5226,7 @@ body.en-apercu {
   padding: 2px 8px;
   border: 1px solid var(--bord);
   border-radius: 8px;
-  background: #fff;
+  background: var(--carte);
   white-space: nowrap;
 }
 
