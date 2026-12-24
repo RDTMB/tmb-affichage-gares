@@ -248,6 +248,7 @@ describe('Journal d’exploitation : mise en forme', () => {
     expect(libelleObjet('circulations')).toBe('Circulation');
     expect(libelleObjet('modeles_messages')).toBe('Modèle');
     expect(libelleObjet('bulletins')).toBe('Bulletin');
+    expect(libelleObjet('sessions')).toBe('Session');
     expect(libelleObjet('table_inconnue')).toBe('table_inconnue');
   });
 

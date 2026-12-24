@@ -959,6 +959,29 @@ export class SupabaseProvider implements DataProvider {
     verifie(error);
   }
 
+  async sessionPresente(): Promise<boolean> {
+    const { data } = await this.client.auth.getSession();
+    return data.session !== null;
+  }
+
+  /**
+   * `SIGNED_OUT` arrive dans trois cas : la déconnexion demandée ici, celle
+   * d'un autre onglet du poste (le SDK se parle d'un onglet à l'autre), et le
+   * refus du serveur de renouveler le jeton — session fermée par la tâche de
+   * nuit, compte désactivé. L'appelant trie le premier cas.
+   *
+   * Le rappel part APRÈS le retour du SDK (`setTimeout`) : appeler une autre
+   * méthode d'authentification depuis son propre rappel le bloque.
+   */
+  onSessionFermee(cb: () => void): () => void {
+    const { data } = this.client.auth.onAuthStateChange((evenement) => {
+      if (evenement !== 'SIGNED_OUT') return;
+      this.profilCache = null;
+      setTimeout(cb, 0);
+    });
+    return () => data.subscription.unsubscribe();
+  }
+
   async getProfil(): Promise<Profil> {
     if (this.profilCache) return this.profilCache;
     const { data: auth } = await this.client.auth.getUser();

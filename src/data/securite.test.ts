@@ -2103,6 +2103,88 @@ describe('Bulletin : la date d’un bulletin enregistré est fixe', () => {
   });
 });
 
+const MIGRATION_SESSIONS = 'migrations/2026-12-fermeture-sessions.sql';
+
+describe('Sessions : fermeture automatique, imposée par la base', () => {
+  function bloc(fichier: string): string {
+    const texte = sql(fichier);
+    const debut = texte.indexOf('-- >>> FERMETURE DES SESSIONS');
+    const fin = texte.indexOf('-- <<< FERMETURE DES SESSIONS');
+    expect(debut, `marqueur d’ouverture absent de ${fichier}`).toBeGreaterThanOrEqual(0);
+    expect(fin, `marqueur de fermeture absent de ${fichier}`).toBeGreaterThan(debut);
+    return texte.slice(debut, fin);
+  }
+
+  it('le bloc est recopié TEL QUEL dans schema.sql', () => {
+    expect(bloc('schema.sql')).toBe(bloc(MIGRATION_SESSIONS));
+  });
+
+  it('la migration est transactionnelle', () => {
+    const code = sql(MIGRATION_SESSIONS);
+    expect(code).toMatch(/^begin;/m);
+    expect(code).toMatch(/^commit;/m);
+  });
+
+  it('seules les sessions plus vieilles que la durée sont fermées, par leur date d’ouverture', () => {
+    const code = instructions(bloc(MIGRATION_SESSIONS));
+    const suppressions = code.match(/delete from [^\n]+\n[^\n]+/g) ?? [];
+    expect(suppressions).toEqual([
+      'delete from auth.sessions s\n      where s.created_at < now() - make_interval(days => jours)',
+    ]);
+    // Aucune autre écriture dans le schéma d'authentification : ni compte, ni
+    // mot de passe, ni jeton touché directement (les jetons suivent la session
+    // par clé étrangère).
+    expect(code.match(/\bauth\.[a-z_]+/g)).toEqual(['auth.sessions']);
+    expect(code).not.toMatch(/\b(update|truncate|drop)\b/);
+  });
+
+  it('une durée absurde LÈVE au lieu de fermer tout le monde', () => {
+    const code = instructions(bloc(MIGRATION_SESSIONS));
+    const garde = code.indexOf('if jours is null or jours < 1 or jours > 90 then');
+    const suppression = code.indexOf('delete from auth.sessions');
+    expect(garde, 'garde-fou absent').toBeGreaterThan(0);
+    expect(garde, 'le garde-fou doit précéder la suppression').toBeLessThan(suppression);
+    expect(code).toMatch(/raise exception 'Durée de session refusée : entre 1 et 90 jours\.'/);
+  });
+
+  it('la fonction n’élève aucun droit et n’est offerte à personne', () => {
+    const code = instructions(bloc(MIGRATION_SESSIONS));
+    expect(code).not.toMatch(/security definer/);
+    expect(code).toMatch(/set search_path = ''/);
+    expect(code).toMatch(
+      /revoke all on function private\.ferme_sessions_anciennes\(integer\) from public;/,
+    );
+    expect(code).not.toMatch(/\bgrant\b/);
+    expect(code).not.toMatch(/create policy/);
+  });
+
+  it('chaque fermeture laisse une ligne au journal, objet « Session »', () => {
+    const code = instructions(bloc(MIGRATION_SESSIONS));
+    expect(code).toMatch(
+      /insert into public\.journal_exploitation \(qui, table_cible, cle, champ, avant, apres\)/,
+    );
+    expect(code).toMatch(/'sessions',/);
+    const libelles = readFileSync(
+      fileURLToPath(new URL('../pages/etat-publiable.ts', import.meta.url)),
+      'utf-8',
+    );
+    expect(libelles).toContain("sessions: 'Session',");
+  });
+
+  it('la tâche de nuit : une seule, replanifiable, sept jours, hors des heures de service', () => {
+    const code = instructions(sql(MIGRATION_SESSIONS));
+    expect(code).toMatch(
+      /select cron\.unschedule\('fermeture-sessions'\)\s+where exists \(select 1 from cron\.job where jobname = 'fermeture-sessions'\);/,
+    );
+    expect(code).toMatch(
+      /select cron\.schedule\(\s+'fermeture-sessions',\s+'40 2 \* \* \*',\s+\$cron\$select private\.ferme_sessions_anciennes\(7\)\$cron\$\s+\);/,
+    );
+    expect(code.match(/cron\.schedule\(/g)).toHaveLength(1);
+    // La planification ne vit PAS dans le schéma de référence.
+    expect(instructions(bloc('schema.sql'))).not.toMatch(/cron\./);
+  });
+});
+
 const MIGRATION_MANUELS = 'migrations/2026-12-bulletins-manuels.sql';
 
 describe('Bulletins manuels : lecture seule, schema.sql et la migration disent la même chose', () => {

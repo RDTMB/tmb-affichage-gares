@@ -1222,6 +1222,18 @@ export class MockProvider implements DataProvider {
     sessionStorage.removeItem(CLE_SESSION);
   }
 
+  async sessionPresente(): Promise<boolean> {
+    return sessionStorage.getItem(CLE_SESSION) !== null;
+  }
+
+  /**
+   * Sans objet en démonstration : la session vit dans l'onglet
+   * (`sessionStorage`), aucun serveur ni aucun autre onglet ne la ferme.
+   */
+  onSessionFermee(_cb: () => void): () => void {
+    return () => undefined;
+  }
+
   /**
    * Rôles d'une adresse en démonstration. L'ANNUAIRE fait foi quand l'adresse
    * y figure : ses rôles ont pu être modifiés dans l'onglet Utilisateurs, et

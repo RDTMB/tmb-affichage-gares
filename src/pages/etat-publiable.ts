@@ -480,6 +480,7 @@ export const OBJETS_JOURNAL: Record<string, string> = {
   profils_roles: 'Rôle',
   roles: 'Catalogue des rôles',
   bulletins: 'Bulletin',
+  sessions: 'Session',
 };
 
 export function libelleObjet(table: string): string {

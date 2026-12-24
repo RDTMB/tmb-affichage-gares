@@ -261,6 +261,20 @@ export interface DataProvider {
    */
   signOut(): Promise<void>;
   /**
+   * true si une session est mémorisée sur CE poste. Lecture locale : sert à
+   * décider, à l'ouverture de la page, s'il y a une session à fermer (garde du
+   * poste partagé, src/core/garde-session.ts) — sans quoi une première visite
+   * afficherait « reconnectez-vous » à quelqu'un qui ne s'est jamais connecté.
+   */
+  sessionPresente(): Promise<boolean>;
+  /**
+   * Prévient quand la session se ferme SANS que cette page l'ait demandé :
+   * fermée par le serveur (durée maximale), ou depuis un autre onglet du même
+   * poste. La page n'a alors plus aucun droit d'écriture, et doit le dire au
+   * lieu de laisser l'agent saisir dans le vide. Retourne la désinscription.
+   */
+  onSessionFermee(cb: () => void): () => void;
+  /**
    * Rôles CUMULABLES de l'agent connecté (src/core/roles.ts). Un droit est
    * accordé si au moins l'un d'eux le donne ; le tableau peut être vide.
    */
