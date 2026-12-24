@@ -991,8 +991,18 @@ sortie.
   enregistré de la liste. Il porte le nom des bulletins d'été
   (`AAAA-MM-JJ-Initiales-JJ MOIS AAAA.docx`, « V2 » à partir de la version 2),
   le signataire, la date, l'heure, l'image de signature et la version. Le
-  dépôt dans le dossier du mois reste un geste manuel : l'application n'a pas
-  d'accès Microsoft.
+  dépôt dans le dossier du mois reste un geste manuel tant que la liaison
+  ci-dessous n'est pas activée.
+- **Liaison avec le SharePoint** (demandée le 24/12/2026 ; inactive tant que
+  l'accès Microsoft n'est pas ouvert). Une fois un bulletin signé et sa
+  journée commencée (verrou définitif), le Word signé est rangé tout seul dans
+  le dossier de son mois. Le dossier n'est jamais créé, un fichier existant
+  jamais écrasé ; un bulletin signé déjà déposé à la main est reconnu. Un
+  échec s'affiche dans l'onglet et se retente. **Planning** : relu toutes les
+  quinze minutes et comparé à l'équipage connu, à partir d'aujourd'hui.
+  Décision de l'exploitant : « toujours signaler, ne rien changer » — un
+  bandeau montre les lignes différentes, un bouton les accepte pour la date
+  affichée. Un bulletin signé n'est jamais modifié par ce contrôle.
 - **Pas dans ce lot** : la saisie directement dans la feuille, « préparer la
   semaine », l'écran des casiers.
 

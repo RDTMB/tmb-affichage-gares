@@ -15,6 +15,7 @@ import type {
   TrainRoulement,
   VisaBulletin,
   LigneJournalBulletin,
+  LiaisonSharepoint,
   ResultatPrevenir,
 } from '../core/types';
 
@@ -375,6 +376,38 @@ export async function prevenirResponsable(
       ? r.destinataires.filter((d): d is string => typeof d === 'string')
       : [],
     tous: r?.tous === true,
+  };
+}
+
+/** Constat de `liaison-sharepoint` ; `null` si jamais passée, absente ou illisible. */
+export async function getLiaisonSharepoint(
+  client: SupabaseClient,
+  date: string,
+): Promise<LiaisonSharepoint | null> {
+  const [etat, depot, ecarts] = await Promise.all([
+    client
+      .from('liaison_sharepoint_etat')
+      .select('derniere_execution,dernier_resultat,depots_depuis')
+      .maybeSingle(),
+    client
+      .from('bulletins_depots')
+      .select('statut,fichier,message,le')
+      .eq('date', date)
+      .maybeSingle(),
+    client.from('planning_ecarts').select('date,affectations,fichier').order('date'),
+  ]);
+  if (etat.error || depot.error || ecarts.error) return null;
+  if (!etat.data?.derniere_execution) return null;
+  return {
+    derniere_execution: String(etat.data.derniere_execution),
+    // Une tâche planifiée à l'arrêt ressemble à un planning sans changement :
+    // au-delà d'une heure (quatre passages manqués), le contrôle est en défaut.
+    en_echec:
+      String(etat.data.dernier_resultat ?? '').startsWith('ÉCHEC') ||
+      Date.now() - Date.parse(String(etat.data.derniere_execution)) > 3_600_000,
+    depots_depuis: texteOuNull(etat.data.depots_depuis),
+    depot: (depot.data as LiaisonSharepoint['depot']) ?? null,
+    ecarts: (ecarts.data ?? []) as LiaisonSharepoint['ecarts'],
   };
 }
 

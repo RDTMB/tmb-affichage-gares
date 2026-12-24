@@ -276,8 +276,9 @@ select p.email, p.actif, array_agg(pr.role order by pr.role) as roles
 
 ## E. Edge Functions (traduction + invitations + guetteur) (~10 min)
 
-Cinq fonctions à déployer : `traduire`, `inviter-utilisateur`,
-`supprimer-utilisateur`, `alerte-ecrans` et `prevenir-responsable` (courriel
+Six fonctions à déployer : `traduire`, `inviter-utilisateur`,
+`supprimer-utilisateur`, `alerte-ecrans`, `liaison-sharepoint` (secrets plus
+bas) et `prevenir-responsable` (courriel
 « bulletin prêt à signer », 21/12/2026 : vérification du jeton ACTIVE, elle
 lit `BREVO_API_KEY` et `BREVO_EXPEDITEUR` comme le guetteur). Le dépôt fournit un script qui
 fait tout, appelé par `outils\deployer-edge-functions.cmd`. C'est la voie
@@ -288,7 +289,8 @@ charge tout seul (un appel à part). Ce n'est pas un oubli : c'est `pg_cron`
 qui l'appelle, depuis la base, et une tâche planifiée n'a aucune session
 utilisateur à présenter. Son verrou est le secret partagé `CLE_GUETTEUR`,
 comparé avant la première lecture de la base ; sans lui, la fonction refuse
-tout appel. Ne jamais étendre ce drapeau aux trois autres : il ouvrirait
+tout appel. `liaison-sharepoint` est dans le même cas, avec `CLE_LIAISON`.
+Ne jamais étendre ce drapeau aux autres : il ouvrirait
 l'invitation, la suppression de compte et la traduction à tout l'internet.
 
 ### La voie normale : le script
@@ -402,6 +404,16 @@ Deux valeurs différentes donnent une tâche planifiée qui tourne, une fonction
 qui répond 401, et aucune alerte — sans que rien ne le dise, sauf
 `surveillance_etat.derniere_execution`, qui cesse d'avancer et que la
 supervision affiche en rouge au bout d'un quart d'heure.
+
+### Les secrets de la liaison SharePoint
+
+Même endroit. `CLE_LIAISON` : phrase longue tirée au hasard, posée à
+l'identique dans le coffre sous le nom `cle_liaison` (partie 2 de
+`supabase/migrations/2026-12-liaison-sharepoint.sql`). `M365_LOCATAIRE`,
+`M365_APPLICATION`, `M365_SECRET` : l'application Entra ID. `M365_DRIVE`,
+`M365_DOSSIER_BULLETINS`, `M365_DOSSIER_PLANNINGS` : identifiants Graph de la
+bibliothèque et des deux dossiers — jamais dans ce dépôt, il est public.
+`M365_SECRET` EXPIRE : noter la date, le renouveler avant.
 
 Brevo est le fournisseur retenu le 07/09/2026 : Microsoft retire
 l'authentification basique pour SMTP AUTH fin décembre 2026, et la

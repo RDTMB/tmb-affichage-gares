@@ -4767,6 +4767,17 @@ body.en-apercu {
   padding: 6px 10px;
 }
 
+/* Dans une phrase, le fond coloré se découpait ligne par ligne. */
+.bj-depot .bj-alerte {
+  display: block;
+}
+
+/* Sans retrait, les puces sortaient du cadre sur téléphone. */
+#bj-ecarts ul {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+
 .bj-avert {
   color: var(--retard);
   background: var(--retard-bg);

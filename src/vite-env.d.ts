@@ -21,3 +21,9 @@ declare module 'virtual:nouveautes' {
   const nouveautes: import('./core/nouveautes').Nouveaute[];
   export default nouveautes;
 }
+
+// Gabarit du bulletin incorporé au cœur de « liaison-sharepoint » (src/liaison).
+declare module '*.docx?inline' {
+  const dataUri: string;
+  export default dataUri;
+}

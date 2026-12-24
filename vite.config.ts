@@ -88,6 +88,8 @@ export default defineConfig(({ mode }) => ({
   // Excel… » en `npm run dev` déclenchait un rechargement complet de la page
   // (découverte tardive de la dépendance). Sans effet sur le build.
   optimizeDeps: { include: ['fflate'] },
+  // Gabarit du bulletin importé en `?inline` par src/liaison (Edge Function).
+  assetsInclude: ['**/*.docx'],
   plugins: [nouveautes()],
   define: {
     __VERSION_CACHE__: JSON.stringify(VERSION_CACHE),
