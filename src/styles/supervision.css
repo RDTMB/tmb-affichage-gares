@@ -449,6 +449,20 @@ nav.tabs .choix-theme button:hover {
   font-weight: 400;
 }
 
+/* Pourquoi le mot de passe est redemandé (session fermée sans demande). */
+.connexion-info {
+  border-left: 4px solid var(--rouge);
+  background: var(--fond);
+  color: var(--titre);
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.connexion-info[hidden] {
+  display: none;
+}
+
 /* Lien d'action à l'intérieur d'une carte de connexion : « Mot de passe
    oublié ? », « Revenir à la connexion ». Un <button> pour le clavier et pour
    éviter une fausse navigation, dessiné comme un lien pour ne pas concurrencer
@@ -3112,6 +3126,28 @@ tr.paire-fin td {
 .toast.on {
   opacity: 1;
   transform: translateX(-50%) translateY(0);
+}
+
+/* Fermeture prochaine d'une session sans activité : en haut, au-dessus de
+   tout sauf de l'écran de connexion. */
+.avis-session {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  max-width: min(560px, calc(100vw - 24px));
+  background: var(--accent);
+  color: var(--sur-accent);
+  padding: 13px 20px;
+  border-radius: 10px;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 8px 30px var(--ombre-toast);
+}
+
+.avis-session[hidden] {
+  display: none;
 }
 
 /* Courses à vide : présentes en exploitation, absentes de tous les écrans */

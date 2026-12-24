@@ -161,6 +161,10 @@
       <form class="connexion-carte" id="form-connexion">
         <img class="logo-connexion" alt="Tramway du Mont-Blanc" />
         <h2>Connexion</h2>
+        <!-- Session fermée sans que l'agent l'ait demandé (poste resté sans
+             activité, navigateur fermé, durée maximale) : on dit pourquoi le
+             mot de passe est redemandé (src/core/garde-session.ts). -->
+        <p class="connexion-info" id="login-info" role="status" hidden></p>
         <p class="note" style="padding: 0">
           Accès réservé aux agents. En mode démo (sans Supabase) : le début de l'adresse fixe les
           rôles, cumulables par <code>+</code> — <code>technique@…</code>, <code>admin@…</code>,
@@ -1283,6 +1287,12 @@
       <div class="spacer"></div>
       <button id="btn-apercu">Aperçu écrans</button>
       <button class="primaire" id="btn-publier">Publier sur les 6 gares</button>
+    </div>
+    <!-- Avertissement avant la fermeture d'une session sans activité. Il se
+         retire au premier geste : c'est le geste qui garde la session. -->
+    <div class="avis-session" id="avis-session" role="status" hidden>
+      Sans activité, la session se fermera dans moins de 2 minutes. Bougez la souris ou appuyez sur
+      une touche pour rester connecté.
     </div>
     <div class="toast" id="toast"></div>
 
