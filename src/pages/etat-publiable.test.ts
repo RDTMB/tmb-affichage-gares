@@ -247,6 +247,7 @@ describe('Journal d’exploitation : mise en forme', () => {
   it('les noms de tables deviennent des libellés d’exploitation', () => {
     expect(libelleObjet('circulations')).toBe('Circulation');
     expect(libelleObjet('modeles_messages')).toBe('Modèle');
+    expect(libelleObjet('bulletins')).toBe('Bulletin');
     expect(libelleObjet('table_inconnue')).toBe('table_inconnue');
   });
 
