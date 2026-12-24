@@ -2033,6 +2033,76 @@ describe('Machines du jour : schema.sql et la migration disent la même chose', 
   });
 });
 
+const MIGRATION_DATE_FIXE = 'migrations/2026-12-bulletin-date-fixe.sql';
+
+describe('Bulletin : la date d’un bulletin enregistré est fixe', () => {
+  function bloc(fichier: string): string {
+    const texte = sql(fichier);
+    const debut = texte.indexOf('-- >>> BULLETIN DATE FIXE');
+    const fin = texte.indexOf('-- <<< BULLETIN DATE FIXE');
+    expect(debut, `marqueur d’ouverture absent de ${fichier}`).toBeGreaterThanOrEqual(0);
+    expect(fin, `marqueur de fermeture absent de ${fichier}`).toBeGreaterThan(debut);
+    return texte.slice(debut, fin);
+  }
+
+  it('le bloc est recopié TEL QUEL dans schema.sql', () => {
+    expect(bloc('schema.sql')).toBe(bloc(MIGRATION_DATE_FIXE));
+  });
+
+  it('la migration est transactionnelle', () => {
+    const code = sql(MIGRATION_DATE_FIXE);
+    expect(code).toMatch(/^begin;/m);
+    expect(code).toMatch(/^commit;/m);
+  });
+
+  it('un déclencheur refuse toute modification de la date, pour tout le monde', () => {
+    const code = instructions(bloc(MIGRATION_DATE_FIXE));
+    expect(code).toMatch(
+      /create trigger trg_bulletin_date_fixe\s+before update on public\.bulletins\s+for each row when \(new\.date is distinct from old\.date\)\s+execute function private\.bulletin_date_fixe\(\);/,
+    );
+    // Aucune condition de rôle ni de session : la règle ne dépend pas de l'appelant.
+    expect(code).not.toMatch(/auth\.uid\(\)|a_le_role|a_un_des_roles/);
+    expect(code).toMatch(/raise exception 'La date d''un bulletin enregistré ne se modifie pas\.'/);
+  });
+
+  it('le journal d’exploitation suit le bulletin, sans l’image ni le contenu signé', () => {
+    const code = instructions(bloc(MIGRATION_DATE_FIXE));
+    const pose = code.match(
+      /create trigger trg_journal_bulletins\s+after insert or update or delete on public\.bulletins\s+for each row execute function private\.tracer_ecriture\(([^)]*)\);/,
+    );
+    expect(pose, 'déclencheur de journal absent').not.toBeNull();
+    const arguments_ = [...pose![1].matchAll(/'([^']*)'/g)].map((m) => m[1]);
+    // Clé métier et date de service : la date du bulletin.
+    expect(arguments_.slice(0, 2)).toEqual(['date', 'date']);
+    // Tout ce que la supervision saisit (bulletin-supabase.ts), plus la date
+    // (création, suppression) et la signature.
+    expect(arguments_.slice(2)).toEqual([
+      'date',
+      'service',
+      'consignes',
+      'notes_trains',
+      'lignes_d',
+      'equipage',
+      'texte_b',
+      'redacteur',
+      'signe_le',
+    ]);
+    // Ni l'image de signature ni le contenu signé (une liste VIDE ferait tout
+    // consigner).
+    expect(arguments_).not.toContain('signature_image');
+    expect(arguments_).not.toContain('signe_contenu');
+  });
+
+  it('aucun droit ni aucune politique ne change : l’enregistrement par date reste possible', () => {
+    const code = instructions(bloc(MIGRATION_DATE_FIXE));
+    expect(code).not.toMatch(/create policy/);
+    expect(code).not.toMatch(/\bgrant\b/);
+    expect(code).not.toMatch(
+      /\brevoke\b(?! all on function private\.bulletin_date_fixe\(\) from public)/,
+    );
+  });
+});
+
 const MIGRATION_MANUELS = 'migrations/2026-12-bulletins-manuels.sql';
 
 describe('Bulletins manuels : lecture seule, schema.sql et la migration disent la même chose', () => {
