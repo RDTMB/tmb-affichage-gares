@@ -1228,6 +1228,14 @@ td {
   padding-right: var(--bord-fiche);
 }
 
+/* Neuf colonnes : 8 px entre elles au lieu de 12. À 820 px « Sans voyageurs »
+   était coupée par le bord, et à 1280 px le tableau défilait pour 25 px. Sur
+   un écran large, la place libre se répartit d'elle-même. */
+#tab-circ :is(th, td) {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
 tr:last-child td {
   border-bottom: none;
 }
