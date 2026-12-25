@@ -86,6 +86,10 @@ const CHOIX_DAFFICHAGE_ETROIT = new Map<string, string[]>([
   // portrait) et le dessin devient illisible. Un retrait d'élément, comme les
   // deux premiers.
   ['header .profil', ['display: none']],
+  // La pastille passe sous le nom au lieu de le tronquer, et le statut se
+  // replie au lieu de sortir de l'écran (mesuré en portrait le 25/12/2026).
+  ['.corps .r-dest .dest', ['flex-wrap: wrap', 'row-gap: calc(0.4 * var(--u))']],
+  ['.r-statut span', ['white-space: normal']],
 ]);
 
 describe('ecran.css — le 16:9 de Saint-Gervais ne bouge pas', () => {

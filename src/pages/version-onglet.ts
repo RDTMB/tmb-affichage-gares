@@ -45,6 +45,9 @@ export function detailVersionHtml(v: VersionApp, base: BaseServie): string {
   return `<dl class="detail-version">${lignes.join('')}</dl>${note}`;
 }
 
+/** Mises en ligne montrées d'emblée ; les précédentes sont repliées. */
+const JOURS_VISIBLES = 5;
+
 /**
  * Nouveautés, de la plus récente à la plus ancienne, groupées par date. Les
  * entrées `pour: admin` (invisibles à l'usage) sont en gris, marquées
@@ -52,18 +55,22 @@ export function detailVersionHtml(v: VersionApp, base: BaseServie): string {
  */
 export function nouveautesHtml(nouveautes: readonly Nouveaute[]): string {
   if (nouveautes.length === 0) return '<p class="note">Aucune nouveauté enregistrée.</p>';
-  return grouperParDate(nouveautes)
-    .map(({ date, entrees }) => {
-      const puces = entrees
-        .flatMap((n) =>
-          n.puces.map((p) =>
-            n.pour === 'admin'
-              ? `<li class="nouveaute-admin"><span class="mention-technique">technique</span> ${echapper(p)}</li>`
-              : `<li>${echapper(p)}</li>`,
-          ),
-        )
-        .join('');
-      return `<section class="nouveautes-jour"><h3>${echapper(dateNouveaute(date))}</h3><ul>${puces}</ul></section>`;
-    })
-    .join('');
+  const jours = grouperParDate(nouveautes).map(({ date, entrees }) => {
+    const puces = entrees
+      .flatMap((n) =>
+        n.puces.map((p) =>
+          n.pour === 'admin'
+            ? `<li class="nouveaute-admin"><span class="mention-technique">technique</span> ${echapper(p)}</li>`
+            : `<li>${echapper(p)}</li>`,
+        ),
+      )
+      .join('');
+    return `<section class="nouveautes-jour"><h3>${echapper(dateNouveaute(date))}</h3><ul>${puces}</ul></section>`;
+  });
+  const recents = jours.slice(0, JOURS_VISIBLES).join('');
+  const anciens = jours.slice(JOURS_VISIBLES).join('');
+  // Un seul dépliant pour tout le passé : la page faisait 14 800 px au téléphone.
+  return anciens
+    ? `${recents}<details class="aide"><summary>Voir les mises en ligne plus anciennes</summary>${anciens}</details>`
+    : recents;
 }

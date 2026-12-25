@@ -381,7 +381,7 @@ function ligneHtml(p: PassageGare, maintenant_s: number, trains: Map<number, Tra
   const statut = supprime
     ? '<span class="st-supp">Supprimé<small>Cancelled</small></span>'
     : retard
-      ? `<span class="st-retard">Retard +${p.retard_min} min<small>Delayed</small></span>`
+      ? `<span class="st-retard">Retard +${p.retard_min} min<small>Delayed</small></span>`
       : '<span class="st-ok">À l&#39;heure<small>On time</small></span>';
 
   const motrice = p.express

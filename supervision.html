@@ -2,7 +2,7 @@
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <!-- SECOND VERROU de C-01 : l'échappement (affichage-commun.ts) reste la
          première défense, la CSP rattrape une injection qui passerait par un
          autre chemin. GitHub Pages n'autorisant aucune en-tête HTTP, la
@@ -71,10 +71,8 @@
         <img class="logo" id="logo" alt="Tramway du Mont-Blanc" />
         <h1>
           Supervision affichage voyageurs<small
-            >Tramway du Mont-Blanc — poste de commande<span
-              class="version-entete"
-              id="version-entete"
-            ></span
+            ><span class="sous-titre-poste">Tramway du Mont-Blanc — poste de commande · </span
+            ><span class="version-entete" id="version-entete"></span
           ></small>
         </h1>
         <div class="spacer"></div>
@@ -513,24 +511,29 @@
               <tbody></tbody>
             </table>
           </div>
-          <div class="note">
-            Les trains sont présentés par rotation : la montée et « sa » descente (assurées par la
-            même machine) sont l'une sous l'autre — la rame se choisit sur la montée et s'applique
-            automatiquement à la descente. La colonne Terminus limite un train précis à Bellevue ;
-            la bascule « ⚠ Terminus Bellevue à partir du TRAIN N » pré-remplit la colonne des
-            rotations concernées (N = montée ; TRAIN 1 = journée entière) et libère celles qui en
-            sortent — un express n'est jamais tronqué : il est signalé « à traiter », à
-            <b>supprimer</b> ou à <b>maintenir</b> jusqu'au Nid d'Aigle. La journée est créée
-            automatiquement à l'ouverture d'une date à venir. Un train coché
-            <b>Sans voyageurs</b> circule à vide : il garde sa rame, sa rotation et son terminus en
-            supervision, mais n'apparaît sur <b>aucun</b> écran voyageurs. Un filet rouge ou ambre à
-            gauche d'une rangée signale un train <b>complet</b> ou aux <b>dernières places</b> :
-            c'est une information, pas une commande — le remplissage se déclare dans l'onglet
-            <b>Places</b>, le même pour l'exploitation et pour le guichet.
-            <button class="leger" id="btn-reinitialiser" style="margin-left: 8px">
+          <div class="ligne pied-circulations">
+            <button class="leger" id="btn-reinitialiser">
               Réinitialiser la journée depuis la grille…
             </button>
           </div>
+          <details class="aide">
+            <summary>Comment lire ce tableau</summary>
+            <p>
+              Les trains sont présentés par rotation : la montée et « sa » descente (assurées par la
+              même machine) sont l'une sous l'autre — la rame se choisit sur la montée et s'applique
+              automatiquement à la descente. La colonne Terminus limite un train précis à Bellevue ;
+              la bascule « ⚠ Terminus Bellevue à partir du TRAIN N » pré-remplit la colonne des
+              rotations concernées (N = montée ; TRAIN 1 = journée entière) et libère celles qui en
+              sortent — un express n'est jamais tronqué : il est signalé « à traiter », à
+              <b>supprimer</b> ou à <b>maintenir</b> jusqu'au Nid d'Aigle. La journée est créée
+              automatiquement à l'ouverture d'une date à venir. Un train coché
+              <b>Sans voyageurs</b> circule à vide : il garde sa rame, sa rotation et son terminus
+              en supervision, mais n'apparaît sur <b>aucun</b> écran voyageurs. Un filet rouge ou
+              ambre à gauche d'une rangée signale un train <b>complet</b> ou aux
+              <b>dernières places</b> : c'est une information, pas une commande — le remplissage se
+              déclare dans l'onglet <b>Places</b>, le même pour l'exploitation et pour le guichet.
+            </p>
+          </details>
         </div>
         <!-- Motifs de perturbation : ils se CHOISISSENT dans le tableau
              ci-dessus. En ajouter un pendant une perturbation obligeait à
@@ -668,16 +671,24 @@
             </table>
           </div>
           <div class="note">
-            Une grille ne s’applique qu’à ses dates de validité. Si deux grilles actives couvrent la
-            même date, la <b>plus récemment chargée l’emporte</b> : charger une grille corrigée
-            suffit à la faire appliquer, et la <b>désactiver</b> redonne la main à la précédente
-            (retour arrière). Hors de toute période, aucun service n’est affiché. Les écrans suivent
-            en quelques secondes ; les journées déjà préparées ne sont jamais réécrites sans votre
-            accord. Le format du fichier Excel est décrit dans le guide « Charger la grille ».
             <b>Corriger</b> une grille ici ne corrige pas le document papier : après une correction,
-            <b>téléchargez la grille et rediffusez la version imprimée</b>, sans quoi l’affichage en
-            gare et le papier que le voyageur a en main ne disent plus la même chose.
+            <b>téléchargez la grille et rediffusez la version imprimée</b>.
           </div>
+          <details class="aide">
+            <summary>Quelle grille s’applique, et quand</summary>
+            <p>
+              Une grille ne s’applique qu’à ses dates de validité. Si deux grilles actives couvrent
+              la même date, la <b>plus récemment chargée l’emporte</b> : charger une grille corrigée
+              suffit à la faire appliquer, et la <b>désactiver</b> redonne la main à la précédente
+              (retour arrière). Hors de toute période, aucun service n’est affiché. Les écrans
+              suivent en quelques secondes ; les journées déjà préparées ne sont jamais réécrites
+              sans votre accord. Le format du fichier Excel est décrit dans le guide « Charger la
+              grille ». <b>Corriger</b> une grille ici ne corrige pas le document papier : après une
+              correction, <b>téléchargez la grille et rediffusez la version imprimée</b>, sans quoi
+              l’affichage en gare et le papier que le voyageur a en main ne disent plus la même
+              chose.
+            </p>
+          </details>
         </div>
         <div class="carte" id="carte-import" style="display: none"></div>
         <div class="carte" id="carte-editer" style="display: none"></div>
@@ -967,11 +978,9 @@
           <div class="note guetteur" id="guetteur"></div>
           <div class="ecrans" id="ecrans"></div>
           <div class="note" id="declaration-ecran">
-            <b>Déclarer un poste</b> — un écran ne s'inscrit plus tout seul : il doit être déclaré
-            ici avant d'être installé, sinon son signal de vie n'est enregistré nulle part.
-            L'identifiant ci-dessous doit ensuite être <b>recopié dans l'URL du poste</b>
-            (<code>&amp;ecran=…</code>) : une page qui ne le porte pas ne se signale plus du tout —
-            c'est ce qui empêche un onglet ouvert ailleurs de battre à la place de l'écran en gare.
+            <b>Déclarer un poste</b> — à faire avant de l'installer. L'identifiant ci-dessous doit
+            ensuite être <b>recopié dans l'URL du poste</b> (<code>&amp;ecran=…</code>), sinon il ne
+            donne pas signe de vie.
             <div class="ligne-declaration">
               <select id="decl-gare"></select>
               <select id="decl-type">
@@ -983,10 +992,16 @@
               <button class="leger" id="btn-declarer">+ Déclarer</button>
             </div>
           </div>
-          <div class="note">
-            Un écran est « en ligne » s'il a donné signe de vie il y a moins de 150 secondes (deux
-            cycles et demi : un cycle manqué ne le fait pas passer au rouge).
-          </div>
+          <details class="aide">
+            <summary>Quand un écran est-il « en ligne » ?</summary>
+            <p>
+              Un écran ne s'inscrit pas tout seul : une page qui ne porte pas son identifiant ne se
+              signale pas du tout, et c'est ce qui empêche un onglet ouvert ailleurs de battre à la
+              place de l'écran en gare. Un écran est « en ligne » s'il a donné signe de vie il y a
+              moins de 150 secondes (deux cycles et demi : un cycle manqué ne le fait pas passer au
+              rouge).
+            </p>
+          </details>
         </div>
       </section>
 
@@ -1023,12 +1038,15 @@
                 min avant le départ</label
               >
             </div>
-            <div class="note">
-              Le Fayet en montée et le Nid d'Aigle en descente n'ont pas d'heure d'arrivée : la rame
-              y est annoncée « À QUAI » ce délai avant son départ. Ailleurs, c'est l'heure d'arrivée
-              réelle qui fait foi. La veille des écrans est réglée dans l'onglet Écrans, le bandeau
-              et la météo dans l'onglet Bandeau.
-            </div>
+            <details class="aide">
+              <summary>À quoi sert ce délai</summary>
+              <p>
+                Le Fayet en montée et le Nid d'Aigle en descente n'ont pas d'heure d'arrivée : la
+                rame y est annoncée « À QUAI » ce délai avant son départ. Ailleurs, c'est l'heure
+                d'arrivée réelle qui fait foi. La veille des écrans est réglée dans l'onglet Écrans,
+                le bandeau et la météo dans l'onglet Bandeau.
+              </p>
+            </details>
             <!-- PÉRIODES D'OUVERTURE (site web), 16/10/2026. Dans cette carte, donc
                  visibles et modifiables par le seul droit `parametres.exploitation`
                  (admin), comme le délai « à quai » ; la base le tient aussi (RLS
@@ -1041,13 +1059,16 @@
               </div>
               <div class="note periodes-erreur" id="periodes-erreur" role="alert" hidden></div>
               <div class="note periodes-apercu" id="periodes-apercu"></div>
-              <div class="note">
-                Entre deux périodes, et seulement là, le site web annonce « fermé pour l'intersaison
-                » avec la date de réouverture. Une grille horaire qui couvre la date l'emporte
-                toujours. Avant la première période, après la dernière, ou dans une période sans
-                grille : le message neutre « Horaires pas encore disponibles en ligne ». Les écrans
-                de gare ne lisent pas ce réglage.
-              </div>
+              <details class="aide">
+                <summary>Ce que le site annonce, selon la date</summary>
+                <p>
+                  Entre deux périodes, et seulement là, le site web annonce « fermé pour
+                  l'intersaison » avec la date de réouverture. Une grille horaire qui couvre la date
+                  l'emporte toujours. Avant la première période, après la dernière, ou dans une
+                  période sans grille : le message neutre « Horaires pas encore disponibles en ligne
+                  ». Les écrans de gare ne lisent pas ce réglage.
+                </p>
+              </details>
             </div>
           </div>
         </div>
@@ -1086,13 +1107,19 @@
             <p class="sous users-vide" id="users-vide" hidden>Aucun compte ne correspond.</p>
             <div class="note">
               Ouvrez une fiche pour modifier ses rôles, la désactiver ou réinitialiser son mot de
-              passe. Création par invitation email (Edge Function). Les rôles se CUMULENT : un droit
-              est accordé dès qu'un des rôles cochés le donne, et aucun rôle n'en implique un autre.
-              Vous ne pouvez cocher que les rôles que vous êtes habilité à attribuer — le rôle
-              Technique s'attribue depuis un compte technique, les rôles d'exploitation depuis un
-              compte administrateur. Il doit toujours rester au moins un compte actif Technique et
-              un compte actif Admin : la base refuse de retirer le dernier.
+              passe.
             </div>
+            <details class="aide">
+              <summary>Comment fonctionnent les rôles</summary>
+              <p>
+                Création par invitation email (Edge Function). Les rôles se CUMULENT : un droit est
+                accordé dès qu'un des rôles cochés le donne, et aucun rôle n'en implique un autre.
+                Vous ne pouvez cocher que les rôles que vous êtes habilité à attribuer — le rôle
+                Technique s'attribue depuis un compte technique, les rôles d'exploitation depuis un
+                compte administrateur. Il doit toujours rester au moins un compte actif Technique et
+                un compte actif Admin : la base refuse de retirer le dernier.
+              </p>
+            </details>
           </div>
 
           <!-- APERÇU « VOIR COMME ». Carte PROPRE, et non un bouton dans la
@@ -1122,10 +1149,13 @@
               </label>
               <button class="leger" id="apercu-lancer" data-apercu="lecture">Prévisualiser</button>
             </div>
-            <div class="note">
-              Pour un cumul de rôles, utilisez « Voir comme » sur la ligne du compte concerné dans
-              l'annuaire ci-dessus&nbsp;: l'aperçu prend alors <b>l'ensemble de ses rôles</b>.
-            </div>
+            <details class="aide">
+              <summary>Voir un compte qui cumule plusieurs rôles</summary>
+              <p>
+                Pour un cumul de rôles, utilisez « Voir comme » sur la ligne du compte concerné dans
+                l'annuaire ci-dessus&nbsp;: l'aperçu prend alors <b>l'ensemble de ses rôles</b>.
+              </p>
+            </details>
           </div>
 
           <div class="carte" id="carte-onglets-roles">
