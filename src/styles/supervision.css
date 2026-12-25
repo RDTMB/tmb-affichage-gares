@@ -2497,8 +2497,16 @@ tr.paire-fin td {
    157 px de haut. */
 .badges-entete {
   display: flex;
+  /* Se replie plutôt que de pousser la page : à cinq rôles, la rangée
+     débordait de 76 px sur un téléphone de 360 px (25/12/2026). */
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
+}
+
+/* N'existe qu'au téléphone : ailleurs, les badges ont la place. */
+.roles-repli {
+  display: none;
 }
 
 .badges-entete .role-tag {
@@ -4344,8 +4352,49 @@ td.cell-sens > .sens-groupe {
     font-weight: 700;
   }
 
-  #user-role {
+  /* Trois rôles et plus : « 5 rôles » à côté du nom, le détail au toucher.
+     Dépliés, les badges prennent leur propre rang et s'y replient. */
+  .roles-repli:not([hidden]) {
     order: 4;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    margin: -8px 0;
+    padding: 0 6px;
+    background: none;
+    border: 0;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .roles-repli::after {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-2px) rotate(45deg);
+  }
+
+  .roles-repli[aria-expanded='true']::after {
+    transform: translateY(1px) rotate(-135deg);
+  }
+
+  #user-role {
+    order: 5;
+    max-width: 100%;
+  }
+
+  .roles-repli:not([hidden]) + #user-role {
+    flex: 1 0 100%;
+  }
+
+  .roles-repli:not([hidden])[aria-expanded='false'] + #user-role {
+    display: none;
   }
 
   /* Grilles horaires et Journal : une fiche par ligne, comme Circulations.
@@ -4432,6 +4481,47 @@ td.cell-sens > .sens-groupe {
   .barre-jour .bornes label,
   .barre-jour .terminus {
     flex-wrap: wrap;
+  }
+
+  /* RIEN NE DÉPASSE DE SA FICHE, même en texte agrandi (l'appli Android suit
+     la taille de texte du téléphone). La fiche rogne ce qui dépasse sans le
+     dire : à 360 px, le formulaire du bandeau perdait 21 px à droite. */
+  .ajout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ajout :is(label, select, input),
+  #carte-users :is(.case-role, .role-tag),
+  #carte-journal :is(label, select),
+  #user-filtre,
+  .nav-date input[type='date'] {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .nav-date {
+    flex-wrap: wrap;
+  }
+
+  .legende-case,
+  .case-role,
+  .barre-jour .etat-jour {
+    white-space: normal;
+  }
+
+  .carte :is(code, dd) {
+    overflow-wrap: anywhere;
+  }
+
+  /* Un message du bandeau se lit sur toute la largeur ; ses deux commandes
+     passent dessous. Elles le serraient dans une colonne de 130 px. */
+  .msg {
+    flex-wrap: wrap;
+  }
+
+  .msg .corps {
+    flex: 1 0 calc(100% - 21px);
+    max-width: calc(100% - 21px);
   }
 
   .msg,
