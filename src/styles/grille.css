@@ -59,7 +59,9 @@ header {
   align-items: center;
   justify-content: space-between;
   border-bottom: 0.9vh solid var(--rouge);
-  padding: 0 1.5vw;
+  /* 1,6 vw partout : bandeau, tableaux, légende et météo sur les deux
+     mêmes verticales (25/12/2026). */
+  padding: 0 1.6vw;
 }
 
 .logo {
@@ -183,7 +185,7 @@ main {
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding: 0.5vh 1.2vw;
+  padding: 0.5vh 1.6vw;
   gap: 0.5vh;
   overflow: hidden;
 }
@@ -320,13 +322,16 @@ thead th .picto {
 .picto .mention {
   display: inline-block;
   vertical-align: middle;
-  padding: 0 0.35vw;
+  /* De l'air de chaque côté : « Dernières places » touchait les deux filets
+     de sa colonne et le « +10 min » au-dessus. */
+  margin-top: 0.2vh;
+  padding: 0 0.2vw;
   border-radius: 0.5vh;
   font-size: 1.25vh;
   line-height: 1.15;
   font-weight: 900;
   text-transform: uppercase;
-  letter-spacing: 0.02em;
+  letter-spacing: 0;
   white-space: nowrap;
 }
 
@@ -690,7 +695,7 @@ body {
 .badge-cache {
   position: fixed;
   top: 12.9vh;
-  right: 1vw;
+  right: 1.6vw;
   z-index: 60;
   display: none;
   background: var(--retard);
@@ -1161,7 +1166,7 @@ body.mode-horloge .badge-cache {
   }
 
   main {
-    padding: calc(0.5 * var(--u)) 1.2vw;
+    padding: calc(0.5 * var(--u)) 1.6vw;
     gap: calc(0.5 * var(--u));
   }
 

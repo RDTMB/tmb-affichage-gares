@@ -632,7 +632,9 @@ describe('supervision.css — le bouton rond, là où il a été mesuré', () =>
       const o = telephone.indexOf('{', i);
       return declarations(i < 0 ? '' : telephone.slice(o + 1, telephone.indexOf('}', o)));
     };
-    const barre = regleTel('nav.tabs .choix-theme');
+    // Le collage vaut à TOUTE largeur depuis le 25/12/2026 : la barre défile
+    // aussi sur une tablette.
+    const barre = declarations(regle('nav.tabs .choix-theme') ?? '');
     expect(barre.get('position')).toBe('sticky');
     expect(barre.get('right')).toBe('0');
     expect(barre.get('background')).toBe('var(--carte)');

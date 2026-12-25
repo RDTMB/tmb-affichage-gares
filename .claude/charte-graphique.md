@@ -62,6 +62,26 @@ changé ; ce qui suit s'y ajoute et vaut partout.
 - **Amaranth pour les noms propres** — gares, rames, titres ; Lato pour le
   reste.
 
+## Règles de mise en page (25/12/2026)
+
+Tirées des principes de mise en page d'Apple (hiérarchie, regroupement,
+alignement, marges, adaptation), pas de son style visuel.
+
+- **Une seule marge par surface.** Supervision : `--marge` (bord de page) et
+  `--bord-fiche` (bord intérieur d'une fiche), jamais une valeur au cas par
+  cas. Écran de gare 1,8 vw, grille 1,6 vw, du bandeau au pied.
+- **Les textes d'une fiche partent du même bord** : titre, note, première
+  colonne du tableau.
+- **12 px au minimum** sur la supervision et l'embed.
+- **Le mode d'emploi se replie** (`<details class="aide">`) ; une consigne à
+  suivre à chaque fois reste visible.
+- **Ce qui dépasse se voit.** Une barre qui défile s'estompe au bord ;
+  au téléphone, une ligne de réglages se replie.
+- **Zones sûres du téléphone** : les marges passent par `env(safe-area-inset-*)`
+  (encoche, barre du bas).
+
+Captures avant / après : `docs/captures/2026-12-25-mise-en-page/`.
+
 ## Ce qui fait foi
 
 - `public/logos/` — logos officiels SVG (logo rond, logo rond blanc, picto
