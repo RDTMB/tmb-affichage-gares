@@ -1813,6 +1813,15 @@ async function apresConnexion(): Promise<void> {
   // (le mode est restauré depuis `sessionStorage` AVANT ce rendu) aurait
   // affiché les rôles simulés comme s'ils étaient les siens.
   $('user-role').innerHTML = badgesRoles(rolesReels);
+  const btnRoles = $('btn-roles');
+  btnRoles.hidden = rolesReels.length < 3;
+  btnRoles.textContent = `${rolesReels.length} rôles`;
+  btnRoles.setAttribute('aria-expanded', 'false');
+  btnRoles.onclick = () =>
+    btnRoles.setAttribute(
+      'aria-expanded',
+      String(btnRoles.getAttribute('aria-expanded') !== 'true'),
+    );
   // Écouteur DÉLÉGUÉ sur le conteneur, posé une seule fois : la grille est
   // réécrite à chaque réglage, des écouteurs par case ne survivraient pas.
   brancheOngletsParRole();

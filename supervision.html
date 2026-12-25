@@ -101,6 +101,16 @@
                verticalement en poussant l'en-tête à 157 px de haut. Dans
                l'en-tête, les badges s'alignent en LIGNE, à la largeur de leur
                texte (canevas 1e). -->
+          <!-- Au téléphone, trois rôles et plus se replient derrière ce bouton
+               (supervision.css) : cinq badges élargissaient toute la page. -->
+          <button
+            type="button"
+            class="roles-repli"
+            id="btn-roles"
+            aria-expanded="false"
+            aria-controls="user-role"
+            hidden
+          ></button>
           <span class="badges-entete" id="user-role"></span>
           <button class="leger" id="btn-deconnexion">Quitter</button>
         </div>
