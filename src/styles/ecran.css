@@ -75,7 +75,10 @@ header {
   align-items: center;
   gap: 2.2vw;
   border-bottom: 0.9vh solid var(--rouge);
-  padding: 0 1.6vw;
+  /* 1,8 vw partout : logo, titres, heures, météo et bandeau « Horaires
+     théoriques » tombent sur les deux mêmes verticales (25/12/2026). Il y en
+     avait trois à gauche et trois à droite. */
+  padding: 0 1.8vw;
 }
 
 .logo {
@@ -127,6 +130,8 @@ header {
 }
 
 .heure-bloc {
+  /* Au bord droit même sous 4/3, où le profil ne pousse plus l'horloge. */
+  margin-left: auto;
   text-align: right;
 }
 
@@ -1031,7 +1036,7 @@ body {
 .badge-cache {
   position: fixed;
   top: 15.5vh;
-  right: 1vw;
+  right: 1.8vw;
   z-index: 60;
   display: none;
   background: var(--retard);
@@ -1652,5 +1657,16 @@ body.mode-horloge .badge-cache {
      de `.profil` juste au-dessus, qui ne porte que sa hauteur. */
   header .profil {
     display: none;
+  }
+  /* RIEN N'EST PLUS COUPÉ (25/12/2026). Au lieu de tronquer le nom de la gare
+     (« Nid d'Ai… ») devant « DERNIÈRES PLACES », la pastille passe dessous ;
+     et « Retard +10 min », qui sortait de l'écran en portrait, se replie. Les
+     rangées ont ici la hauteur que les colonnes n'ont pas. */
+  .corps .r-dest .dest {
+    flex-wrap: wrap;
+    row-gap: calc(0.4 * var(--u));
+  }
+  .r-statut span {
+    white-space: normal;
   }
 }
