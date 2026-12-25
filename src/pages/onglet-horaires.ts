@@ -19,6 +19,7 @@ import {
   poseIndicateur,
   retireNidDaigle,
   seTermineABellevue,
+  seTermineAMontLachat,
   supprimeRotation,
   validationEdition,
 } from '../core/edition-grille';
@@ -576,9 +577,11 @@ export function initOngletHoraires(deps: DependancesHoraires): OngletHoraires {
     const outils = `<div class="outils-correction">
         <button class="leger" data-role="ajout-rotation">+ Ajouter une rotation</button>
         ${
-          seTermineABellevue(c.grille)
-            ? '<span class="note-outil">Cette grille s’arrête à Bellevue : aucun train ne monte au Nid d’Aigle.</span>'
-            : '<button class="leger" data-role="retirer-nid">Retirer le Nid d’Aigle (grille d’hiver)</button>'
+          seTermineAMontLachat(c.grille)
+            ? '<span class="note-outil">Cette grille s’arrête à Mont Lachat : aucun train ne monte au Nid d’Aigle.</span>'
+            : seTermineABellevue(c.grille)
+              ? '<span class="note-outil">Cette grille s’arrête à Bellevue : aucun train ne monte au Nid d’Aigle.</span>'
+              : '<button class="leger" data-role="retirer-nid">Retirer le Nid d’Aigle (grille d’hiver)</button>'
         }
       </div>`;
 
