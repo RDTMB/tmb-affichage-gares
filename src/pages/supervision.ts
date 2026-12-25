@@ -51,6 +51,7 @@ import {
   horsGrille,
   LIEU_METEO_DEFAUT,
   LIEUX_METEO,
+  garesDesGrilles,
   ORDRE_GARES,
 } from '../core/types';
 import type { NatureCirculation } from '../core/types';
@@ -1080,6 +1081,7 @@ function rendreTout(): void {
   void ongletHoraires?.rendre().catch(() => {}); // liste des grilles (toutes, actives ou non)
   rendreCirculations();
   rendreCasesGares(); // noms de gares : les grilles sont chargées à ce stade
+  rendreGaresDeclaration();
   rendreSelecteurModeles();
   rendreBibliotheque();
   rendreMessages();
@@ -2132,12 +2134,13 @@ const rendBlocSection = (): void => {
   // Aperçu du DÉFAUT : l'exploitant voit ce que les écrans diront s'il
   // n'écrit rien — un écran de gare fermée n'est jamais muet.
   const defaut = messageTronconDefaut(section.gare_debut, section.gare_fin, nomDeGare);
-  const fermees = ORDRE_GARES.filter((g) => gareHorsSection(section, g)).map(nomDeGare);
+  const gares = garesDesGrilles(grilleDuJour());
+  const fermees = gares.filter((g) => gareHorsSection(section, g)).map(nomDeGare);
   $('apercu-troncon').innerHTML = complete
     ? 'Ligne entière : aucune gare fermée.'
     : `Gares fermées : <b>${echapper(fermees.join(', '))}</b>. À défaut de message saisi, leur écran affichera « ${echapper(defaut.fr)} » / « ${echapper(defaut.en)} ».`;
 
-  const bandeau = bandeauSection(section, nomDeGare);
+  const bandeau = bandeauSection(section, nomDeGare, gares);
   $('bandeau-report').style.display = bandeau === null ? 'none' : '';
   $('bandeau-report').textContent = bandeau ?? '';
 };
@@ -2632,8 +2635,8 @@ function initCirculations(): void {
     // se tait pas pour autant — `avertissementTerminusCourse()` dit ce que
     // l'écran annoncera, sans jamais bloquer.
     if (natureChoisie() === 'special') {
-      const debut = ORDRE_GARES.indexOf(section.gare_debut);
-      return ORDRE_GARES.slice(debut + 1);
+      const gares = garesDesGrilles(grilleDuJour());
+      return gares.slice(gares.indexOf(section.gare_debut) + 1);
     }
     // Borne haute = sommet du jour (pas de Nid d'Aigle en hiver), puis la
     // gare de la bascule quand elle est active.
@@ -2786,9 +2789,10 @@ function initCirculations(): void {
     // « Départ : <gare> » et non « Départ de <gare> » : « de Le Fayet » est
     // fautif, et la gare de départ varie désormais avec la section.
     $('sup-libelle-depart').textContent = `Départ : ${nomDeGare(depart)}`;
-    const ordreMontee = ORDRE_GARES.slice(
-      ORDRE_GARES.indexOf(depart),
-      ORDRE_GARES.indexOf(terminus) + 1,
+    const garesDuJour = garesDesGrilles(grille);
+    const ordreMontee = garesDuJour.slice(
+      garesDuJour.indexOf(depart),
+      garesDuJour.indexOf(terminus) + 1,
     );
     const ordreDescente = [...ordreMontee].reverse();
     // Les dessertes suivent « express », montée ET descente. La case n'existe
@@ -2851,6 +2855,7 @@ function initCirculations(): void {
       gareFin: section.gare_fin,
       gareBascule: gareDeBascule(jour?.terminus_bellevue),
       nomGare: nomDeGare,
+      gares: garesDuJour,
     });
     avert.textContent = message ?? '';
     avert.hidden = message === null;
@@ -3774,7 +3779,13 @@ function libelleCible(m: Message): string {
 }
 
 function nomDeGare(id: string): string {
-  return grilles[0]?.gares.find((g) => g.id === id)?.nom ?? id;
+  // Toutes les grilles, pas la première : Mont Lachat n'est que dans celles
+  // qui le desservent.
+  for (const grille of grilles) {
+    const gare = grille.gares.find((g) => g.id === id);
+    if (gare) return gare.nom;
+  }
+  return id;
 }
 
 // ---------------------------------------------------------------------------
@@ -4200,10 +4211,22 @@ function rendreCasesGares(): void {
       (i) => i.value,
     ),
   );
-  $('msg-gares').innerHTML = ORDRE_GARES.map(
-    (g) =>
-      `<label><input type="checkbox" value="${g}" ${cochees.has(g) ? 'checked' : ''} /> ${echapper(nomDeGare(g))}</label>`,
-  ).join('');
+  $('msg-gares').innerHTML = garesDesGrilles(...grilles)
+    .map(
+      (g) =>
+        `<label><input type="checkbox" value="${g}" ${cochees.has(g) ? 'checked' : ''} /> ${echapper(nomDeGare(g))}</label>`,
+    )
+    .join('');
+}
+
+/** Gares où déclarer un poste (onglet Écrans) ; le choix en cours est conservé. */
+function rendreGaresDeclaration(): void {
+  const selGare = $('decl-gare') as HTMLSelectElement;
+  const choisie = selGare.value;
+  selGare.innerHTML = garesDesGrilles(...grilles)
+    .map((g) => `<option value="${g}">${echapper(nomDeGare(g))}</option>`)
+    .join('');
+  if (choisie) selGare.value = choisie;
 }
 
 /** Sélecteur « Modèle… » du formulaire (modèles actifs, groupés par catégorie). */
@@ -4378,12 +4401,14 @@ function rendreMedias(): void {
         <div class="ligne media-gares" style="margin-top:6px">
           Gares :
           <label><input type="checkbox" data-gare-toutes="${m.id}" ${m.gares?.length ? '' : 'checked'} /> toutes</label>
-          ${ORDRE_GARES.map(
-            (g) =>
-              `<label><input type="checkbox" data-gare="${m.id}" value="${g}" ${
-                m.gares?.includes(g) ? 'checked' : ''
-              } /> ${echapper(nomDeGare(g))}</label>`,
-          ).join('')}
+          ${garesDesGrilles(...grilles)
+            .map(
+              (g) =>
+                `<label><input type="checkbox" data-gare="${m.id}" value="${g}" ${
+                  m.gares?.includes(g) ? 'checked' : ''
+                } /> ${echapper(nomDeGare(g))}</label>`,
+            )
+            .join('')}
         </div>
       </div>
     </div>`,
@@ -4754,9 +4779,7 @@ function initEcrans(): void {
   const selGare = $('decl-gare') as HTMLSelectElement;
   const selType = $('decl-type') as HTMLSelectElement;
   const numero = $('decl-numero') as HTMLInputElement;
-  selGare.innerHTML = ORDRE_GARES.map(
-    (g) => `<option value="${g}">${echapper(nomDeGare(g))}</option>`,
-  ).join('');
+  rendreGaresDeclaration();
 
   const idPropose = (): string =>
     identifiantEcranDeclare(

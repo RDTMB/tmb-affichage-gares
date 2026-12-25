@@ -13,7 +13,7 @@
 // l'application : le fichier exporté ne peut pas les réinventer, et le dit en
 // bas de feuille.
 import {
-  GARES_LIGNE,
+  garesDeGrille,
   lettreColonne,
   nomGare,
   type Cellule,
@@ -197,11 +197,13 @@ export function cellulesGrille(g: Grille, options: OptionsExport = {}): FeuilleC
   lignes.push(titre);
 
   const sousTitre = ligneVide(largeur);
-  const sommet = [...g.montees, ...g.descentes].some((t) =>
-    t.passages.some((p) => p.gare === 'nid-daigle'),
-  )
+  const dessert = (gare: GareId): boolean =>
+    [...g.montees, ...g.descentes].some((t) => t.passages.some((p) => p.gare === gare));
+  const sommet = dessert('nid-daigle')
     ? "LE NID D'AIGLE"
-    : 'BELLEVUE';
+    : dessert('mont-lachat')
+      ? 'MONT LACHAT'
+      : 'BELLEVUE';
   sousTitre[0] = `LE FAYET <> ${sommet}`;
   sousTitre[lettre] = 'LEGENDE';
   lignes.push(sousTitre, ligneVide(largeur));
@@ -286,18 +288,21 @@ export function problemesExport(g: Grille): string[] {
  * paraîtrait simplement avoir perdu une gare.
  */
 export function notesBasDeFeuille(g: Grille): string[] {
-  const notes = [
-    'Halte de service de Mont Lachat : non desservie par les voyageurs, ses heures ne figurent pas dans ce document.',
-  ];
-  const gares = GARES_LIGNE.filter((gare) =>
+  const gares = garesDeGrille(true).filter((gare) =>
     [...g.montees, ...g.descentes].some((t) => t.passages.some((p) => p.gare === gare.id)),
   );
   const sommet = gares[gares.length - 1];
+  const auLachat = sommet?.id === 'mont-lachat';
+  const notes = auLachat
+    ? []
+    : [
+        'Halte de service de Mont Lachat : non desservie par les voyageurs, ses heures ne figurent pas dans ce document.',
+      ];
   if (sommet && sommet.id !== 'nid-daigle') {
     notes.push(`Cette grille s'arrête à ${sommet.nom} : aucun train ne monte au Nid d'Aigle.`);
   }
   notes.push(
-    "ATTENTION : En cas de mauvaises conditions météorologiques (vent fort et/ou risque élevé d'orages), le tronçon Bellevue - Nid d'Aigle est susceptible de fermer pour des raisons de sécurité.",
+    `ATTENTION : En cas de mauvaises conditions météorologiques (vent fort et/ou risque élevé d'orages), le tronçon Bellevue - ${auLachat ? 'Mont Lachat' : "Nid d'Aigle"} est susceptible de fermer pour des raisons de sécurité.`,
   );
   return notes;
 }

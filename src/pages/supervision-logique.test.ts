@@ -445,6 +445,7 @@ describe('bandeauSection : signalé seulement quand la ligne est restreinte', ()
       motivon: 'Motivon',
       'col-de-voza': 'Col de Voza',
       bellevue: 'Bellevue',
+      'mont-lachat': 'Mont Lachat',
       'nid-daigle': "Nid d'Aigle",
     })[g] ?? g;
 

@@ -45,7 +45,7 @@ import {
 import type { FermetureGare } from '../core/horaires';
 import { vitesseTickerEffective } from '../core/ticker';
 import { paramsValides } from '../core/params';
-import { courseFermee, horsGrille, ORDRE_GARES } from '../core/types';
+import { courseFermee, GARES_ORDINAIRES, horsGrille, ORDRE_GARES } from '../core/types';
 import type {
   Affluence,
   FinDeService,
@@ -865,7 +865,7 @@ function rendre(gare: GareId): void {
 
 async function demarre(): Promise<void> {
   if (!gareParam || !(ORDRE_GARES as readonly string[]).includes(gareParam)) {
-    const liste = ORDRE_GARES.map((g) => `<code>${g}</code>`).join(' · ');
+    const liste = GARES_ORDINAIRES.map((g) => `<code>${g}</code>`).join(' · ');
     afficheErreur(
       'Écran non configuré / Screen not configured',
       `Le paramètre <code>?gare=</code> est manquant ou inconnu. / The <code>?gare=</code> parameter is missing or unknown.<br><br>Gares valides / valid stations : ${liste}<br><br>Exemple / example : <code>ecran.html?gare=saint-gervais</code>`,

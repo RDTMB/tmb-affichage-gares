@@ -42,7 +42,13 @@ import type {
   TrainJour,
   TrainRoulement,
 } from './types';
-import { EQUIPES_CONSIGNES, LIGNES_EQUIPAGE, ORDRE_GARES, horsGrille } from './types';
+import {
+  EQUIPES_CONSIGNES,
+  LIGNES_EQUIPAGE,
+  ORDRE_GARES,
+  garesDesGrilles,
+  horsGrille,
+} from './types';
 
 /** Noms des gares tels que le bulletin papier les écrit. */
 export const NOM_GARE_BULLETIN: Record<GareId, string> = {
@@ -51,6 +57,7 @@ export const NOM_GARE_BULLETIN: Record<GareId, string> = {
   motivon: 'Motivon',
   'col-de-voza': 'Col de Voza',
   bellevue: 'Bellevue',
+  'mont-lachat': 'Mont Lachat',
   'nid-daigle': 'Nid d’Aigle',
 };
 
@@ -61,6 +68,7 @@ const GARE_AVEC_PREPOSITION: Record<GareId, string> = {
   motivon: 'à Motivon',
   'col-de-voza': 'au Col de Voza',
   bellevue: 'à Bellevue',
+  'mont-lachat': 'au Mont Lachat',
   'nid-daigle': 'au Nid d’Aigle',
 };
 
@@ -226,10 +234,12 @@ export function texteB(grille: Grille, jour: Jour, suivants: readonly Jour[]): s
   // Gares fermées : hors de la section, jusqu'au sommet de la grille.
   const { debut, fin } = sectionDuJour(jour);
   const rangSommet = ORDRE_GARES.indexOf(sommet);
-  const fermees = ORDRE_GARES.filter(
-    (_g, rang) =>
-      rang <= rangSommet && (rang < ORDRE_GARES.indexOf(debut) || rang > ORDRE_GARES.indexOf(fin)),
-  );
+  const fermees = garesDesGrilles(grille).filter((g) => {
+    const rang = ORDRE_GARES.indexOf(g);
+    return (
+      rang <= rangSommet && (rang < ORDRE_GARES.indexOf(debut) || rang > ORDRE_GARES.indexOf(fin))
+    );
+  });
   const parFin = new Map<string, string[]>();
   for (const g of fermees) {
     const cle = finDeFermeture(jour.date, g, suivants) ?? '';

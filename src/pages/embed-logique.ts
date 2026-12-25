@@ -37,7 +37,7 @@ import {
 import { MESSAGE_NEUTRE, messageSansHoraires } from '../core/periodes-exploitation';
 import { saisonDepuisPeriodes } from '../core/saison';
 import { garesSautees } from '../core/train-sup';
-import { courseFermee, horsGrille, ORDRE_GARES } from '../core/types';
+import { courseFermee, garesDesGrilles, horsGrille, ORDRE_GARES } from '../core/types';
 import type {
   Affluence,
   GareId,
@@ -259,7 +259,7 @@ export function ongletsGares(grille: Grille, jour: Jour, maintenant_s: number): 
     return gareNonDesservie(grille, jour.date, id) ? raisonNonDesservie(grille, id) : null;
   };
   const altitude = (id: GareId): number => grille.gares.find((g) => g.id === id)?.altitude_m ?? 0;
-  return ORDRE_GARES.map((id) => ({
+  return garesDesGrilles(grille).map((id) => ({
     id,
     nom: nomGare(id),
     altitude_m: altitude(id),
