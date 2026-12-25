@@ -53,6 +53,12 @@ changé ; ce qui suit s'y ajoute et vaut partout.
   son propre tracé, qui sert de sélecteur de gare. Ne pas en inventer un
   troisième. Ce qu'il MONTRE est une règle d'affichage :
   `.claude/regles-affichage.md`.
+- **Le graphique de la journée** (`src/pages/graphique-journee.ts`,
+  supervision seulement) n'est pas un profil : heures en largeur, gares en
+  hauteur, un trait par train. Couleur du trait = la rame (Marguerite : cœur
+  blanc bordé de rouge, comme sa pastille) ; pointillé gris = supprimé ;
+  tirets = sans voyageurs ; ambre = retard. Position ESTIMÉE, et la page
+  l'écrit à côté du dessin.
 - **L'altitude est un chiffre accolé au nom** (« Saint-Gervais 786 m »),
   jamais une étiquette « ALTITUDE ».
 - **Bas de casse** pour les titres, en-têtes et intitulés. Pas de capitales

@@ -484,6 +484,23 @@
               tel quel sur le badge de l'écran de gare : il doit y tenir.
             </div>
           </div>
+          <!-- LA JOURNÉE D'UN COUP D'ŒIL (25/12/2026) : un trait par train, rendu
+               par src/pages/graphique-journee.ts. Repliable, et le choix est
+               retenu sur le poste. -->
+          <details class="graphique-jour" id="graphique-jour" open hidden>
+            <summary>
+              La journée d'un coup d'œil <span class="gj-etat" data-gj="etat"></span>
+            </summary>
+            <div class="gj-legende" data-gj="legende"></div>
+            <div class="gj-cadre" data-gj="cadre">
+              <div data-gj="gares"></div>
+              <div class="gj-defile" data-gj="trace"></div>
+            </div>
+            <p class="gj-note">
+              Positions <b>estimées</b> d'après l'horaire et les retards déclarés. Ce n'est pas un
+              suivi GPS.
+            </p>
+          </details>
           <h2>
             Circulations <span class="sous" id="sous-titre-jour"></span>
             <div class="actions">
