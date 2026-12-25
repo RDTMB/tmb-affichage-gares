@@ -150,6 +150,14 @@ Voisins : `.claude/regles-affichage.md` (ce que l'écran en fait),
   - SEULES les métadonnées (nom, dates de validité, commentaire) se modifient
     EN PLACE, par « Modifier » — prolonger une saison d'une semaine ne change
     aucune heure, et remplacer la grille pour ça serait disproportionné
+- **Mont Lachat** : halte de service, invisible partout. UNE exception, et elle
+  se lit sur la GRILLE, jamais sur une date ni un réglage : la feuille porte
+  des heures à Mont Lachat et AUCUNE au Nid d'Aigle (`lachatDesservi()`,
+  import). Il entre alors dans `grille.gares`, et tout suit comme Bellevue en
+  hiver : sommet, écrans, embed, profil, graphique, bulletin, export. En base,
+  rien de neuf : `terminus` et `gare_fin` restent `'nid-daigle'` (« non
+  limité », « jusqu'en haut »), et on ne limite pas un train À Mont Lachat.
+  Un express s'y arrêtant est refusé (règle non donnée par l'exploitant)
 - **Rotation** : la rame d'une montée assure la descente suivante (ex.
   T1 07:00 → arrivée 08:05:30 → repart T2 08:13:30).
 - **Attribution des rames = MACHINES DU JOUR + « PREMIÈRE REVENUE AU

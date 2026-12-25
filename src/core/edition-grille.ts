@@ -269,7 +269,17 @@ export function supprimeRotation(g: Grille, numeroMontee: number): Grille {
 /** La grille se termine-t-elle à Bellevue (hiver) : aucun train ne passe au Nid d'Aigle ? */
 export function seTermineABellevue(g: Grille): boolean {
   const tous = [...g.montees, ...g.descentes];
-  return tous.length > 0 && tous.every((t) => t.passages.every((p) => p.gare !== 'nid-daigle'));
+  return (
+    tous.length > 0 &&
+    tous.every((t) => t.passages.every((p) => p.gare !== 'nid-daigle' && p.gare !== 'mont-lachat'))
+  );
+}
+
+/** La grille a-t-elle Mont Lachat pour terminus (`garesDeGrille`) ? */
+export function seTermineAMontLachat(g: Grille): boolean {
+  return [...g.montees, ...g.descentes].some((t) =>
+    t.passages.some((p) => p.gare === 'mont-lachat'),
+  );
 }
 
 /**

@@ -94,6 +94,23 @@ export const GARES_LIGNE: readonly GareGrille[] = [
   { id: 'nid-daigle', nom: "Nid d'Aigle", altitude_m: 2412 },
 ];
 
+/**
+ * Mont Lachat : halte de service, donc hors de `GARES_LIGNE`. Altitude : dossier
+ * de presse du Département de la Haute-Savoie, juin 2026 (liste des gares).
+ */
+export const GARE_MONT_LACHAT: GareGrille = {
+  id: 'mont-lachat',
+  nom: 'Mont Lachat',
+  altitude_m: 2074,
+};
+
+/** Gares d'une grille : celles de la ligne, avec Mont Lachat à sa place s'il est desservi. */
+export function garesDeGrille(avecLachat: boolean): GareGrille[] {
+  return GARES_LIGNE.flatMap((g) =>
+    avecLachat && g.id === 'nid-daigle' ? [{ ...GARE_MONT_LACHAT }, { ...g }] : [{ ...g }],
+  );
+}
+
 /** Repli du moteur si une arrivée manque (docs/01 §2.1). */
 export const ARRET_INTERMEDIAIRE_S = 60;
 
@@ -106,6 +123,13 @@ export const REGLES_GRILLE: Readonly<Record<string, string>> = {
   'mont-lachat':
     'halte de SERVICE non desservie : volontairement absente des grilles et des écrans',
 };
+
+/** Règles écrites dans une grille : la note sur la halte de service n'y est que si elle est vraie. */
+function reglesDeGrille(avecLachat: boolean): Record<string, string> {
+  const regles: Record<string, string> = { ...REGLES_GRILLE };
+  if (avecLachat) delete regles['mont-lachat'];
+  return regles;
+}
 
 /**
  * Durées d'arrêt habituelles, par sens (contrôle → avertissement si
@@ -128,8 +152,8 @@ const MOTS_CLES_GARES: ReadonlyArray<[RegExp, GareId]> = [
   [/aigle/, 'nid-daigle'],
 ];
 
-/** Halte de service : lue puis ignorée. */
-const GARES_IGNOREES: readonly RegExp[] = [/lachat/];
+/** Halte de service : lue puis ignorée, SAUF si elle est le terminus (`lachatDesservi`). */
+const MOTIF_LACHAT = /lachat/;
 
 const TITRE_MONTEES = 'horaires des montees';
 const TITRE_DESCENTES = 'horaires des descentes';
@@ -191,6 +215,7 @@ function estVide(v: Cellule | undefined): boolean {
 }
 
 export function nomGare(id: GareId): string {
+  if (id === GARE_MONT_LACHAT.id) return GARE_MONT_LACHAT.nom;
   return GARES_LIGNE.find((g) => g.id === id)?.nom ?? id;
 }
 
@@ -361,7 +386,17 @@ export function parseFeuille(feuille: FeuilleCellules): ResultatFeuille {
     return { nom, titre, miseAJour, periodesProposees, grille: null, erreurs, avertissements };
   }
 
-  const ctx = { feuille: nom, lignes, erreurs, avertissements };
+  const avecLachat = lachatDesservi(lignes);
+  if (avecLachat) {
+    avertissements.push(
+      probleme(
+        'avertissement',
+        'Aucune heure au Nid d’Aigle : Mont Lachat est lu comme le terminus de cette grille, et sera affiché aux voyageurs',
+        { feuille: nom },
+      ),
+    );
+  }
+  const ctx = { feuille: nom, lignes, erreurs, avertissements, avecLachat };
   const montees = lireBloc(
     ctx,
     iMontees,
@@ -381,9 +416,9 @@ export function parseFeuille(feuille: FeuilleCellules): ResultatFeuille {
     libelle: nom,
     source: miseAJour ? `Mise à jour du ${miseAJour}` : undefined,
     periodes: periodesProposees,
-    gares: GARES_LIGNE.map((g) => ({ ...g })),
+    gares: garesDeGrille(avecLachat),
     arret_intermediaire_s: ARRET_INTERMEDIAIRE_S,
-    regles: { ...REGLES_GRILLE },
+    regles: reglesDeGrille(avecLachat),
     montees,
     descentes,
   };
@@ -411,6 +446,8 @@ interface ContexteFeuille {
   lignes: Cellule[][];
   erreurs: Probleme[];
   avertissements: Probleme[];
+  /** Mont Lachat est le terminus de cette feuille (`lachatDesservi`). */
+  avecLachat: boolean;
 }
 
 interface ColonneTrain {
@@ -426,10 +463,31 @@ interface LectureCellule {
 
 type EtatGare = GareId | 'ignoree' | 'inconnue' | null;
 
-function resoudGare(texteNormalise: string): EtatGare {
-  if (GARES_IGNOREES.some((m) => m.test(texteNormalise))) return 'ignoree';
+function resoudGare(texteNormalise: string, avecLachat: boolean): EtatGare {
+  if (MOTIF_LACHAT.test(texteNormalise)) return avecLachat ? 'mont-lachat' : 'ignoree';
   for (const [motif, id] of MOTS_CLES_GARES) if (motif.test(texteNormalise)) return id;
   return 'inconnue';
+}
+
+/**
+ * Mont Lachat est-il DESSERVI par cette feuille ? Oui dans un seul cas : il
+ * porte des heures et le Nid d'Aigle n'en porte aucune — la ligne s'arrête là.
+ * Le document d'exploitation donne aussi ses heures quand les trains montent
+ * plus haut : ce n'est alors qu'une halte de service, ignorée comme toujours.
+ */
+function lachatDesservi(lignes: Cellule[][]): boolean {
+  let gare: 'lachat' | 'nid' | null = null;
+  let lachat = false;
+  for (const ligne of lignes) {
+    if (!estLigneDeGare(ligne)) continue;
+    const nom = normalise(ligne[0]);
+    if (nom) gare = MOTIF_LACHAT.test(nom) ? 'lachat' : /aigle/.test(nom) ? 'nid' : null;
+    if (gare === null) continue;
+    if (!ligne.slice(2).some((v) => interpreteHeure(v).type === 'heure')) continue;
+    if (gare === 'nid') return false;
+    lachat = true;
+  }
+  return lachat;
 }
 
 function estLigneDeGare(ligne: Cellule[]): boolean {
@@ -548,7 +606,7 @@ function lireBloc(ctx: ContexteFeuille, debut: number, fin: number, sens: Sens):
 
     if (b === 'a' || b === 'd') {
       if (a) {
-        gareCourante = resoudGare(a);
+        gareCourante = resoudGare(a, ctx.avecLachat);
         if (gareCourante === 'inconnue') {
           erreurs.push(
             probleme(
@@ -931,7 +989,11 @@ function valideTrain(
   const min = Math.min(...indices);
   const max = Math.max(...indices);
   const present = new Set(passages.map((p) => p.gare));
-  const sautees = ORDRE_GARES.filter((g, i) => i > min && i < max && !present.has(g));
+  // Mont Lachat n'est jamais une gare « sautée » : quand les trains montent
+  // plus haut, c'est une halte de service qu'aucune grille ne mentionne.
+  const sautees = ORDRE_GARES.filter(
+    (g, i) => i > min && i < max && g !== 'mont-lachat' && !present.has(g),
+  );
   const sauteVoza = sautees.includes('col-de-voza');
   const sauteBellevue = sautees.includes('bellevue');
   if (train.express && (present.has('col-de-voza') || present.has('bellevue'))) {

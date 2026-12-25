@@ -63,7 +63,10 @@ ouvrir par principe coûte plus que tout le reste réuni.
   (les secondes des horaires officiels — ex. 07:27:30 — sont tronquées à
   l'affichage mais conservées dans les calculs).
 - Gares (ordre de la ligne) : `le-fayet`, `saint-gervais`, `motivon`,
-  `col-de-voza`, `bellevue`, `nid-daigle`.
+  `col-de-voza`, `bellevue`, `nid-daigle`. `mont-lachat`, entre les deux
+  dernières, est une halte de service : invisible, sauf dans une grille dont
+  elle est le terminus. Une liste de gares à LIRE passe par
+  `garesDesGrilles()`, jamais par `ORDRE_GARES` brut.
 - Toute logique horaire vit dans `src/core/horaires.ts`, PURE et testée
   (Vitest) ; l'heure y est toujours injectée (jamais `Date.now()` dans
   `src/core/`) pour permettre l'heure simulée `?simule=HH:MM[:SS]`

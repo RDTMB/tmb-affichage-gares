@@ -103,7 +103,8 @@ drapeaux `express`, `facultatif`, `velos`. `arret_intermediaire_s` (60 s)
 ne sert que de REPLI si une arrivée manque dans le document. La halte de
 SERVICE de Mont Lachat (entre Bellevue et le Nid d'Aigle) n'est pas
 desservie : lue puis ignorée à l'import, elle ne doit JAMAIS apparaître sur
-les écrans.
+les écrans, sauf dans une grille dont elle est le terminus (aucune heure au
+Nid d'Aigle).
 
 **Priorité entre grilles** (règle unique, `serviceActif()`) : une grille ne
 s'applique qu'à ses périodes ; seules les grilles ACTIVES comptent ; si deux
