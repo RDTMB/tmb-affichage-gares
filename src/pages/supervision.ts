@@ -134,6 +134,7 @@ import {
   type GesteMachines,
   type VueChoixMachines,
 } from './choix-machines';
+import { brancheGraphique } from './graphique-journee';
 import { poseMarquePreversion } from './preversion';
 import nouveautes from 'virtual:nouveautes';
 import { libelleVersion, lireVersionApp } from '../core/version';
@@ -2255,6 +2256,7 @@ function gesteMachinesCirculations(g: GesteMachines | 'recalcule'): void {
 function rendreCirculations(): void {
   const grille = grilleDuJour();
   if (!grille || !jour) return;
+  rendreGraphique();
   majBarresDate();
   const dateAffichee = new Date(`${dateSel}T12:00:00`).toLocaleDateString('fr-FR', {
     weekday: 'long',
@@ -2458,7 +2460,20 @@ function stageCirculationEtRafraichit(c: Circulation, detail: string): void {
   rendreCirculations();
 }
 
+/** Le graphique de la journée ; branché par `initCirculations()`. */
+let rendreGraphique: () => void = () => {};
+
 function initCirculations(): void {
+  rendreGraphique = brancheGraphique($('graphique-jour') as HTMLDetailsElement, () => {
+    const grille = grilleDuJour();
+    if (!grille || !jour || jour.date !== dateSel || jour.hors_saison === true) return null;
+    return {
+      grille,
+      jour,
+      machines: params?.machines ?? [],
+      maintenant_s: dateSel === dateISO(0) ? maintenantS() : null,
+    };
+  });
   brancheBarreDate('');
   brancheChoixMachines($('bloc-machines'), {
     geste: (g) => gesteMachinesCirculations(g),
