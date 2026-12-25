@@ -141,6 +141,18 @@ function dureeCacheMs(): number {
   return dureeCacheMinutes(url.get('cache'), params?.duree_cache_min) * 60_000;
 }
 
+/**
+ * À l'ouverture, la grille montre le premier train qui n'est PAS passé, calé
+ * contre la colonne des gares : au téléphone, trois colonnes tiennent, et
+ * c'étaient toujours celles du matin. Les trains passés restent à gauche.
+ */
+function departDefilement(cadre: HTMLElement): number {
+  const colonne = cadre.querySelector<HTMLElement>('thead th:not(.col-gare):not(.passe)');
+  const gares = cadre.querySelector<HTMLElement>('thead th.col-gare');
+  if (!colonne || !gares) return 0;
+  return colonne.offsetLeft - gares.offsetWidth;
+}
+
 function rendre(): void {
   // Passage de minuit — ET premier recalage : une horloge visiteur décalée
   // d'un jour a chargé la mauvaise journée ; dès que la première réponse a
@@ -170,6 +182,10 @@ function rendre(): void {
   const focus = document.activeElement as HTMLElement | null;
   const cleFocus = focus?.dataset.gare ?? focus?.dataset.inactif ?? null;
 
+  // La grille complète défile de côté dans son cadre. Le re-rendu la ramenait
+  // au premier train toutes les dix secondes, sous le doigt du visiteur.
+  const defilements = [...conteneur.querySelectorAll('.defile')].map((d) => d.scrollLeft);
+
   conteneur.innerHTML = rendEmbed({
     etat,
     grille,
@@ -190,6 +206,10 @@ function rendre(): void {
     badge: badge.visible ? badge.texte : '',
     simulation,
     urlInfos,
+  });
+
+  conteneur.querySelectorAll<HTMLElement>('.defile').forEach((cadre, i) => {
+    cadre.scrollLeft = defilements[i] ?? departDefilement(cadre);
   });
 
   animateur.apres(conteneur, heure.maintenantS());

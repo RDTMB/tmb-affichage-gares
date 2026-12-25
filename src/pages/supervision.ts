@@ -1154,7 +1154,7 @@ const VERSION = lireVersionApp(__VERSION_APP__);
  */
 function rendreVersion(): void {
   const entete = $('version-entete');
-  entete.textContent = ` · ${libelleVersion(VERSION)}`;
+  entete.textContent = libelleVersion(VERSION);
   const ouvrir = (): void => {
     if (!entete.classList.contains('cliquable')) return;
     document.querySelector<HTMLButtonElement>('nav.tabs button[data-t="version"]')?.click();
@@ -1755,6 +1755,21 @@ async function ouvreBulletin(): Promise<void> {
   }
 }
 
+/**
+ * Amène l'onglet choisi au milieu de la barre quand elle défile (tablette,
+ * téléphone) : sans cela, on lisait « Journal » dans la page avec
+ * « Circulations » seul visible dans la barre. `scrollLeft` et non
+ * `scrollIntoView`, qui ferait aussi bouger la page.
+ */
+function centreOngletActif(): void {
+  const barre = $('tabs');
+  const actif = barre.querySelector<HTMLElement>('button[data-t].on');
+  if (!actif || barre.scrollWidth <= barre.clientWidth) return;
+  const b = barre.getBoundingClientRect();
+  const o = actif.getBoundingClientRect();
+  barre.scrollLeft += o.left + o.width / 2 - (b.left + b.width / 2);
+}
+
 function initOnglets(): void {
   // `[data-t]` : le bouton rond du thème vit AUSSI dans la barre, et n'est
   // pas un onglet — ni ce clic ni la visibilité par rôle ne le concernent.
@@ -1764,6 +1779,7 @@ function initOnglets(): void {
       document.querySelectorAll('.onglet').forEach((x) => x.classList.remove('on'));
       b.classList.add('on');
       $(`t-${b.dataset.t}`).classList.add('on');
+      centreOngletActif();
       // Un élément d'onglet masqué a une largeur nulle : l'aperçu du bandeau
       // doit être remesuré une fois l'onglet réellement affiché.
       // L'aperçu ET la sonde vivent dans l'onglet BANDEAU (`t-bandeau`), pas
