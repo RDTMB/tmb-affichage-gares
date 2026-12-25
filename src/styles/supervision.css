@@ -1135,6 +1135,226 @@ input[type='color'] {
   display: none;
 }
 
+/* LA JOURNÉE D'UN COUP D'ŒIL (25/12/2026) — graphique des trains, rendu par
+   src/pages/graphique-journee.ts. La couleur d'un trait est celle de sa rame
+   (attribut `stroke`, jamais ici : une règle de feuille l'emporterait) ; tout
+   le reste est neutre, sauf l'ambre du retard. */
+.graphique-jour {
+  padding: 12px var(--bord-fiche);
+  border-bottom: 1px solid var(--bord);
+}
+
+.graphique-jour[hidden] {
+  display: none;
+}
+
+.graphique-jour > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-family: 'Amaranth', 'Lato', sans-serif;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--titre);
+  cursor: pointer;
+  list-style: none;
+}
+
+.graphique-jour > summary::-webkit-details-marker {
+  display: none;
+}
+
+.graphique-jour > summary::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+
+.graphique-jour[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.gj-etat {
+  font-family: 'Lato', sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--sec);
+}
+
+.gj-legende {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 8px 0 10px;
+  font-size: 13px;
+}
+
+.gj-cle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.gj-puce {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  outline: 1px solid var(--anneau-rame);
+}
+
+.gj-echantillon {
+  width: 24px;
+  border-top: 3px dotted var(--sec);
+}
+
+.gj-echantillon.a-vide {
+  border-top-style: dashed;
+}
+
+.gj-cadre {
+  display: flex;
+}
+
+.gj-cadre svg {
+  display: block;
+}
+
+.gj-defile {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.gj-cadre text {
+  font-family: 'Lato', 'Segoe UI', Arial, sans-serif;
+  font-size: 12px;
+  fill: var(--texte);
+  font-variant-numeric: tabular-nums;
+}
+
+.gj-cadre .gj-gare {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.gj-cadre .gj-axe {
+  fill: var(--sec);
+}
+
+.gj-heure {
+  stroke: var(--filet);
+}
+
+.gj-ligne {
+  stroke: var(--bord);
+}
+
+.gj-train path {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.gj-trait {
+  stroke-width: 3;
+}
+
+/* Bordure claire en thème sombre seulement : Marie et Jeanne y passent sous
+   le contraste de 3:1 (tokens.css). */
+.gj-lisere {
+  stroke: var(--anneau-rame);
+  stroke-width: 4.5;
+}
+
+/* Le trait cerclé (Marguerite) : un peu plus large, sinon son cœur disparaît. */
+.gj-train .gj-trait.cercle {
+  stroke-width: 4.4;
+}
+
+.gj-coeur {
+  stroke-width: 1.8;
+}
+
+.gj-train.en-cours .gj-trait,
+.gj-train.en-cours .gj-trait.cercle {
+  stroke-width: 5.6;
+}
+
+.gj-train.en-cours .gj-lisere {
+  stroke-width: 7;
+}
+
+.gj-train.en-cours .gj-coeur {
+  stroke-width: 2.6;
+}
+
+.gj-train.supprime .gj-trait {
+  stroke: var(--sec);
+  stroke-dasharray: 0.1 6;
+}
+
+.gj-train.a-vide path:not(.gj-prise) {
+  stroke-dasharray: 9 7;
+  stroke-linecap: butt;
+}
+
+.gj-train.passe,
+.gj-cadre .gj-numero.passe {
+  opacity: 0.4;
+}
+
+/* Zone de survol, plus large que le trait. */
+.gj-train .gj-prise {
+  stroke: transparent;
+  stroke-width: 14;
+}
+
+.gj-cadre .gj-numero {
+  font-size: 13px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: var(--carte);
+  stroke-width: 3px;
+}
+
+.gj-cadre .gj-numero.supprime {
+  font-weight: 400;
+  fill: var(--sec);
+}
+
+.gj-retard {
+  fill: var(--retard);
+}
+
+.gj-maintenant {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.gj-etiquette {
+  fill: var(--accent);
+}
+
+.gj-cadre .gj-etiquette-heure {
+  font-size: 13px;
+  font-weight: 700;
+  fill: var(--sur-accent);
+}
+
+.gj-machine {
+  stroke-width: 2.5;
+}
+
+.gj-note {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--sec);
+}
+
 /* Rubrique C du bulletin : aligné sur le corps des rubriques. */
 .bj-machines {
   padding: 0 var(--bord-fiche);
@@ -4185,6 +4405,10 @@ td.cell-sens > .sens-groupe {
   }
 
   .aide > summary {
+    min-height: 44px;
+  }
+
+  .graphique-jour > summary {
     min-height: 44px;
   }
 
