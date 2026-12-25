@@ -34,6 +34,7 @@ const NOMS: Record<GareId, string> = {
   motivon: 'Motivon',
   'col-de-voza': 'Col de Voza',
   bellevue: 'Bellevue',
+  'mont-lachat': 'Mont Lachat',
   'nid-daigle': "Nid d'Aigle",
 };
 const nomGare = (g: GareId): string => NOMS[g] ?? g;

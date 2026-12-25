@@ -82,6 +82,14 @@ function estTrain(v: unknown): v is TrainGrille {
   );
 }
 
+/** Un train ne passe à Mont Lachat que si la grille le compte parmi ses gares. */
+function lachatCoherent(g: Grille): boolean {
+  if (g.gares.some((x) => x.id === 'mont-lachat')) return true;
+  return [...g.montees, ...g.descentes].every((t) =>
+    t.passages.every((p) => p.gare !== 'mont-lachat'),
+  );
+}
+
 /** Le contenu a-t-il la forme d'une grille exploitable par le moteur ? */
 export function contenuGrilleValide(contenu: unknown): contenu is Grille {
   return (
@@ -91,7 +99,10 @@ export function contenuGrilleValide(contenu: unknown): contenu is Grille {
     Array.isArray(contenu.descentes) &&
     contenu.descentes.every(estTrain) &&
     Array.isArray(contenu.gares) &&
-    contenu.gares.every((g) => estObjet(g) && typeof g.id === 'string' && typeof g.nom === 'string')
+    contenu.gares.every(
+      (g) => estObjet(g) && typeof g.id === 'string' && typeof g.nom === 'string',
+    ) &&
+    lachatCoherent(contenu as unknown as Grille)
   );
 }
 
