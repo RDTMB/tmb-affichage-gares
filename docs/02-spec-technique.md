@@ -856,6 +856,28 @@ Trois choix méritent leur raison :
 Mise en place : `supabase/migrations/2026-09-alerte-ecrans.sql`, qui commence
 par la mesure des extensions disponibles et finit par sa recette.
 
+### Bulletin et planning au SharePoint (`liaison-sharepoint`)
+
+`pg_cron` appelle l'Edge Function toutes les quinze minutes (docs/01, « Liaison
+avec le SharePoint »). Elle range les bulletins verrouillés et écrit les écarts
+d'équipage dans `planning_ecarts` ; elle n'écrit JAMAIS `planning_affectations`.
+
+- **Mêmes règles que la supervision** : `src/liaison/coeur.ts` assemble les
+  modules de `src/core` (Word, lecture du planning) et `npm run liaison` le
+  compile en `supabase/functions/liaison-sharepoint/coeur.js`.
+  `src/liaison/coeur.test.ts` échoue si ce fichier est en retard.
+- **Accès Microsoft** : une application Entra ID, permission
+  `Files.SelectedOperations.Selected`, droits donnés sur DEUX dossiers
+  (écriture : bulletins ; lecture : plannings). Jamais `Files.ReadWrite.All`
+  ni `Sites.ReadWrite.All` : le site porte d'autres documents.
+- **Sans vérification de jeton**, comme `alerte-ecrans` : son seul verrou est
+  `CLE_LIAISON`, comparé avant toute lecture.
+- `liaison_sharepoint_etat.depots_depuis` active le dépôt ; null = aucun. Sur
+  la base de TEST il RESTE null : elle écrirait dans le vrai SharePoint.
+- Un passage incomplet, ou vieux de plus d'une heure, s'affiche dans l'onglet.
+
+Mise en place : `supabase/migrations/2026-12-liaison-sharepoint.sql`.
+
 ## 7. Phase 2 — micro-serveur interne (tour Windows Server 2019)
 
 `server/` dans le même dépôt : Node.js LTS + Fastify + better-sqlite3 +

@@ -78,6 +78,7 @@ export const LECTURES = [
   'getContenuBulletinManuel',
   'getVisaBulletin',
   'getJournalBulletin',
+  'getLiaisonSharepoint',
   'getDoubleAuth',
   'getMaSignature',
   'listRoulements',

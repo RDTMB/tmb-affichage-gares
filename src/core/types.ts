@@ -1135,6 +1135,24 @@ export interface LigneJournalBulletin {
   destinataires: string[];
 }
 
+/** Constat de la fonction `liaison-sharepoint` (24/12/2026), lu par le bulletin. */
+export interface LiaisonSharepoint {
+  derniere_execution: string;
+  /** Dernier passage incomplet, ou trop ancien pour qu'on s'y fie. */
+  en_echec: boolean;
+  /** Premier bulletin rangé automatiquement ; null = dépôt non activé. */
+  depots_depuis: string | null;
+  /** Dépôt du bulletin de la date demandée ; null = rien de tenté. */
+  depot: {
+    statut: 'depose' | 'deja_present' | 'echec';
+    fichier: string | null;
+    message: string | null;
+    le: string;
+  } | null;
+  /** Dates où le planning du SharePoint diffère, avec SON équipage. */
+  ecarts: { date: string; affectations: AffectationPlanning[]; fichier: string }[];
+}
+
 /** Réponse de « Prévenir le responsable ». */
 export interface ResultatPrevenir {
   /** Noms des comptes prévenus. */

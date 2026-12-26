@@ -192,6 +192,17 @@ export function dateHeureCourte(iso: string | null): string {
   return `${v('day')}/${v('month')} ${v('hour')}:${v('minute')}`;
 }
 
+/** « 2026-12-18T15:52:00Z » → « 18/12/2026 à 16:52 » (Paris). */
+export function dateHeureLongue(iso: string): string {
+  const court = dateHeureCourte(iso); // « 18/12 16:52 »
+  if (court === '') return '';
+  const annee = new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'Europe/Paris',
+    year: 'numeric',
+  }).format(new Date(iso));
+  return `${court.slice(0, 5)}/${annee} à ${court.slice(6)}`;
+}
+
 /**
  * Les lignes d'un mois : les bulletins ENREGISTRÉS, plus aujourd'hui et
  * demain s'ils tombent dans le mois et n'ont pas encore de bulletin (« À

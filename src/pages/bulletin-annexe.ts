@@ -15,7 +15,7 @@ import {
   arborescence,
   bornesMois,
   dateDepuisNomFichier,
-  dateHeureCourte,
+  dateHeureLongue,
   lignesDuMois,
   nomBulletin,
   saisonDe,
@@ -273,17 +273,6 @@ function htmlPrevenir(v: VueVisa): string {
     ? `<p class="bj-visa-note">Responsable prévenu le ${echapper(dateHeureLongue(dernier.le))}${dernier.nom || dernier.par ? ` par ${echapper(dernier.nom || dernier.par || '')}` : ''}.</p>`
     : '';
   return `${note}<div class="bj-visa-actions"><button type="button" id="bj-prevenir">${dernier ? 'Prévenir de nouveau' : 'Prévenir le responsable'}</button></div>`;
-}
-
-/** « 2026-12-18T15:52:00Z » → « 18/12/2026 à 16:52 » (Paris). */
-export function dateHeureLongue(iso: string): string {
-  const court = dateHeureCourte(iso); // « 18/12 16:52 »
-  if (court === '') return '';
-  const annee = new Intl.DateTimeFormat('fr-FR', {
-    timeZone: 'Europe/Paris',
-    year: 'numeric',
-  }).format(new Date(iso));
-  return `${court.slice(0, 5)}/${annee} à ${court.slice(6)}`;
 }
 
 /** Le bloc « Visa responsable d'exploitation », en bas de la feuille, suivi de son historique. */

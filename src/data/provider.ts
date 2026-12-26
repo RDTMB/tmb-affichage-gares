@@ -40,6 +40,7 @@ import type {
   User,
   VisaBulletin,
   LigneJournalBulletin,
+  LiaisonSharepoint,
   ResultatPrevenir,
   VisibiliteOnglets,
 } from '../core/types';
@@ -206,6 +207,12 @@ export interface DataProvider {
    * bulletin doit être enregistré et pas encore signé.
    */
   prevenirResponsable(date: string): Promise<ResultatPrevenir>;
+  /**
+   * Ce que la fonction `liaison-sharepoint` a constaté : dépôt du bulletin de
+   * cette date, écarts du planning du SharePoint. LECTURE SEULE. Ne lève pas :
+   * liaison absente ou illisible = `null`, le bulletin s'ouvre sans elle.
+   */
+  getLiaisonSharepoint(date: string): Promise<LiaisonSharepoint | null>;
 
   // --- Double authentification (préparée le 21/12/2026, non active) ------
   /** Niveau de la session et application enregistrée (lecture). */

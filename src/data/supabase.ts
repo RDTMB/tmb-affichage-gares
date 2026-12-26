@@ -55,6 +55,7 @@ import type {
   User,
   VisaBulletin,
   LigneJournalBulletin,
+  LiaisonSharepoint,
   ResultatPrevenir,
   VisibiliteOnglets,
 } from '../core/types';
@@ -710,6 +711,10 @@ export class SupabaseProvider implements DataProvider {
 
   async prevenirResponsable(date: string): Promise<ResultatPrevenir> {
     return (await this.bulletin()).prevenirResponsable(this.client, date);
+  }
+
+  async getLiaisonSharepoint(date: string): Promise<LiaisonSharepoint | null> {
+    return (await this.bulletin()).getLiaisonSharepoint(this.client, date);
   }
 
   async getDoubleAuth(): Promise<EtatDoubleAuth> {

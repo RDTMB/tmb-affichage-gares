@@ -57,6 +57,7 @@ import type {
   EquipeConsigne,
   Grille,
   Jour,
+  LiaisonSharepoint,
   LigneEquipage,
   Machine,
   Profil,
@@ -67,6 +68,7 @@ import type {
 } from '../core/types';
 import { EQUIPES_CONSIGNES, garesDesGrilles, SERVICES_BULLETIN } from '../core/types';
 import type { DataProvider } from '../data/provider';
+import { dateHeureLongue } from '../core/bulletin-dossiers';
 import { contenuSigne } from '../core/bulletin-feuille';
 import { basculeRouge, segmentsRouge } from '../core/bulletin-texte-rouge';
 import { echapper } from './affichage-commun';
@@ -76,7 +78,6 @@ import {
   CLE_REPLIS,
   cleSection,
   estSectionFeuille,
-  dateHeureLongue,
   iconeTelecharger,
   htmlVerrou,
   initAnnexe,
@@ -85,6 +86,7 @@ import {
   type EntreesRendu,
 } from './bulletin-annexe';
 import { decaleDate, htmlBarreDate } from './barre-date';
+import { htmlDepot, htmlEcartsPlanning } from './bulletin-liaison';
 import {
   brancheChoixMachines,
   htmlChoixMachines,
@@ -297,8 +299,13 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     const ticket = ++chargement;
     // Dossiers et visa se lisent en même temps ; leur échec n'est jamais
     // celui du bulletin (`charge` de l'annexe ne lève pas).
-    const [lu] = await Promise.all([lectureBulletin(ctx.provider, date), annexe?.charge(date)]);
+    const [lu, , l] = await Promise.all([
+      lectureBulletin(ctx.provider, date),
+      annexe?.charge(date),
+      ctx.provider.getLiaisonSharepoint(date).catch(() => null),
+    ]);
     if (ticket !== chargement) return false; // une autre date a été choisie entre-temps
+    liaison = l;
     const j = lu.jour;
     grille = j.hors_saison ? null : grillePourJour(lu.grilles, j);
     // « Ce qu'on voit est ce qu'on obtient » : une journée d'aujourd'hui ou à
@@ -604,6 +611,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
    * résultat, ici aussi. Le reste est redessiné dans les zones prévues.
    */
   let monSquelette: HTMLElement | null = null;
+  let liaison: LiaisonSharepoint | null = null;
   let annexe: Annexe | null = null;
 
   function squelette(): void {
@@ -854,8 +862,11 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
 `;
     (ctx.racine.querySelector('#bj-tete-suite') as HTMLElement).innerHTML = `
         <p class="note bj-depot">
-          <strong>${echapper(nomFichier)}</strong> — à déposer dans SharePoint,
-          <code>${echapper(DOSSIER_BULLETINS)}</code>, dossier du mois (ex. « 1-Décembre 2026 »).
+          ${
+            htmlDepot(liaison, date) ??
+            `<strong>${echapper(nomFichier)}</strong> — à déposer dans SharePoint,
+          <code>${echapper(DOSSIER_BULLETINS)}</code>, dossier du mois (ex. « 1-Décembre 2026 »).`
+          }
           ${
             saisie.exporte_le
               ? `Dernier export : ${echapper(new Date(saisie.exporte_le).toLocaleString('fr-FR', { timeZone: 'Europe/Paris' }))}${saisie.exporte_par ? ` par ${echapper(saisie.exporte_par)}` : ''}.`
@@ -868,6 +879,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
             : ''
         }
         ${avertissements.map((a) => `<p class="note bj-avert">${echapper(a)}</p>`).join('')}
+        ${htmlEcartsPlanning(liaison, date, ctx.dateDecalee(0), affectations, ecrit, signe())}
         <div id="bj-import"></div>
         <p class="note bj-legende"><span class="bj-deduit-exemple">Texte en italique</span> : déduit de l’affichage ou du planning. Texte droit : saisi à la main.</p>
 `;
@@ -1082,6 +1094,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         enregistreBientot();
       }
     });
+    r.querySelector('#bj-ecarts-accepter')?.addEventListener('click', () => void accepteEcart());
     r.querySelector('#bj-importer')?.addEventListener('click', () =>
       r.querySelector<HTMLInputElement>('#bj-fichier')?.click(),
     );
@@ -1334,6 +1347,23 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         `Planning importé : ${resultat.affectations.length} affectation(s) sur ${resultat.dates.length} date(s).`,
       );
       lecture = null;
+      await ouvrir();
+    } catch (erreur) {
+      ctx.erreurVersToast(erreur);
+    }
+  }
+
+  /** L'agent ACCEPTE l'équipage du SharePoint, pour la seule date affichée. */
+  async function accepteEcart(): Promise<void> {
+    const ecart = liaison?.ecarts.find((e) => e.date === date);
+    if (!ecart || !peutModifier()) return;
+    try {
+      await enregistre();
+      await ctx.provider.remplacerAffectationsPlanning(
+        [date],
+        ecart.affectations.map((a) => ({ ...a, source: ecart.fichier })),
+      );
+      ctx.toast('Équipage mis à jour depuis le planning du SharePoint.');
       await ouvrir();
     } catch (erreur) {
       ctx.erreurVersToast(erreur);
