@@ -1854,6 +1854,53 @@ tr.paire-fin td {
   max-width: 260px;
 }
 
+.ligne-affluence.supprime .h,
+.ligne-affluence.supprime > b,
+.ligne-affluence.supprime .dest {
+  text-decoration: line-through;
+}
+
+/* GUICHET : retard, suppression, rétablissement. Mêmes couleurs que la
+   colonne Statut de Circulations. */
+.perturb {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.perturb button {
+  font-size: 12px;
+  padding: 5px 9px;
+}
+
+.perturb button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.perturb .etat-retard {
+  color: var(--retard);
+}
+
+.perturb .etat-supprime {
+  color: var(--rouge);
+}
+
+.perturb-paire {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+#form-perturbation select,
+#form-perturbation input[type='text'],
+#form-perturbation input[type='number'] {
+  min-height: 44px;
+  font-size: 16px;
+}
+
 #liste-affluence .vide {
   padding: 10px;
   color: var(--sec);
@@ -4605,6 +4652,8 @@ td.cell-sens > .sens-groupe {
   .connexion-carte input,
   .connexion-carte button,
   .seg-affluence button,
+  .perturb button,
+  #form-perturbation button,
   select[data-action='motif'] {
     min-height: 44px;
   }

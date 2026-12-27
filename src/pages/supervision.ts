@@ -64,6 +64,7 @@ import type {
   GareId,
   GareLimite,
   NiveauAffluence,
+  Perturbation,
   Grille,
   Jour,
   Machine,
@@ -227,6 +228,9 @@ import {
   dureeHoraireSaisie,
   enTeteAffluence,
   messageAucunDepart,
+  BANDEAU_JOURNEE_A_OUVRIR_CAISSE,
+  encoreModifiable,
+  refusPerturbation,
   saisieAffluence,
   type ControleLibelle,
   type FormulaireMessage,
@@ -918,6 +922,7 @@ function saisieAffluenceCourante(): SaisieAffluence {
     enregistre: jour?.enregistre !== false,
     peutOuvrirLaJournee:
       aLeDroit(roles, 'circulations') || aLeDroit(roles, 'journee.reinitialiser'),
+    guichetPeutOuvrir: aLeDroit(roles, 'circulations.perturbation'),
   });
 }
 
@@ -3848,6 +3853,16 @@ interface LigneAffluence {
   destination: GareId;
   /** Heure retenue : départ de la gare filtrée, sinon départ de l'origine. */
   depart_s: number;
+  statut: Circulation['statut'];
+  retard_min: number;
+}
+
+/**
+ * Le guichet peut-il retarder ou supprimer sur la date AFFICHÉE ? Le jour même
+ * seulement : la base refuse les autres dates.
+ */
+function peutPerturber(): boolean {
+  return aLeDroit(roles, 'circulations.perturbation') && dateSel === dateISO(0);
 }
 
 /**
@@ -3867,8 +3882,12 @@ function lignesAffluence(gare: GareId | null, maintenant_s: number): LigneAfflue
   const grille = grilleDuJour();
   if (!grille || !jour) return [];
   const lignes: LigneAffluence[] = [];
+  // Au guichet, un train supprimé reste dans la liste (il faut pouvoir le
+  // rétablir), et un train dont l'heure vient de passer aussi (c'est là qu'on
+  // constate son retard).
+  const perturbable = peutPerturber();
   for (const train of trainsDuJour(grille, jour)) {
-    if (train.statut === 'supprime') continue;
+    if (train.statut === 'supprime' && !perturbable) continue;
     // COURSE FERMÉE : exclue du guichet (décision de l'exploitant du
     // 10/09/2026, élargie le 12/09). Elle est affrétée, ses places ne se
     // vendent pas au comptoir — déclarer « complet » sur un train privé
@@ -3894,7 +3913,9 @@ function lignesAffluence(gare: GareId | null, maintenant_s: number): LigneAfflue
     const passage = gare === null ? train.passages[0] : train.passages.find((x) => x.gare === gare);
     const depart_s = passage?.depart_s ?? null;
     if (depart_s === null) continue; // gare non desservie, ou terminus d'arrivée
-    if (depart_s < maintenant_s) continue;
+    if (depart_s < maintenant_s) {
+      if (!perturbable || !encoreModifiable(depart_s, train.retard_min, maintenant_s)) continue;
+    }
     lignes.push({
       numero: train.numero,
       nature: train.nature,
@@ -3904,6 +3925,8 @@ function lignesAffluence(gare: GareId | null, maintenant_s: number): LigneAfflue
       rame: train.rame,
       destination,
       depart_s,
+      statut: train.statut,
+      retard_min: train.retard_min,
     });
   }
   return lignes.sort((a, b) => a.depart_s - b.depart_s);
@@ -3949,6 +3972,12 @@ function rendreAffluence(): void {
   const bandeau = $('affluence-bandeau');
   bandeau.textContent = etatSaisie.bandeau ?? '';
   bandeau.hidden = etatSaisie.bandeau === null;
+  if (etatSaisie.bandeau === BANDEAU_JOURNEE_A_OUVRIR_CAISSE) {
+    bandeau.insertAdjacentHTML(
+      'beforeend',
+      ' <button class="leger" id="btn-ouvrir-journee">Ouvrir la journée</button>',
+    );
+  }
 
   // « Toutes les gares » en tête : c'est le défaut, et c'est la vue de
   // l'exploitation. Un poste de caisse se règle une fois sur sa gare.
@@ -4003,6 +4032,7 @@ function rendreAffluence(): void {
   // fait rien est pire qu'un sélecteur éteint. Le gestionnaire refuse aussi
   // (un attribut se retire dans l'inspecteur, pas le contrôle).
   const verrou = etatSaisie.saisie ? '' : ' disabled';
+  const perturbable = peutPerturber();
 
   pose(
     lignes
@@ -4024,7 +4054,11 @@ function rendreAffluence(): void {
           niveau === null || (qui === '' && quand === '')
             ? ''
             : `<span class="signature">${echapper(qui)}${qui && quand ? ' · ' : ''}${quand}</span>`;
-        return `<div class="ligne-affluence${niveau ? ` aff-${niveau}` : ''}">
+        // Plus de places à vendre : train supprimé, ou déjà parti.
+        const enVente = l.statut !== 'supprime' && l.depart_s + l.retard_min * 60 >= maintenant;
+        return `<div class="ligne-affluence${niveau && enVente ? ` aff-${niveau}` : ''}${
+          l.statut === 'supprime' ? ' supprime' : ''
+        }">
         <span class="h">${formatHeure(l.depart_s)}</span>
         <span class="sens-tag ${l.sens === 'montee' ? 'up' : 'down'}">${l.sens === 'montee' ? '↗' : '↙'}</span>
         <b>${echapper(nom)}</b>
@@ -4034,12 +4068,17 @@ function rendreAffluence(): void {
         <span class="dest">${echapper(nomDeGare(l.destination))}</span>
         ${l.express ? '<span class="exp-tag-affluence">EXPRESS</span>' : ''}
         <span class="spacer"></span>
-        ${signature}
-        <span class="seg seg-affluence">
+        ${perturbable ? commandesPerturbation(l, etatSaisie.saisie) : ''}
+        ${enVente ? signature : ''}
+        ${
+          enVente
+            ? `<span class="seg seg-affluence">
           <button class="${niveau === null ? 'on-places' : ''}" data-affluence="aucune" data-numero="${l.numero}"${verrou}>Places</button>
           <button class="${niveau === 'limite' ? 'on-limite' : ''}" data-affluence="limite" data-numero="${l.numero}"${verrou}>Dernières places</button>
           <button class="${niveau === 'complet' ? 'on-complet' : ''}" data-affluence="complet" data-numero="${l.numero}"${verrou}>Complet</button>
-        </span>
+        </span>`
+            : ''
+        }
       </div>`;
       })
       .join(''),
@@ -4048,6 +4087,147 @@ function rendreAffluence(): void {
   // rendreTout() (barre de date, filtres du journal, qui restent actifs en
   // lecture). Le verrou d’interface se repose donc ici aussi.
   verrouilleApercu();
+}
+
+/** Badge d'état et boutons du guichet, sur une ligne de l'onglet Places. */
+function commandesPerturbation(l: LigneAffluence, ouverte: boolean): string {
+  const bouton = (geste: GestePerturbation, texte: string): string =>
+    `<button class="leger" data-perturbation="${geste}" data-numero="${l.numero}"${
+      ouverte ? '' : ' disabled'
+    }>${texte}</button>`;
+  if (l.statut === 'supprime') {
+    return `<span class="perturb"><b class="etat-supprime">Supprimé</b>${bouton('ok', 'Rétablir')}</span>`;
+  }
+  if (l.statut === 'retard') {
+    return `<span class="perturb"><b class="etat-retard">+${l.retard_min} min</b>${bouton(
+      'retard',
+      'Modifier',
+    )}${bouton('ok', 'Rétablir')}${bouton('supprime', 'Supprimer')}</span>`;
+  }
+  return `<span class="perturb">${bouton('retard', 'Retard')}${bouton('supprime', 'Supprimer')}</span>`;
+}
+
+/**
+ * GUICHET : retarder, supprimer, rétablir (docs/01 §2.14). Écriture IMMÉDIATE,
+ * hors brouillon, comme le remplissage : la caisse est seule, des voyageurs
+ * attendent sur le quai. La fenêtre de confirmation tient lieu de « Publier ».
+ */
+type GestePerturbation = Perturbation['statut'];
+
+function branchePerturbation(): void {
+  let enCours: { date: string; numero: number; geste: GestePerturbation } | null = null;
+  const minutes = $('perturb-minutes') as HTMLInputElement;
+  const motif = $('perturb-motif') as HTMLSelectElement;
+  const agent = $('perturb-agent') as HTMLInputElement;
+  const paire = $('perturb-paire') as HTMLInputElement;
+  const montre = (id: string, oui: boolean): void => {
+    $(id).style.display = oui ? '' : 'none';
+  };
+  const refuse = (texte: string): void => {
+    $('perturb-refus').textContent = texte;
+    montre('perturb-refus', texte !== '');
+  };
+  const nomDe = (c: Circulation): string =>
+    libelleTrain({ numero: c.numero, nature: c.nature, libelle: c.libelle }, trainsPourLibelle());
+  const ferme = (): void => {
+    enCours = null;
+    montre('modale-perturbation', false);
+  };
+
+  const ouvre = (numero: number, geste: GestePerturbation): void => {
+    const c = circulationDe(numero);
+    if (!c || !peutPerturber() || !saisieAffluenceCourante().saisie) return;
+    enCours = { date: dateSel, numero, geste };
+    const verbe = { ok: 'Rétablir', retard: 'Retarder', supprime: 'Supprimer' }[geste];
+    $('perturb-titre').textContent =
+      geste === 'ok' ? `Remettre le ${nomDe(c)} à l’heure` : `${verbe} le ${nomDe(c)}`;
+    montre('perturb-champ-minutes', geste === 'retard');
+    montre('perturb-champ-motif', geste !== 'ok');
+    minutes.value = String(c.retard_min > 0 ? c.retard_min : 10);
+    motif.innerHTML = optionsMotifs(c.motif);
+    // La descente appariée : proposée avec la montée. Cochée pour une
+    // suppression (la rame ne redescendra pas), pas pour un retard, qui peut
+    // se rattraper en haut.
+    const descente = c.sens === 'montee' ? circulationDe(numero + 1) : null;
+    const utile =
+      descente?.sens === 'descente' &&
+      (geste === 'ok' ? descente.statut !== 'ok' : descente.statut !== 'supprime');
+    montre('perturb-champ-paire', utile);
+    paire.checked = utile && geste !== 'retard';
+    $('perturb-paire-texte').textContent =
+      utile && descente ? `${verbe} aussi la descente (${nomDe(descente)})` : '';
+    // Toujours VIDE : un nom gardé d'un geste à l'autre signerait pour le
+    // collègue qui a pris la suite sur le même poste.
+    agent.value = '';
+    refuse('');
+    montre('modale-perturbation', true);
+    (geste === 'retard' ? minutes : geste === 'supprime' ? motif : agent).focus();
+  };
+
+  $('liste-affluence').addEventListener('click', (e) => {
+    const bouton = (e.target as HTMLElement).closest<HTMLElement>('button[data-perturbation]');
+    if (!bouton) return;
+    ouvre(Number(bouton.dataset.numero), bouton.dataset.perturbation as GestePerturbation);
+  });
+  $('btn-perturb-annuler').addEventListener('click', ferme);
+  $('modale-perturbation').addEventListener('click', (e) => {
+    if (e.target === $('modale-perturbation')) ferme();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && enCours !== null) ferme();
+  });
+
+  $('form-perturbation').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!enCours) return;
+    const { date, numero, geste } = enCours;
+    const demande: Perturbation = {
+      numeros: paire.checked ? [numero, numero + 1] : [numero],
+      statut: geste,
+      retard_min: geste === 'retard' ? Number(minutes.value) : 0,
+      motif: geste === 'ok' || motif.value === '—' ? null : motif.value,
+      agent: agent.value,
+    };
+    const refus = refusPerturbation(demande);
+    if (refus !== null) {
+      refuse(refus);
+      return;
+    }
+    const valider = $('btn-perturb-valider') as HTMLButtonElement;
+    valider.disabled = true;
+    void provider
+      .declarerPerturbation(date, demande)
+      .then(async () => {
+        ferme();
+        afficheEchecPublication([]);
+        toast('C’est enregistré — les écrans et le site se mettent à jour');
+        if (dateSel === date) await allerDate(date); // relit la base
+      })
+      // La fenêtre reste OUVERTE avec la cause : rien n'a changé en gare.
+      .catch((erreur: unknown) => {
+        refuse(
+          `Non enregistré : ${erreur instanceof Error ? erreur.message : String(erreur)}. Les écrans n’ont pas changé.`,
+        );
+      })
+      .finally(() => {
+        valider.disabled = false;
+      });
+  });
+
+  // Ouvrir la journée : un geste explicite, jamais un effet de la lecture.
+  $('affluence-bandeau').addEventListener('click', (e) => {
+    const bouton = (e.target as HTMLElement).closest<HTMLButtonElement>('#btn-ouvrir-journee');
+    if (!bouton || !peutPerturber()) return;
+    bouton.disabled = true;
+    const date = dateSel;
+    void provider
+      .genererJour(date)
+      .then(() => (dateSel === date ? allerDate(date) : undefined))
+      .catch((erreur: unknown) => {
+        bouton.disabled = false;
+        erreurVersToast(erreur);
+      });
+  });
 }
 
 function brancheAffluence(): void {
@@ -4064,6 +4244,7 @@ function brancheAffluence(): void {
   // suffit — `rendreAffluence` ne touche au DOM que si le rendu a changé,
   // donc ce battement ne fait rien la plupart du temps.
   window.setInterval(rendreAffluence, 60_000);
+  branchePerturbation();
   $('liste-affluence').addEventListener('click', (e) => {
     const bouton = (e.target as HTMLElement).closest('button[data-affluence]');
     if (!bouton) return;

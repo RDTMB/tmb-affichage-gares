@@ -26,6 +26,7 @@ import type {
   Onglet,
   OptionsEnregistrementGrille,
   Params,
+  Perturbation,
   PassageGrille,
   Profil,
   ResumeBulletin,
@@ -330,6 +331,13 @@ export interface DataProvider {
     acces: AccesCourse,
     commanditaire: string | null,
   ): Promise<void>;
+  /**
+   * GUICHET : retarde, supprime ou rétablit un train du jour, ou une rotation
+   * (montée puis descente) d'un seul geste. Écriture IMMÉDIATE, comme
+   * l'affluence. Porte unique du rôle `caisse` : côté base, une fonction qui
+   * n'écrit que le statut, le retard et le motif.
+   */
+  declarerPerturbation(date: string, p: Perturbation): Promise<void>;
   setTerminusBellevue(date: string, v: TerminusFlag): Promise<void>;
   /**
    * SECTION EXPLOITÉE du jour (travaux) et message des gares fermées.
