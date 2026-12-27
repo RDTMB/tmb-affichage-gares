@@ -1,7 +1,11 @@
 // LA JOURNÉE D'UN COUP D'ŒIL — le graphique de circulation de la supervision
 // (demande de l'exploitant du 25/12/2026) : les heures en largeur, les gares en
 // hauteur, un trait par train. Deux traits qui se coupent = deux trains qui se
-// croisent ; un trait presque plat = un arrêt.
+// croisent ; un trait plat = un arrêt.
+//
+// LES GARES SONT ESPACÉES SELON LA DISTANCE, pas selon l'altitude (demande du
+// 27/12/2026) : la pente d'un trait est donc la VITESSE du train. Ne pas y
+// remettre `altitude_m`, qui sert au profil de la ligne (profil-ligne.ts).
 //
 // CE QU'IL MONTRE :
 //   - la journée EFFECTIVE, brouillon compris : un retard déclaré décale le
@@ -73,6 +77,23 @@ interface Trait {
   fin: number;
 }
 
+/**
+ * Position de chaque gare sur la voie, en km depuis Le Fayet. Constante de la
+ * ligne, au dixième : assez pour espacer des gares sur un dessin, PAS une
+ * référence pour l'exploitation. Ici et non dans la grille : les grilles déjà
+ * enregistrées n'ont pas ce champ. Un `Record` : une gare ajoutée à la ligne
+ * sans sa distance ne compile pas.
+ */
+export const DISTANCES_KM: Readonly<Record<GareId, number>> = {
+  'le-fayet': 0,
+  'saint-gervais': 1.7,
+  motivon: 4.6,
+  'col-de-voza': 7.7,
+  bellevue: 9.1,
+  'mont-lachat': 10.7,
+  'nid-daigle': 12.1,
+};
+
 const r1 = (v: number): number => Math.round(v * 10) / 10;
 
 /** Les heures RÉELLES d'un train, arrêt compris : arrivée puis départ de chaque gare. */
@@ -123,18 +144,18 @@ export function graphiqueJournee(e: EntreeGraphique): Graphique | null {
     (g) => g.id === sommetDeLaGrille(e.grille, jour.date),
   );
   const gares = rangSommet < 1 ? e.grille.gares : e.grille.gares.slice(0, rangSommet + 1);
-  const altitudes = gares.map((g) => g.altitude_m);
-  const bas = Math.min(...altitudes);
-  const etendue = Math.max(...altitudes) - bas || 1;
+  const distances = gares.map((g) => DISTANCES_KM[g.id]);
+  const depart = Math.min(...distances);
+  const etendue = Math.max(...distances) - depart || 1;
 
   const compact = e.largeur < SEUIL_COMPACT;
-  const hauteurPente = compact ? 180 : 230;
+  const hauteurLigne = compact ? 180 : 230;
   const largeurGares = compact ? 40 : 104;
   const haut = BANDE_HEURE + BANDE_NUMEROS;
-  const pied = haut + hauteurPente;
+  const pied = haut + hauteurLigne;
   const hauteur = pied + BANDE_NUMEROS + BANDE_AXE;
   const y = new Map<GareId, number>(
-    gares.map((g) => [g.id, r1(pied - ((g.altitude_m - bas) / etendue) * hauteurPente)]),
+    gares.map((g) => [g.id, r1(pied - ((DISTANCES_KM[g.id] - depart) / etendue) * hauteurLigne)]),
   );
 
   const t0 = Math.floor((Math.min(...traits.map((t) => t.debut)) - 300) / 1800) * 1800;
@@ -149,7 +170,7 @@ export function graphiqueJournee(e: EntreeGraphique): Graphique | null {
       (g) =>
         `<text class="gj-gare" x="${largeurGares - 8}" y="${r1((y.get(g.id) ?? 0) + 4)}" text-anchor="end">${echapper(
           compact ? sigleGare(g) : g.nom,
-        )}<title>${echapper(g.nom)}</title></text>`,
+        )}<title>${echapper(g.nom)}, km ${DISTANCES_KM[g.id].toLocaleString('fr-FR')}</title></text>`,
     )
     .join('');
 

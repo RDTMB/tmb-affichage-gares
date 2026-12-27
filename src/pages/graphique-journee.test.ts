@@ -9,8 +9,9 @@ import { describe, expect, it } from 'vitest';
 
 import grandServiceJson from '../../docs/grilles-historique/2026-ete-grand-service.json';
 import { generationJour, heureVersSecondes, trainsDuJour } from '../core/horaires';
+import { ORDRE_GARES } from '../core/types';
 import type { Circulation, Grille, Jour, Machine } from '../core/types';
-import { graphiqueJournee, type Graphique } from './graphique-journee';
+import { DISTANCES_KM, graphiqueJournee, type Graphique } from './graphique-journee';
 
 const GRAND = grandServiceJson as unknown as Grille;
 const h = heureVersSecondes;
@@ -174,6 +175,44 @@ describe('graphiqueJournee — l’heure', () => {
     expect(dessine(jourGrand(), '05:00').etat).toBe('Premier départ à 07:00');
     expect(dessine(jourGrand(), '07:05').etat).toBe('1 train en ligne');
     expect(dessine(jourGrand(), '22:00').etat).toBe('Service terminé');
+  });
+});
+
+describe('graphiqueJournee — l’espacement des gares', () => {
+  const hauteurs = (g: Graphique): number[] =>
+    [...g.gares.matchAll(/class="gj-gare" x="[\d.]+" y="([\d.]+)"/g)].map((m) => Number(m[1]));
+
+  it('les distances suivent l’ordre de la ligne', () => {
+    const km = ORDRE_GARES.map((g) => DISTANCES_KM[g]);
+    expect(km).toEqual([...km].sort((a, b) => a - b));
+    expect(new Set(km).size).toBe(km.length);
+  });
+
+  it('l’écart entre deux gares suit la distance, pas l’altitude', () => {
+    const ys = hauteurs(dessine(jourGrand()));
+    const bas = ys[0] ?? 0;
+    const total = bas - (ys[ys.length - 1] ?? 0);
+    GRAND.gares.forEach((g, i) => {
+      const part = DISTANCES_KM[g.id] / DISTANCES_KM['nid-daigle'];
+      expect((bas - (ys[i] ?? 0)) / total).toBeCloseTo(part, 2);
+    });
+    // Témoin : des altitudes fausses ne déplacent rien.
+    const plate = { ...GRAND, gares: GRAND.gares.map((g) => ({ ...g, altitude_m: 0 })) };
+    expect(hauteurs(dessine(jourGrand(), null, 1400, plate))).toEqual(ys);
+  });
+
+  it('même au téléphone et avec Mont Lachat, les noms ne se touchent pas', () => {
+    const avec: Grille = {
+      ...GRAND,
+      gares: GRAND.gares.flatMap((g) =>
+        g.id === 'nid-daigle'
+          ? [{ id: 'mont-lachat' as const, nom: 'Mont Lachat', altitude_m: 2074 }, g]
+          : [g],
+      ),
+    };
+    const ys = hauteurs(dessine(jourGrand(), null, 350, avec));
+    expect(ys).toHaveLength(7);
+    ys.slice(1).forEach((y, i) => expect((ys[i] ?? 0) - y).toBeGreaterThanOrEqual(16));
   });
 });
 
