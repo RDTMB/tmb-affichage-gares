@@ -997,6 +997,35 @@ sortie.
 - **Pas dans ce lot** : la saisie directement dans la feuille, « préparer la
   semaine », l'écran des casiers.
 
+
+### 2.14 Retard et suppression depuis la caisse
+
+_(Décision de l'exploitant du 27/12/2026.)_ Sans supervision en service, la
+caisse ne pouvait ni retarder ni supprimer un train, et les écrans restaient
+faux. Elle le peut désormais, dans l'onglet **Places**, sans gagner l'onglet
+Circulations.
+
+- **Trois gestes** : Retard (1 à 180 min, motif facultatif), Supprimer (motif
+  facultatif), Rétablir. Sur une montée, la descente appariée est proposée :
+  cochée pour une suppression, décochée pour un retard.
+- **Le jour même seulement**, heure de Paris. Un train reste dans la liste
+  60 min après son départ, retard compris : c'est quand l'heure est passée
+  qu'on constate le retard. Un train supprimé y reste aussi, pour pouvoir être
+  rétabli.
+- **Écriture immédiate**, hors brouillon : la fenêtre de confirmation tient
+  lieu de « Publier ».
+- **Le nom de l'agent est obligatoire** et s'inscrit au journal (« agent de
+  caisse ») : les postes de caisse partagent un compte. C'est une déclaration,
+  pas une preuve d'identité.
+- **Ouvrir la journée** : si personne ne l'a fait, un bouton permet à la caisse
+  d'ouvrir la journée en cours. Regarder n'ouvre toujours rien.
+- **Toujours ouvert**, supervision présente ou non : l'outil ne sait pas de
+  façon fiable si une supervision est en service. La dernière écriture gagne.
+
+En base : `public.declarer_perturbation` n'écrit que `statut`, `retard_min` et
+`motif` ; deux politiques d'insertion seule permettent l'ouverture du jour
+(`supabase/tests/caisse-retard-suppression.sql`).
+
 ## 3. Écran de gare (`ecran.html`)
 
 Reproduit `maquettes/ecran-gare.html`, à une exception documentée : la
@@ -1347,7 +1376,7 @@ hiérarchie linéaire ne sait dire aucune de ces trois situations.
 | **Technique** | Responsable informatique, prestataire | Grilles horaires ; identité des écrans (déclarer, oublier) ; rechargement et veille d'un poste ; veille de nuit globale et durée du cache ; réinitialisation d'une journée ; comptes techniques ; journal, y compris les lignes de rôles, et sa purge |
 | **Administrateur** | Chef d'exploitation | Comptes d'exploitation ; bibliothèque de modèles ; médias et cycle d'affichage ; machines, motifs, états du ciel, délai « à quai » ; grilles horaires ; bandeau ; **accès d'une course** (§2.12) ; **bulletin journalier** (§2.13) ; journal, y compris les lignes de rôles |
 | **Supervision** | Exploitation courante | Circulations et journées ; grilles horaires ; bandeau ; médias ; rechargement et veille d'un poste ; réinitialisation d'une journée ; **bulletin journalier** (§2.13) ; publication |
-| **Caisse** | Guichet | Bandeau voyageurs : messages, météo du sommet, vitesse de défilement ; médias et cycle d'affichage ; rechargement et veille d'un poste ; journal ; grille du jour en lecture ; **bulletin journalier en lecture** et téléchargement du Word (§2.13) |
+| **Caisse** | Guichet | Bandeau voyageurs : messages, météo du sommet, vitesse de défilement ; médias et cycle d'affichage ; rechargement et veille d'un poste ; journal ; grille du jour en lecture ; retarder ou supprimer un train du jour (§2.14) ; **bulletin journalier en lecture** et téléchargement du Word (§2.13) |
 
 Trois droits sont **délibérément partagés** avec l'exploitation — grilles,
 rechargement d'un écran, réinitialisation d'une journée : un matin de service,
@@ -1366,7 +1395,8 @@ et étaient portés par d'autres rôles. La caisse voit donc **cinq onglets sur
 huit** : Horaires (lecture seule), Bandeau, Médias, Écrans, Journal.
 
 Ce qu'elle **ne** gagne pas, et qui reste vérifié en base
-(`supabase/tests/roles-rls.sql`) : les circulations et les journées, le délai
+(`supabase/tests/roles-rls.sql`) : les circulations et les journées (hors
+gestes bornés du §2.14), le délai
 « à quai », les rames, motifs et états du ciel, la veille de nuit **globale**
 (à distinguer de la veille d'un poste), les comptes et les rôles. Elle
 **commande** un écran sans pouvoir le **déclarer**, l'oublier, ni changer sa

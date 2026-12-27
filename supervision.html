@@ -656,6 +656,49 @@
           </div>
           <div id="liste-affluence"></div>
         </div>
+        <!-- GUICHET : retarder, supprimer, rétablir un train du jour. Hors de
+             la liste, pour survivre à son re-rendu (même raison que
+             `modale-depart`). -->
+        <div class="modale" id="modale-perturbation" style="display: none">
+          <form
+            class="carte-sup carte-depart"
+            id="form-perturbation"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="perturb-titre"
+            novalidate
+          >
+            <h3 id="perturb-titre">Retarder un train</h3>
+            <div class="ligne">
+              <label id="perturb-champ-minutes"
+                >Retard (minutes)
+                <input type="number" id="perturb-minutes" min="1" max="180" inputmode="numeric" />
+              </label>
+              <label id="perturb-champ-motif"
+                >Motif
+                <select id="perturb-motif"></select>
+              </label>
+              <label
+                >Votre nom
+                <input type="text" id="perturb-agent" maxlength="60" autocomplete="off" />
+              </label>
+            </div>
+            <label class="perturb-paire" id="perturb-champ-paire">
+              <input type="checkbox" id="perturb-paire" /> <span id="perturb-paire-texte"></span>
+            </label>
+            <div class="depart-alerte" id="perturb-refus" role="alert" style="display: none"></div>
+            <div class="note">
+              Visible <b>immédiatement</b> dans toutes les gares et sur le site. Votre nom est
+              inscrit au journal.
+            </div>
+            <div class="ligne">
+              <button type="submit" class="primaire leger" id="btn-perturb-valider">
+                Confirmer
+              </button>
+              <button type="button" class="leger" id="btn-perturb-annuler">Annuler</button>
+            </div>
+          </form>
+        </div>
       </section>
 
       <!-- ================= HORAIRES (grilles) ================= -->

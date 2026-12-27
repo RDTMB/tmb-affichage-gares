@@ -35,7 +35,7 @@ export const DESCRIPTION_ROLE: Record<Role, string> = {
   responsable:
     'Responsable d’exploitation : lit, modifie et SIGNE le bulletin journalier (visa en ligne).',
   caisse:
-    'Guichet : bandeau voyageurs, trains complets, médias, commande des écrans (rechargement, veille), journal.',
+    'Guichet : bandeau voyageurs, trains complets, retard ou suppression d’un train du jour, médias, commande des écrans (rechargement, veille), journal.',
 };
 
 /**
@@ -107,6 +107,17 @@ export const DROITS = [
    * n'écrit que deux colonnes — par construction, pas par convention.
    */
   'circulations.acces',
+  /**
+   * GUICHET : retarder, supprimer ou rétablir un train DU JOUR (27/12/2026).
+   *
+   * Sans supervision en service, une caisse seule en gare laissait des écrans
+   * faux. Droit à part : la caisse ne gagne NI `circulations`, NI l'onglet du
+   * même nom. L'écriture passe par `public.declarer_perturbation`, qui ne
+   * touche que le statut, le retard et le motif, le jour même, et exige le nom
+   * de l'agent. Le droit comprend l'ouverture de la journée EN COURS, sans
+   * laquelle il n'y aurait aucun train à modifier.
+   */
+  'circulations.perturbation',
   /** « Réinitialiser la journée depuis la grille » (suppression de la journée). */
   'journee.reinitialiser',
   /** Barre « Publier » et journal des publications. */
@@ -187,6 +198,9 @@ export type Droit = (typeof DROITS)[number];
  * accordé à `admin`, `supervision` et `caisse`, exactement comme la
  * politique RLS « roles: affluence » — le technique n'y touche pas.
  *
+ * Ajout du 27/12/2026 : `circulations.perturbation`, pour la caisse seule. La
+ * supervision a déjà `circulations`, qui couvre ces gestes et bien d'autres.
+ *
  * ⚠ Ce fichier n'est qu'un MIROIR. Les barrières réelles sont les politiques
  * RLS, qui raisonnent par RÔLE et non par droit : élargir ici sans élargir
  * `supabase/schema.sql` (et les trois scripts rejouables qui recréent les
@@ -259,6 +273,7 @@ const DROITS_PAR_ROLE: Record<Role, readonly Droit[]> = {
   caisse: [
     'bandeau',
     'affluence',
+    'circulations.perturbation',
     'journal',
     'publier',
     'medias',

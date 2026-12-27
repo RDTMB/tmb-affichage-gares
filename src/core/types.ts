@@ -183,6 +183,19 @@ export interface SectionJour {
 
 export type Statut = 'ok' | 'retard' | 'supprime';
 
+/** Ce que le guichet peut déclarer sur un train du jour (docs/01 §2.14). */
+export interface Perturbation {
+  /** Un train, ou une montée suivie de sa descente appariée. */
+  numeros: number[];
+  statut: 'ok' | 'retard' | 'supprime';
+  /** Minutes, de 1 à 180. Ignoré hors `retard`. */
+  retard_min: number;
+  /** Un motif de la liste (affiché aux voyageurs), ou aucun. */
+  motif: string | null;
+  /** Nom de la personne : les postes de caisse partagent un compte. */
+  agent: string;
+}
+
 /**
  * REMPLISSAGE constaté d'un train (table `affluence`). Deux niveaux, pas
  * trois : l'ABSENCE de déclaration vaut « places disponibles ». C'est un axe

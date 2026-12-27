@@ -441,6 +441,10 @@ commit;
 --              where p.oid = 'public.definir_acces(date, int, text, text)'::regprocedure)
 --              as proprietaire;
 
+--     MÊME AVIS sur `public.declarer_perturbation` (27/12/2026, docs/01 §2.14),
+--     et même réponse : la caisse retarde ou supprime un train DU JOUR sans
+--     gagner les autres colonnes. Rôle vérifié : `private.a_le_role('caisse')`.
+
 -- (i) « RLS Policy Always True » sur `ecrans`, politique « signal de vie ».
 --
 --     ASSUMÉ — décision du 29/08/2026, déjà documentée dans `schema.sql`. Un

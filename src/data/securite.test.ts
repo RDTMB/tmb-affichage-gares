@@ -80,7 +80,13 @@ const FICHIERS = ['schema.sql', 'securite-advisors.sql', MIGRATION_ROLES];
  */
 // `bulletin_prevenu` (21/12/2026) : inscrit « responsable prévenu » au journal
 // des visas, où personne n'a de droit d'écriture — d'où la fonction.
-const DEFINER_PUBLIC_AUTORISES = ['definir_acces', 'bulletin_prevenu'] as const;
+// `declarer_perturbation` (27/12/2026) : le guichet retarde ou supprime un
+// train du jour sans qu'on lui ouvre les autres colonnes de `circulations`.
+const DEFINER_PUBLIC_AUTORISES = [
+  'definir_acces',
+  'bulletin_prevenu',
+  'declarer_perturbation',
+] as const;
 
 describe('Fonctions SECURITY DEFINER hors de portée de PostgREST', () => {
   // LA RÈGLE PORTE SUR TOUS LES SCRIPTS, pas sur les trois qui définissent le
