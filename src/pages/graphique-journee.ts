@@ -91,7 +91,7 @@ export const DISTANCES_KM: Readonly<Record<GareId, number>> = {
   'col-de-voza': 7.7,
   bellevue: 9.1,
   'mont-lachat': 10.7,
-  'nid-daigle': 12.1,
+  'nid-daigle': 12.7,
 };
 
 const r1 = (v: number): number => Math.round(v * 10) / 10;
