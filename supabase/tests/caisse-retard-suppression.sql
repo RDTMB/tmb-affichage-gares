@@ -48,18 +48,17 @@ begin
     ('ouvrir un autre jour', format('insert into public.jours (date, grille_version) values (%L, ''x'')', j + 2)),
     ('créer un train déjà supprimé', format('insert into public.circulations (date, numero, sens, rame, statut) values (%L, 5, ''montee'', ''Marie'', ''supprime'')', j)),
     ('créer un train spécial', format('insert into public.circulations (date, numero, sens, rame, nature, passages) values (%L, 201, ''montee'', ''Marie'', ''special'', ''[]'')', j)),
-    ('retarder demain', format('select public.declarer_perturbation(%L, array[1], ''retard'', 10, null, ''Zoé'')', j + 1)),
-    ('retarder hier', format('select public.declarer_perturbation(%L, array[1], ''retard'', 10, null, ''Zoé'')', j - 1)),
-    ('agir sans nom', format('select public.declarer_perturbation(%L, array[1], ''retard'', 10, null, ''  '')', j)),
-    ('retard nul', format('select public.declarer_perturbation(%L, array[1], ''retard'', 0, null, ''Zoé'')', j)),
-    ('retard absent', format('select public.declarer_perturbation(%L, array[1], ''retard'', null, null, ''Zoé'')', j)),
-    ('retard démesuré', format('select public.declarer_perturbation(%L, array[1], ''retard'', 181, null, ''Zoé'')', j)),
-    ('statut inventé', format('select public.declarer_perturbation(%L, array[1], ''vole'', 0, null, ''Zoé'')', j)),
-    ('motif inventé', format('select public.declarer_perturbation(%L, array[1], ''supprime'', 0, ''N''''importe quoi'', ''Zoé'')', j)),
-    ('deux trains sans rapport', format('select public.declarer_perturbation(%L, array[1,3], ''supprime'', 0, null, ''Zoé'')', j)),
-    ('une descente et la montée suivante', format('select public.declarer_perturbation(%L, array[2,3], ''supprime'', 0, null, ''Zoé'')', j)),
-    ('liste vide', format('select public.declarer_perturbation(%L, array[]::int[], ''supprime'', 0, null, ''Zoé'')', j)),
-    ('rotation à moitié absente', format('select public.declarer_perturbation(%L, array[3,4], ''supprime'', 0, null, ''Zoé'')', j))
+    ('retarder demain', format('select public.declarer_perturbation(%L, array[1], ''retard'', 10, null)', j + 1)),
+    ('retarder hier', format('select public.declarer_perturbation(%L, array[1], ''retard'', 10, null)', j - 1)),
+    ('retard nul', format('select public.declarer_perturbation(%L, array[1], ''retard'', 0, null)', j)),
+    ('retard absent', format('select public.declarer_perturbation(%L, array[1], ''retard'', null, null)', j)),
+    ('retard démesuré', format('select public.declarer_perturbation(%L, array[1], ''retard'', 181, null)', j)),
+    ('statut inventé', format('select public.declarer_perturbation(%L, array[1], ''vole'', 0, null)', j)),
+    ('motif inventé', format('select public.declarer_perturbation(%L, array[1], ''supprime'', 0, ''N''''importe quoi'')', j)),
+    ('deux trains sans rapport', format('select public.declarer_perturbation(%L, array[1,3], ''supprime'', 0, null)', j)),
+    ('une descente et la montée suivante', format('select public.declarer_perturbation(%L, array[2,3], ''supprime'', 0, null)', j)),
+    ('liste vide', format('select public.declarer_perturbation(%L, array[]::int[], ''supprime'', 0, null)', j)),
+    ('rotation à moitié absente', format('select public.declarer_perturbation(%L, array[3,4], ''supprime'', 0, null)', j))
   ) as t(nom, requete) loop
     begin
       execute cas.requete;
@@ -86,14 +85,14 @@ begin
   ok := ok + 4;
 
   -- 4. Les trois gestes.
-  perform public.declarer_perturbation(j, array[1], 'retard', 15, 'Recette', '  Zoé   Martin ');
+  perform public.declarer_perturbation(j, array[1], 'retard', 15, 'Recette');
   select statut || retard_min || motif into m from public.circulations where date = j and numero = 1;
   if m is distinct from 'retard15Recette' then raise exception 'ÉCHEC — retard : %', m; end if;
-  perform public.declarer_perturbation(j, array[1, 2], 'supprime', 15, null, 'Zoé Martin');
+  perform public.declarer_perturbation(j, array[1, 2], 'supprime', 15, null);
   select count(*) into n from public.circulations
    where date = j and numero in (1, 2) and statut = 'supprime' and retard_min = 0;
   if n <> 2 then raise exception 'ÉCHEC — suppression de la rotation'; end if;
-  perform public.declarer_perturbation(j, array[1], 'ok', 15, 'Recette', 'Zoé Martin');
+  perform public.declarer_perturbation(j, array[1], 'ok', 15, 'Recette');
   select count(*) into n from public.circulations
    where date = j and numero = 1 and statut = 'ok' and retard_min = 0 and motif is null;
   if n <> 1 then raise exception 'ÉCHEC — rétablissement'; end if;
@@ -105,21 +104,21 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', u_admin,
     'role', 'authenticated', 'email', 'recette-admin@exemple.invalid')::text, true);
   begin
-    perform public.declarer_perturbation(j, array[1], 'supprime', 0, null, 'Zoé');
+    perform public.declarer_perturbation(j, array[1], 'supprime', 0, null);
     raise exception 'ÉCHEC — un compte sans rôle caisse a pu agir';
   exception when insufficient_privilege then ok := ok + 1; end;
   execute 'set local role anon';
   begin
-    perform public.declarer_perturbation(j, array[1], 'supprime', 0, null, 'Zoé');
+    perform public.declarer_perturbation(j, array[1], 'supprime', 0, null);
     raise exception 'ÉCHEC — un anonyme a pu agir';
   exception when insufficient_privilege then ok := ok + 1; end;
 
-  -- 6. Le journal dit quel compte ET quelle personne.
+  -- 6. Le journal dit quel compte a agi, sur chaque train.
   execute 'reset role';
   select count(*) into n from public.journal_exploitation
    where date_service = j and qui = 'recette-caisse@exemple.invalid'
-     and champ = 'agent de caisse' and apres = 'Zoé Martin';
-  if n <> 4 then raise exception 'ÉCHEC — journal : % nom(s) au lieu de 4', n; end if;
+     and champ = 'statut' and avant in ('ok', 'retard', 'supprime');
+  if n <> 4 then raise exception 'ÉCHEC — journal : % ligne(s) au lieu de 4', n; end if;
   ok := ok + 1;
 
   raise exception 'RECETTE REUSSIE : % controles (tout est annulé)', ok;

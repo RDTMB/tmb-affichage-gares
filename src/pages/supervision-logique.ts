@@ -1242,8 +1242,6 @@ export function refusPerturbation(p: Perturbation): string | null {
   ) {
     return 'Indiquez un retard entre 1 et 180 minutes.';
   }
-  const nom = p.agent.trim();
-  if (nom.length < 2 || nom.length > 60) return 'Indiquez votre nom.';
   return null;
 }
 

@@ -20,10 +20,10 @@
 --  - un train, ou une rotation (montée impaire + sa descente) d'un seul geste :
 --    tout passe, ou rien ;
 --  - retard de 1 à 180 minutes ; motif pris dans la liste `motifs`, puisqu'il
---    s'affiche aux voyageurs ;
---  - le NOM de l'agent est obligatoire : les postes de caisse partagent un
---    compte, l'adresse du journal ne dit donc pas QUI a agi. C'est une
---    déclaration, pas une preuve d'identité.
+--    s'affiche aux voyageurs.
+--
+-- QUI A AGI : le journal garde le compte, donc la caisse. Le nom de l'agent
+-- n'est pas demandé (décision de l'exploitant) : le planning le dit.
 --
 -- OUVRIR LA JOURNÉE. Une journée que personne n'a ouverte n'a aucune ligne à
 -- modifier. La caisse peut donc CRÉER la journée en cours, et elle seule :
@@ -32,6 +32,9 @@
 -- =============================================================================
 
 begin;
+
+-- Première version (base de TEST seulement), qui exigeait le nom de l'agent.
+drop function if exists public.declarer_perturbation(date, int[], text, int, text, text);
 
 -- >>> CAISSE RETARD SUPPRESSION
 create or replace function private.aujourdhui_paris()
@@ -46,12 +49,10 @@ create or replace function public.declarer_perturbation(
   p_numeros int[],
   p_statut text,
   p_retard_min int,
-  p_motif text,
-  p_agent text
+  p_motif text
 )
 returns int language plpgsql security definer set search_path = '' as $fn$
 declare
-  v_agent text := btrim(regexp_replace(coalesce(p_agent, ''), '\s+', ' ', 'g'));
   v_retard int := case when p_statut = 'retard' then p_retard_min else 0 end;
   v_motif text := case when p_statut = 'ok' then null else p_motif end;
   v_touchees int;
@@ -70,9 +71,6 @@ begin
   end if;
   if p_statut = 'retard' and (v_retard is null or v_retard not between 1 and 180) then
     raise exception 'Le retard doit être compris entre 1 et 180 minutes' using errcode = '22023';
-  end if;
-  if char_length(v_agent) not between 2 and 60 then
-    raise exception 'Indiquez votre nom (2 à 60 caractères)' using errcode = '22023';
   end if;
   if v_motif is not null and not exists (select 1 from public.motifs m where m.fr = v_motif) then
     raise exception 'Motif inconnu : rechargez la page' using errcode = '22023';
@@ -96,20 +94,15 @@ begin
     raise exception 'Train introuvable dans la journée : rechargez la page' using errcode = 'P0002';
   end if;
 
-  -- QUI : le déclencheur du journal a déjà tracé les colonnes, avec l'adresse
-  -- du compte. On y ajoute le nom de la personne.
-  insert into public.journal_exploitation (qui, table_cible, cle, champ, avant, apres, date_service)
-  select private.email_appelant(), 'circulations', p_date::text || ' ' || n::text,
-         'agent de caisse', null, v_agent, p_date
-    from unnest(p_numeros) as n;
-
+  -- QUI : le déclencheur du journal trace chaque colonne avec l'adresse du
+  -- compte, donc la caisse. Le planning dit qui y était.
   return v_touchees;
 end $fn$;
-revoke all on function public.declarer_perturbation(date, int[], text, int, text, text) from public;
-revoke all on function public.declarer_perturbation(date, int[], text, int, text, text) from anon;
-grant execute on function public.declarer_perturbation(date, int[], text, int, text, text) to authenticated;
+revoke all on function public.declarer_perturbation(date, int[], text, int, text) from public;
+revoke all on function public.declarer_perturbation(date, int[], text, int, text) from anon;
+grant execute on function public.declarer_perturbation(date, int[], text, int, text) to authenticated;
 -- Propriétaire NOMMÉ, comme `definir_acces` et pour les mêmes raisons.
-alter function public.declarer_perturbation(date, int[], text, int, text, text) owner to postgres;
+alter function public.declarer_perturbation(date, int[], text, int, text) owner to postgres;
 
 -- Ouvrir la journée EN COURS : insertion seule, trains de grille à l'heure.
 drop policy if exists "roles: jours ouverture caisse" on public.jours;
@@ -133,15 +126,15 @@ commit;
 with controles as (
   select 'fonction fermée à anon' as controle,
          not has_function_privilege('anon',
-           'public.declarer_perturbation(date, int[], text, int, text, text)', 'execute') as ok
+           'public.declarer_perturbation(date, int[], text, int, text)', 'execute') as ok
   union all
   select 'fonction ouverte aux comptes connectés',
          has_function_privilege('authenticated',
-           'public.declarer_perturbation(date, int[], text, int, text, text)', 'execute')
+           'public.declarer_perturbation(date, int[], text, int, text)', 'execute')
   union all
   select 'fonction au propriétaire de circulations',
          (select proowner from pg_proc
-           where oid = 'public.declarer_perturbation(date, int[], text, int, text, text)'::regprocedure)
+           where oid = 'public.declarer_perturbation(date, int[], text, int, text)'::regprocedure)
          = (select relowner from pg_class where oid = 'public.circulations'::regclass)
   union all
   select 'caisse : insertion seule sur jours et circulations',

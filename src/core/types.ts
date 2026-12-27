@@ -192,8 +192,6 @@ export interface Perturbation {
   retard_min: number;
   /** Un motif de la liste (affiché aux voyageurs), ou aucun. */
   motif: string | null;
-  /** Nom de la personne : les postes de caisse partagent un compte. */
-  agent: string;
 }
 
 /**
