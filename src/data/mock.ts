@@ -47,6 +47,7 @@ import type {
   TrainRoulement,
   VisaBulletin,
   LigneJournalBulletin,
+  LiaisonSharepoint,
   ResultatPrevenir,
 } from '../core/types';
 import type {
@@ -1055,6 +1056,11 @@ export class MockProvider implements DataProvider {
 
   async prevenirResponsable(date: string): Promise<ResultatPrevenir> {
     return (await this.bulletin()).prevenirResponsable(date);
+  }
+
+  /** Démonstration : aucun SharePoint. */
+  async getLiaisonSharepoint(): Promise<LiaisonSharepoint | null> {
+    return null;
   }
 
   /** Démonstration : niveau aal2 d'office — la démonstration ne protège rien. */

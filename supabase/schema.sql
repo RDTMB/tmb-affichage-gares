@@ -2975,3 +2975,63 @@ create policy "roles: bulletins manuels versement" on public.bulletins_manuels
   for insert to authenticated
   with check ((select private.a_un_des_roles(array['admin','supervision','responsable'])));
 -- <<< BULLETINS MANUELS ----------------------------------------------------------
+
+-- >>> LIAISON SHAREPOINT ---------------------------------------------------------
+-- Ce que la fonction `liaison-sharepoint` a fait et constaté (demande de
+-- l'exploitant du 24/12/2026). ELLE SEULE écrit ici, avec la clé secrète ; les
+-- comptes connectés lisent, `anon` ne lit rien (noms du personnel).
+--
+-- `liaison_sharepoint_etat` : UNE ligne. `depots_depuis` active le dépôt et
+-- fixe le premier bulletin rangé ; null = aucun dépôt.
+create table if not exists public.liaison_sharepoint_etat (
+  id boolean primary key default true constraint liaison_sharepoint_etat_une_ligne check (id),
+  depots_depuis date,
+  derniere_execution timestamptz,
+  dernier_resultat text
+);
+insert into public.liaison_sharepoint_etat (id) values (true) on conflict (id) do nothing;
+
+-- Un bulletin verrouillé, une ligne. « echec » est retenté au passage suivant.
+create table if not exists public.bulletins_depots (
+  date date primary key,
+  version smallint not null,
+  statut text not null check (statut in ('depose','deja_present','echec')),
+  fichier text,
+  message text,
+  le timestamptz not null default now()
+);
+
+-- Dates où le planning du SharePoint ne donne pas le même équipage. SIGNALÉ,
+-- jamais appliqué (décision de l'exploitant) : `affectations` est ce que
+-- l'agent écrira dans `planning_affectations` S'IL accepte, avec ses droits.
+create table if not exists public.planning_ecarts (
+  date date primary key,
+  affectations jsonb not null check (jsonb_typeof(affectations) = 'array'),
+  fichier text not null,
+  modifie_le timestamptz,
+  constate_le timestamptz not null default now()
+);
+
+alter table public.liaison_sharepoint_etat enable row level security;
+alter table public.bulletins_depots enable row level security;
+alter table public.planning_ecarts enable row level security;
+revoke all on public.liaison_sharepoint_etat from anon, authenticated;
+revoke all on public.bulletins_depots from anon, authenticated;
+revoke all on public.planning_ecarts from anon, authenticated;
+grant select on public.liaison_sharepoint_etat to authenticated;
+grant select on public.bulletins_depots to authenticated;
+grant select on public.planning_ecarts to authenticated;
+
+drop policy if exists "roles: liaison sharepoint lecture" on public.liaison_sharepoint_etat;
+create policy "roles: liaison sharepoint lecture" on public.liaison_sharepoint_etat
+  for select to authenticated
+  using ((select private.a_un_des_roles(array['admin','supervision','caisse','technique','responsable'])));
+drop policy if exists "roles: bulletins depots lecture" on public.bulletins_depots;
+create policy "roles: bulletins depots lecture" on public.bulletins_depots
+  for select to authenticated
+  using ((select private.a_un_des_roles(array['admin','supervision','caisse','technique','responsable'])));
+drop policy if exists "roles: planning ecarts lecture" on public.planning_ecarts;
+create policy "roles: planning ecarts lecture" on public.planning_ecarts
+  for select to authenticated
+  using ((select private.a_un_des_roles(array['admin','supervision','caisse','technique','responsable'])));
+-- <<< LIAISON SHAREPOINT ---------------------------------------------------------

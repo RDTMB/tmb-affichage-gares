@@ -63,7 +63,7 @@ param(
     [ValidateSet('test', 'prod')]
     [string] $Projet,
 
-    [string[]] $Fonctions = @('traduire', 'inviter-utilisateur', 'supprimer-utilisateur', 'alerte-ecrans', 'prevenir-responsable'),
+    [string[]] $Fonctions = @('traduire', 'inviter-utilisateur', 'supprimer-utilisateur', 'alerte-ecrans', 'prevenir-responsable', 'liaison-sharepoint'),
 
     [string] $VersionCli = '2.116.0',
 
@@ -468,12 +468,15 @@ if ($Projet -eq 'prod') {
     elle-même par un secret partagé (`CLE_GUETTEUR`) comparé avant la première
     lecture de la base.
 
-    Ce drapeau ne vaut QUE pour elle. Le passer aux trois autres ouvrirait
+    `liaison-sharepoint` (24/12/2026) est dans le même cas : `pg_cron`
+    l'appelle, et le secret `CLE_LIAISON` la garde.
+
+    Ce drapeau ne vaut QUE pour elles. Le passer aux autres ouvrirait
     l'invitation, la suppression de compte et la traduction à tout l'internet :
     d'où la séparation, plutôt qu'un drapeau commun qu'une distraction
     étendrait un jour à tout le lot.
 #>
-$sansJeton = @('alerte-ecrans')
+$sansJeton = @('alerte-ecrans', 'liaison-sharepoint')
 $avecJeton = @($Fonctions | Where-Object { $sansJeton -notcontains $_ })
 
 Ecrire-Titre 'Déploiement'
