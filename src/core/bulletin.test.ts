@@ -27,7 +27,7 @@ import { generationJour } from './horaires';
 import { parseFeuille, type FeuilleCellules } from './import-grille';
 import { lireClasseur } from './lecture-xlsx';
 import { lirePlanningExploitation, rubriqueA, visaResponsable } from './planning-exploitation';
-import type { Grille, Jour } from './types';
+import type { AffectationPlanning, Grille, Jour } from './types';
 
 const PLANNING = JSON.parse(
   readFileSync(
@@ -96,6 +96,49 @@ describe('Lecture du planning d’exploitation', () => {
     expect(rubriqueA(lecture.affectations.filter((a) => a.date === jour)).ol).toContain(
       `${enFormation[0]!.nom} (formation)`,
     );
+  });
+
+  describe('astreintes (OL1*, OL2*) et ordre des postes', () => {
+    const agent = (nom: string, code: string, rang: number, section = 'conducteurs') =>
+      ({
+        date: '2026-12-28',
+        nom,
+        section,
+        code,
+        formation: false,
+        rang,
+        source: null,
+      }) as AffectationPlanning;
+
+    it('l’agent d’astreinte reste en OL1/OL2 et s’ajoute en PM1/PM2', () => {
+      const a = rubriqueA([
+        agent('AGENT B', 'OL2*', 2),
+        agent('AGENT C', 'OL2', 3),
+        agent('AGENT A', 'OL1*', 4),
+      ]);
+      expect(a.ol).toBe('AGENT A, AGENT B, AGENT C');
+      expect(a.pm).toBe('AGENT A (astreinte), AGENT B (astreinte)');
+    });
+
+    it('les permanences passent avant les astreintes, PM1 avant PM2', () => {
+      const a = rubriqueA([
+        agent('AGENT A', 'OL1*', 1),
+        agent('AGENT P2', 'PM2', 2),
+        agent('AGENT P1', 'PM1', 3, 'responsables'),
+      ]);
+      expect(a.pm).toBe('AGENT P1, AGENT P2, AGENT A (astreinte)');
+    });
+
+    it('OL1 passe avant OL2, même plus bas dans le planning ; sans astreinte, PM reste vide', () => {
+      const a = rubriqueA([agent('AGENT B', 'OL2', 1), agent('AGENT A', 'OL1', 9)]);
+      expect(a.ol).toBe('AGENT A, AGENT B');
+      expect(a.pm).toBe('/');
+    });
+
+    it('R1 reste avant CB1', () => {
+      const a = rubriqueA([agent('CHEF', 'CB1', 1), agent('CONDUCTEUR', 'R1', 9)]);
+      expect(a.r1).toBe('CONDUCTEUR, CHEF');
+    });
   });
 
   it('un code inconnu produit une alerte', () => {
