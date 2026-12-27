@@ -45,9 +45,15 @@ const BANDE_HEURE = 24;
 const BANDE_NUMEROS = 20;
 const BANDE_AXE = 22;
 const MARGE_X = 16;
-/** Écart sous lequel deux machines se cachent, et décalage qui les sépare. */
-const MACHINES_CONFONDUES = 10;
-const DECALAGE_MACHINE = 15;
+/**
+ * Écart (px) sous lequel des machines partagent UNE pastille, coupée en autant
+ * de parts. Toujours sur la ligne de l'heure : décalée à côté, une machine se
+ * lisait en avance ou en retard (retour de l'exploitant du 27/12/2026). La
+ * pastille partagée est plus large que cet écart : elle couvre les deux tracés.
+ */
+const MACHINES_ENSEMBLE = 8;
+const RAYON_SEULE = 6.5;
+const RAYON_ENSEMBLE = 10;
 
 export interface EntreeGraphique {
   grille: Grille;
@@ -110,6 +116,43 @@ function traitDe(train: TrainJour): Trait | null {
   const dernier = points[points.length - 1];
   if (!premier || !dernier || points.length < 2) return null;
   return { train, points, debut: premier.s, fin: dernier.s };
+}
+
+/** Une machine : un rond. Plusieurs au même endroit : un disque, une part chacune. */
+function pastilleMachines(
+  cx: number,
+  cy: number,
+  rames: readonly string[],
+  machines: ReadonlyMap<string, Machine>,
+): string {
+  const noms = rames.map((r) => r || 'Machine à attribuer').join(', ');
+  const titre = `<title>${echapper(`${noms}, position estimée`)}</title>`;
+  if (rames.length === 1) {
+    const m = machines.get(rames[0] ?? '');
+    return `<circle class="gj-machine" cx="${cx}" cy="${cy}" r="${RAYON_SEULE}" fill="${couleurSure(m?.couleur)}" stroke="${
+      anneauSur(m?.cercle) ?? '#ffffff'
+    }">${titre}</circle>`;
+  }
+  const bord = (part: number, r: number): string => {
+    const angle = (part / rames.length) * 2 * Math.PI - Math.PI / 2;
+    return `${r1(cx + r * Math.cos(angle))} ${r1(cy + r * Math.sin(angle))}`;
+  };
+  const parts = rames.map((rame, i) => {
+    const m = machines.get(rame);
+    const anneau = anneauSur(m?.cercle);
+    // Son contour est coloré, celui des autres est blanc : à rayon égal, elle déborderait.
+    const r = RAYON_ENSEMBLE - (anneau ? 1 : 0);
+    const d = `M${cx} ${cy}L${bord(i, r)}A${r} ${r} 0 0 1 ${bord(i + 1, r)}Z`;
+    return {
+      anneau,
+      svg: `<path class="gj-part" d="${d}" fill="${couleurSure(m?.couleur)}" stroke="${anneau ?? '#ffffff'}" />`,
+    };
+  });
+  // La part cerclée (Marguerite) en dernier : son contour reste entier.
+  const dessin = [...parts.filter((p) => !p.anneau), ...parts.filter((p) => p.anneau)];
+  return `<g class="gj-ensemble"><circle class="gj-halo" cx="${cx}" cy="${cy}" r="${RAYON_ENSEMBLE + 2}" />${dessin
+    .map((p) => p.svg)
+    .join('')}${titre}</g>`;
 }
 
 function etatLigne(traits: readonly Trait[], enLigne: number, maintenant: number): string {
@@ -248,23 +291,30 @@ export function graphiqueJournee(e: EntreeGraphique): Graphique | null {
     etat = etatLigne(traits, avancementsTrains(e.grille, jour, maintenant).length, maintenant);
     if (maintenant >= t0 && maintenant <= t1) {
       xMaintenant = x(maintenant);
-      const poses: { x: number; y: number }[] = [];
-      const pastilles = machinesSurLaLigne(e.grille, jour, maintenant)
-        .map((a) => {
+      const poses = machinesSurLaLigne(e.grille, jour, maintenant)
+        .flatMap((a) => {
           const depuis = y.get(a.gare);
           const vers = a.vers === null ? depuis : y.get(a.vers);
-          if (depuis === undefined || vers === undefined) return '';
-          const py = r1(depuis + (vers - depuis) * a.part);
-          // Deux machines à quai de la même gare, ou qui se croisent : côte à côte.
-          let px = xMaintenant ?? 0;
-          while (poses.some((p) => Math.hypot(p.x - px, p.y - py) < MACHINES_CONFONDUES)) {
-            px = r1(px - DECALAGE_MACHINE);
-          }
-          poses.push({ x: px, y: py });
-          const m = machines.get(a.rame);
-          return `<circle class="gj-machine" cx="${px}" cy="${py}" r="6.5" fill="${couleurSure(m?.couleur)}" stroke="${
-            anneauSur(m?.cercle) ?? '#ffffff'
-          }"><title>${echapper(`${a.rame || 'Machine à attribuer'}, position estimée`)}</title></circle>`;
+          if (depuis === undefined || vers === undefined) return [];
+          return [{ rame: a.rame, y: r1(depuis + (vers - depuis) * a.part) }];
+        })
+        .sort((a, b) => a.y - b.y);
+      const groupes: (typeof poses)[] = [];
+      for (const p of poses) {
+        const dernier = groupes[groupes.length - 1];
+        if (dernier?.[0] && p.y - dernier[0].y < MACHINES_ENSEMBLE) dernier.push(p);
+        else groupes.push([p]);
+      }
+      const rang = new Map(e.machines.map((m, i) => [m.nom, i]));
+      const pastilles = groupes
+        .map((groupe) => {
+          // Dans l'ordre des Paramètres, comme la légende : une machine ne change
+          // pas de côté selon qu'elle arrive ou qu'elle repart.
+          const rames = groupe
+            .map((p) => p.rame)
+            .sort((a, b) => (rang.get(a) ?? Infinity) - (rang.get(b) ?? Infinity) || 0);
+          const milieu = r1(groupe.reduce((t, p) => t + p.y, 0) / groupe.length);
+          return pastilleMachines(xMaintenant ?? 0, milieu, rames, machines);
         })
         .join('');
       // L'étiquette reste entière quand l'heure touche un bord du tracé.

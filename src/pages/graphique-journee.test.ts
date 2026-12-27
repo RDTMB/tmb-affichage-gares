@@ -8,7 +8,13 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import grandServiceJson from '../../docs/grilles-historique/2026-ete-grand-service.json';
-import { generationJour, heureVersSecondes, trainsDuJour } from '../core/horaires';
+import {
+  formatHeure,
+  generationJour,
+  heureVersSecondes,
+  machinesSurLaLigne,
+  trainsDuJour,
+} from '../core/horaires';
 import { ORDRE_GARES } from '../core/types';
 import type { Circulation, Grille, Jour, Machine } from '../core/types';
 import { DISTANCES_KM, graphiqueJournee, type Graphique } from './graphique-journee';
@@ -150,25 +156,81 @@ describe('graphiqueJournee — l’heure', () => {
     expect(my).toBeCloseTo(((y1 ?? 0) + (y2 ?? 0)) / 2, 0);
   });
 
-  it('deux machines ne se cachent jamais l’une l’autre, de toute la journée', () => {
+  /** Les pastilles d'un dessin : où, et combien de machines dedans. */
+  const pastilles = (g: Graphique): { x: number; y: number; n: number }[] => [
+    ...[...g.trace.matchAll(/class="gj-machine" cx="([\d.]+)" cy="([\d.]+)"/g)].map((m) => ({
+      x: Number(m[1]),
+      y: Number(m[2]),
+      n: 1,
+    })),
+    ...g.trace
+      .split('<g class="gj-ensemble">')
+      .slice(1)
+      .map((reste) => reste.slice(0, reste.indexOf('</g>')))
+      .map((d) => {
+        const c = /cx="([\d.]+)" cy="([\d.]+)"/.exec(d);
+        return { x: Number(c?.[1]), y: Number(c?.[2]), n: d.split('class="gj-part"').length - 1 };
+      }),
+  ];
+
+  it('toute la journée : chaque machine sur la ligne de l’heure, aucune cachée ni perdue', () => {
     const jour = jourGrand();
-    for (let s = h('06:50'); s <= h('18:40'); s += 60) {
-      const g = graphiqueJournee({
-        grille: GRAND,
-        jour,
-        machines: MACHINES,
-        maintenant_s: s,
-        largeur: 1400,
-      });
-      const poses = [
-        ...(g?.trace.matchAll(/class="gj-machine" cx="([\d.]+)" cy="([\d.]+)"/g) ?? []),
-      ].map((m) => [Number(m[1]), Number(m[2])] as const);
-      poses.forEach((a, i) =>
-        poses.slice(i + 1).forEach((b) => {
-          expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThanOrEqual(9.9);
-        }),
-      );
+    const tailles = new Set<number>();
+    for (const largeur of [350, 1400]) {
+      for (let s = h('06:50'); s <= h('18:40'); s += 60) {
+        const g = graphiqueJournee({
+          grille: GRAND,
+          jour,
+          machines: MACHINES,
+          maintenant_s: s,
+          largeur,
+        });
+        if (!g) throw new Error('aucun graphique');
+        const poses = pastilles(g).sort((a, b) => a.y - b.y);
+        for (const p of poses) {
+          expect(p.x).toBe(g.xMaintenant);
+          tailles.add(p.n);
+        }
+        expect(poses.reduce((t, p) => t + p.n, 0)).toBe(machinesSurLaLigne(GRAND, jour, s).length);
+        poses.slice(1).forEach((p, i) => {
+          expect(p.y - (poses[i]?.y ?? 0)).toBeGreaterThanOrEqual(4);
+        });
+      }
     }
+    // Le témoin n'est pas vide : la journée porte bien des machines ensemble.
+    expect(Math.max(...tailles)).toBeGreaterThanOrEqual(2);
+  });
+
+  it('des machines au même arrêt partagent une pastille, nommées dans la bulle', () => {
+    const jour = jourGrand();
+    let vu = '';
+    for (let s = h('07:00'); s <= h('18:00') && !vu; s += 30) {
+      const g = dessine(jour, `${formatHeure(s)}`);
+      vu = /<g class="gj-ensemble">.*?<title>(.*?)<\/title>/.exec(g.trace)?.[1] ?? '';
+    }
+    expect(vu).toMatch(/^\w+, \w+(, \w+)*, position estimée$/);
+  });
+
+  it.each([2, 3, 4])('%i machines à quai au même arrêt : autant de parts', (n) => {
+    // Le même train, n fois, chacun avec sa machine.
+    const t1 = GRAND.montees[0];
+    if (!t1) throw new Error('grille vide');
+    const numeros = [1, 3, 5, 7].slice(0, n);
+    const grille: Grille = {
+      ...GRAND,
+      montees: numeros.map((numero) => ({ ...t1, numero })),
+      descentes: [],
+    };
+    const jour = generationJour(grille, '2026-07-15');
+    jour.circulations.forEach((c, i) => (c.rame = MACHINES[i]?.nom ?? ''));
+    const g = dessine(jour, '07:05', 350, grille);
+    expect(pastilles(g).map((p) => p.n)).toEqual([n]);
+    const titre = `${MACHINES.slice(0, n)
+      .map((m) => m.nom)
+      .join(', ')}, position estimée`;
+    expect(g.trace).toContain(`<title>${titre}</title>`);
+    // Marguerite garde son cercle rouge, entier : sa part est dessinée la dernière.
+    if (n === 4) expect(g.trace).toMatch(/stroke="#E52A23" \/><title>/);
   });
 
   it('dit où en est la journée', () => {
