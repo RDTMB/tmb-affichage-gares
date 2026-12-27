@@ -1349,6 +1349,16 @@ input[type='color'] {
   stroke-width: 2.5;
 }
 
+/* Plusieurs machines au même endroit : un disque partagé, une part chacune. */
+.gj-halo {
+  fill: #ffffff;
+}
+
+.gj-part {
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
 .gj-note {
   margin-top: 6px;
   font-size: 12px;
