@@ -1058,6 +1058,10 @@ export class MockProvider implements DataProvider {
     return (await this.bulletin()).prevenirResponsable(date);
   }
 
+  async avertirSignature(date: string): Promise<string[]> {
+    return (await this.bulletin()).avertirSignature(date);
+  }
+
   /** Démonstration : niveau aal2 d'office — la démonstration ne protège rien. */
   async getDoubleAuth(): Promise<EtatDoubleAuth> {
     return { niveau: 'aal2', facteur: 'demonstration' };

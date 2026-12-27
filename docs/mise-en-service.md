@@ -279,7 +279,9 @@ select p.email, p.actif, array_agg(pr.role order by pr.role) as roles
 Cinq fonctions à déployer : `traduire`, `inviter-utilisateur`,
 `supprimer-utilisateur`, `alerte-ecrans` et `prevenir-responsable` (courriel
 « bulletin prêt à signer », 21/12/2026 : vérification du jeton ACTIVE, elle
-lit `BREVO_API_KEY` et `BREVO_EXPEDITEUR` comme le guetteur). Le dépôt fournit un script qui
+lit `BREVO_API_KEY` et `BREVO_EXPEDITEUR` comme le guetteur ; depuis le
+27/12/2026 elle envoie aussi le courriel de retour « bulletin signé », et
+demande AVANT la migration `2026-12-bulletin-retour-signature.sql`). Le dépôt fournit un script qui
 fait tout, appelé par `outils\deployer-edge-functions.cmd`. C'est la voie
 normale ; le tableau de bord n'est qu'un dépannage.
 

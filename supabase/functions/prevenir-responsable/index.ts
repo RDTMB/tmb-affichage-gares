@@ -15,6 +15,13 @@
 // au journal des visas (`public.bulletin_prevenu`), AVEC LE JETON de l'agent :
 // la base revérifie le droit, et c'est elle qui date et signe la ligne.
 //
+// COURRIEL DE RETOUR (demande du 27/12/2026) : appelée avec `signature: true`
+// par le navigateur du signataire, juste après la signature, la fonction écrit
+// à qui avait prévenu. Elle ne croit que la base : le journal des visas dit
+// qui a signé et qui a prévenu, et `bulletins_retours` interdit un second
+// envoi pour la même signature. La signature est déjà acquise : un échec ici
+// ne la touche pas.
+//
 // Déploiement : supabase functions deploy prevenir-responsable
 // (vérification du jeton ACTIVE — jamais --no-verify-jwt). Secrets lus :
 // BREVO_API_KEY et BREVO_EXPEDITEUR (posés le 21/12/2026 sur les deux projets).
@@ -105,7 +112,14 @@ const SITE = SUPERVISION.replace(/supervision\.html$/, '');
  * Le logo est une image PNG servie par le site : si le client bloque les
  * images, le texte de remplacement et le reste du courriel suffisent.
  */
-function courrielHtml(c: { quand: string; lien: string; mention: string }): string {
+function courrielHtml(c: {
+  etiquette: string;
+  quand: string;
+  corps: string;
+  lien: string;
+  bouton: string;
+  mention: string;
+}): string {
   const lien = html(c.lien);
   return `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head>
 <body style="margin:0;padding:0;background:#F1E5D1">
@@ -114,14 +128,14 @@ function courrielHtml(c: { quand: string; lien: string; mention: string }): stri
 <tr><td align="center" style="padding:22px 24px 14px"><img src="${html(SITE)}logos/courriel-logo-long.png" width="240" alt="Tramway du Mont-Blanc" style="display:block;width:240px;max-width:100%;height:auto;border:0"></td></tr>
 <tr><td style="height:4px;background:#E52A23;font-size:0;line-height:0">&nbsp;</td></tr>
 <tr><td style="background:#213B57;padding:18px 28px;color:#ffffff">
-<div style="font-size:13px;letter-spacing:2px;text-transform:uppercase;color:#BDDCF4">Bulletin journalier · à signer</div>
+<div style="font-size:13px;letter-spacing:2px;text-transform:uppercase;color:#BDDCF4">Bulletin journalier · ${html(c.etiquette)}</div>
 <div style="font-size:22px;font-weight:bold;margin-top:4px">${html(c.quand.charAt(0).toUpperCase() + c.quand.slice(1))}</div>
 </td></tr>
 <tr><td style="padding:24px 28px 8px;font-size:15px;line-height:1.5">
 <p style="margin:0 0 12px">Bonjour,</p>
-<p style="margin:0 0 20px">Le bulletin journalier est prêt. Il attend la signature d’un responsable d’exploitation.</p>
+<p style="margin:0 0 20px">${html(c.corps)}</p>
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:#E52A23;border-radius:4px">
-<a href="${lien}" style="display:inline-block;padding:12px 22px;color:#ffffff;font-weight:bold;font-size:15px;text-decoration:none">Relire et signer le bulletin</a>
+<a href="${lien}" style="display:inline-block;padding:12px 22px;color:#ffffff;font-weight:bold;font-size:15px;text-decoration:none">${html(c.bouton)}</a>
 </td></tr></table>
 <p style="margin:16px 0 0;font-size:12px;color:#708DA4">Le lien ouvre la supervision, derrière votre connexion habituelle.</p>
 </td></tr>
@@ -247,6 +261,143 @@ function clePubliable(): string {
 }
 // ─── Clés d'API — BLOC IDENTIQUE dans les trois fonctions (fin) ──────────────
 
+// >>> RÈGLE DU RETOUR — copie de src/core/retour-signature.ts
+/** Ce que la règle lit du journal des visas. */
+interface LigneVisa {
+  id: number;
+  evenement: string;
+  par: string | null;
+}
+
+/**
+ * Qui avertir de la DERNIÈRE signature : les comptes qui ont prévenu le
+ * responsable depuis la signature d'avant. Une re-signature sans nouvel appel
+ * ne prévient donc personne deux fois. Le signataire ne s'écrit pas à
+ * lui-même. `null` : aucune signature au journal.
+ */
+function aAvertir(
+  journal: readonly LigneVisa[],
+): { signature: number; par: string; adresses: string[] } | null {
+  const lignes = [...journal].sort((a, b) => a.id - b.id);
+  const signatures = lignes.filter((l) => l.evenement === 'signature');
+  const derniere = signatures[signatures.length - 1];
+  if (!derniere) return null;
+  const avant = signatures[signatures.length - 2]?.id ?? -Infinity;
+  const adresse = (l: LigneVisa): string => (l.par ?? '').trim().toLowerCase();
+  const par = adresse(derniere);
+  const adresses = lignes
+    .filter((l) => l.evenement === 'prevenu' && l.id > avant && l.id < derniere.id)
+    .map(adresse)
+    .filter((a) => a !== '' && a !== par);
+  return { signature: derniere.id, par, adresses: [...new Set(adresses)] };
+}
+// <<< RÈGLE DU RETOUR
+
+/** « 27/12/2026 à 11:46 », heure de Paris. */
+function dateHeure(iso: string): string {
+  const d = new Date(iso);
+  const jour = d.toLocaleDateString('fr-FR', {
+    timeZone: 'Europe/Paris',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+  const heure = d.toLocaleTimeString('fr-FR', {
+    timeZone: 'Europe/Paris',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return `${jour} à ${heure}`;
+}
+
+/** Le courriel « votre bulletin est signé ». */
+function courrielRetour(c: { date: string; signataire: string; le: string; version: number }): {
+  sujet: string;
+  texte: string;
+  html: string;
+} {
+  const quand = dateLisible(c.date);
+  const lien = `${SUPERVISION}?bulletin=${c.date}`;
+  const corps = `Le bulletin journalier du ${quand} a été signé par ${c.signataire} le ${dateHeure(c.le)} (version ${c.version}).`;
+  const mention =
+    'Vous recevez ce message parce que vous avez prévenu le responsable que ce bulletin était prêt.';
+  return {
+    sujet: `Bulletin journalier du ${quand} : signé`,
+    texte: [
+      'Bonjour,',
+      '',
+      corps,
+      '',
+      `Pour le voir : ${lien}`,
+      '',
+      mention,
+      '',
+      'Supervision de l’affichage — Tramway du Mont-Blanc',
+    ].join('\n'),
+    html: courrielHtml({ etiquette: 'signé', quand, corps, lien, bouton: 'Voir le bulletin', mention }),
+  };
+}
+
+/** Écrit à qui avait prévenu, une seule fois par signature. */
+async function retourSignature(
+  admin: ReturnType<typeof createClient>,
+  date: string,
+  appelant: string,
+  entetes: Record<string, string>,
+): Promise<Response> {
+  const { data: bulletin, error: erreurBulletin } = await admin
+    .from('bulletins')
+    .select('signe_le, signe_par, signe_nom, version')
+    .eq('date', date)
+    .maybeSingle();
+  if (erreurBulletin) throw new Error(erreurBulletin.message);
+  if (!bulletin?.signe_le) return reponse(400, { erreur: 'Ce bulletin n’est pas signé.' }, entetes);
+
+  const { data: journal, error: erreurJournal } = await admin
+    .from('bulletins_journal')
+    .select('id, evenement, par')
+    .eq('date', date)
+    .order('id');
+  if (erreurJournal) throw new Error(erreurJournal.message);
+  const retour = aAvertir((journal ?? []) as LigneVisa[]);
+  if (!retour || retour.par !== appelant) {
+    return reponse(403, { erreur: 'Seul le signataire déclenche ce courriel.' }, entetes);
+  }
+
+  // Seuls les comptes ENCORE actifs : une adresse du journal ne suffit pas.
+  const { data: profils, error: erreurProfils } = await admin
+    .from('profils')
+    .select('nom, email')
+    .eq('actif', true);
+  if (erreurProfils) throw new Error(erreurProfils.message);
+  const cibles = ((profils ?? []) as { nom: string; email: string | null }[]).filter((p) =>
+    retour.adresses.includes((p.email ?? '').trim().toLowerCase()),
+  );
+  if (cibles.length === 0) return reponse(200, { destinataires: [] }, entetes);
+  const adresses = [...new Set(cibles.map((c) => c.email!.trim().toLowerCase()))];
+
+  // La ligne AVANT l'envoi : deux appels simultanés ne peuvent pas la poser
+  // tous les deux. Sans elle (table absente, base refusée), rien ne part.
+  const { error: dejaPose } = await admin
+    .from('bulletins_retours')
+    .insert({ signature_id: retour.signature, destinataires: adresses });
+  if (dejaPose?.code === '23505') return reponse(200, { destinataires: [] }, entetes);
+  if (dejaPose) throw new Error(dejaPose.message);
+
+  const c = courrielRetour({
+    date,
+    signataire: bulletin.signe_nom || bulletin.signe_par || 'un responsable d’exploitation',
+    le: bulletin.signe_le,
+    version: bulletin.version,
+  });
+  const echec = await envoyer(adresses, c.sujet, c.texte, c.html);
+  if (echec) {
+    await admin.from('bulletins_retours').update({ echec }).eq('signature_id', retour.signature);
+    return reponse(502, { erreur: `Courriel non envoyé : ${echec}.` }, entetes);
+  }
+  return reponse(200, { destinataires: cibles.map((p) => p.nom) }, entetes);
+}
+
 function reponse(statut: number, contenu: unknown, entetes: Record<string, string>): Response {
   return new Response(JSON.stringify(contenu), { status: statut, headers: entetes });
 }
@@ -285,9 +436,13 @@ Deno.serve(async (req) => {
       return reponse(403, { erreur: 'Vous ne pouvez pas prévenir un responsable.' }, entetes);
     }
 
-    const { date } = (await req.json()) as { date?: unknown };
+    const { date, signature } = (await req.json()) as { date?: unknown; signature?: unknown };
     if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       return reponse(400, { erreur: 'Date invalide.' }, entetes);
+    }
+    if (signature === true) {
+      const adresse = (appelantAuth.user.email ?? '').trim().toLowerCase();
+      return await retourSignature(admin, date, adresse, entetes);
     }
     const { data: bulletin } = await admin
       .from('bulletins')
@@ -363,7 +518,15 @@ Deno.serve(async (req) => {
       'Supervision de l’affichage — Tramway du Mont-Blanc',
     ].join('\n');
 
-    const corpsHtml = courrielHtml({ quand, lien, mention });
+    const corpsHtml = courrielHtml({
+      etiquette: 'à signer',
+      quand,
+      corps:
+        'Le bulletin journalier est prêt. Il attend la signature d’un responsable d’exploitation.',
+      lien,
+      bouton: 'Relire et signer le bulletin',
+      mention,
+    });
 
     const adresses = [...new Set(cibles.map((c) => c.email.trim().toLowerCase()))];
     const echec = await envoyer(adresses, sujet, texte, corpsHtml);
