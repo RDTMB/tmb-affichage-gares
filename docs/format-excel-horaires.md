@@ -85,7 +85,10 @@ Chaque bloc (montées, puis descentes) se lit ainsi :
      leurs lignes. Symétriquement, une montée qui **s'arrête** à une gare
      intermédiaire y porte son heure en A et `-` en D (voir §4 et §8).
    - **Mont Lachat** (halte de service) est **lu puis ignoré** : ses heures
-     n'apparaissent jamais sur les écrans.
+     n'apparaissent jamais sur les écrans. Seule exception : une feuille qui
+     porte des heures à Mont Lachat et **aucune** au Nid d'Aigle. Mont Lachat
+     est alors le terminus, il s'affiche partout, et un avertissement le dit
+     au chargement.
    - Les noms de gares sont reconnus par mot-clé, ce qui tolère les
      variantes du document (« St Gervais (village) », « Le Nid d'Aigle
      2380m », « Le Nid d'Aigle (fin juin 2026) ») :
@@ -98,7 +101,7 @@ Chaque bloc (montées, puis descentes) se lit ainsi :
      | Col de Voza           | `voza`                              |
      | Bellevue              | `bellevue`                          |
      | Nid d'Aigle           | `aigle`                             |
-     | (ignorée)             | `lachat`                            |
+     | (ignorée, sauf terminus) | `lachat`                         |
 
    - Une gare dont le nom ne contient aucun de ces mots-clés fait refuser le
      fichier (« Gare inconnue « … » à la ligne N »).

@@ -29,7 +29,7 @@
 * { margin: 0px; padding: 0px; box-sizing: border-box; cursor: none; }
 html, body { height: 100%; overflow: hidden; }
 body { background: var(--marine); color: rgb(255, 255, 255); font-family: Lato, "Segoe UI", Arial, sans-serif; display: flex; flex-direction: column; }
-header { background: var(--creme); color: var(--marine); flex: 0 0 12vh; position: relative; display: flex; align-items: center; justify-content: space-between; border-bottom: 0.9vh solid var(--rouge); padding: 0px 1.5vw; }
+header { background: var(--creme); color: var(--marine); flex: 0 0 12vh; position: relative; display: flex; align-items: center; justify-content: space-between; border-bottom: 0.9vh solid var(--rouge); padding: 0px 1.6vw; }
 .logo { height: 10.4vh; width: auto; }
 .bandeau-section { margin: 0px 2vw 1vh; padding: 1vh 1.6vw; border-radius: 1vh; background: var(--rouge); color: rgb(255, 255, 255); font-weight: 700; font-size: 2.1vh; text-align: center; }
 .bandeau-section .en { display: block; font-weight: 400; font-size: 1.7vh; opacity: 0.9; }
@@ -41,7 +41,7 @@ header { background: var(--creme); color: var(--marine); flex: 0 0 12vh; positio
 .horloge { font-weight: 900; font-size: 5.8vh; line-height: 1; font-variant-numeric: tabular-nums; color: var(--marine); }
 .horloge .sec { font-size: 2.8vh; color: var(--rouge); font-weight: 700; }
 .date { font-size: 1.85vh; color: var(--bleu-gris); font-weight: 700; margin-top: 0.4vh; }
-main { flex: 1 1 0%; display: flex; flex-direction: column; padding: 0.5vh 1.2vw; gap: 0.5vh; overflow: hidden; }
+main { flex: 1 1 0%; display: flex; flex-direction: column; padding: 0.5vh 1.6vw; gap: 0.5vh; overflow: hidden; }
 .sens { flex: 1 1 0%; display: flex; flex-direction: column; min-height: 0px; }
 .sens h2 { font-family: Amaranth, sans-serif; font-size: 2.2vh; font-weight: 700; padding: 0.1vh 0.2vw 0.25vh; flex: 0 0 auto; display: flex; align-items: center; gap: 0.8vw; }
 .sens h2 .fl { color: var(--bleu-clair); font-family: Lato, sans-serif; }
@@ -52,7 +52,7 @@ th, td { border-top-color: ; border-top-style: ; border-right-color: ; border-ri
 thead th { background: var(--marine-fonce); font-size: 2.25vh; font-weight: 900; padding: 0.3vh 0px; font-variant-numeric: tabular-nums; line-height: 1.05; }
 thead th .num { display: block; font-size: 2.25vh; font-weight: 900; letter-spacing: 0.04em; line-height: 1.1; }
 thead th .picto { display: block; font-size: 1.35vh; line-height: 1.15; font-weight: 900; color: var(--jaune); }
-.picto .mention { display: inline-block; vertical-align: middle; padding: 0px 0.35vw; border-radius: 0.5vh; font-size: 1.25vh; line-height: 1.15; font-weight: 900; text-transform: uppercase; letter-spacing: 0.02em; white-space: nowrap; }
+.picto .mention { display: inline-block; vertical-align: middle; margin-top: 0.2vh; padding: 0px 0.2vw; border-radius: 0.5vh; font-size: 1.25vh; line-height: 1.15; font-weight: 900; text-transform: uppercase; letter-spacing: 0px; white-space: nowrap; }
 .picto .mention small { display: block; font-size: 1.05vh; font-weight: 700; text-transform: none; letter-spacing: 0px; opacity: 0.85; }
 .picto .mention.complet { background: var(--rouge); color: rgb(255, 255, 255); }
 .picto .mention.limite { background: var(--affluence-limite); color: rgb(43, 29, 0); }
@@ -102,7 +102,7 @@ footer { flex: 0 0 7.5vh; display: flex; align-items: stretch; background: var(-
 .meteo .t { font-size: 3.9vh; font-weight: 900; }
 .meteo small { display: block; font-size: 1.5vh; font-weight: 400; opacity: 0.9; letter-spacing: 0.06em; text-transform: uppercase; }
 body { cursor: none; }
-.badge-cache { position: fixed; top: 12.9vh; right: 1vw; z-index: 60; display: none; background: var(--retard); color: rgb(64, 40, 0); font-weight: 900; font-size: 1.6vh; padding: 0.3vh 0.9vw; border-radius: 0.5vh; }
+.badge-cache { position: fixed; top: 12.9vh; right: 1.6vw; z-index: 60; display: none; background: var(--retard); color: rgb(64, 40, 0); font-weight: 900; font-size: 1.6vh; padding: 0.3vh 0.9vw; border-radius: 0.5vh; }
 body.mode-degrade .badge-cache { display: block; }
 .neutre { position: fixed; inset: 0px; background: var(--marine); display: none; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; text-align: center; padding: 0px 8vw; z-index: 48; }
 body.mode-neutre .neutre { display: flex; }
@@ -168,7 +168,7 @@ body.mode-horloge .badge-cache { top: 17.9vh; }
   .horloge { font-size: calc(5.8 * var(--u)); }
   .horloge .sec { font-size: calc(2.8 * var(--u)); }
   .date { font-size: calc(1.85 * var(--u)); margin-top: calc(0.4 * var(--u)); }
-  main { padding: calc(0.5 * var(--u)) 1.2vw; gap: calc(0.5 * var(--u)); }
+  main { padding: calc(0.5 * var(--u)) 1.6vw; gap: calc(0.5 * var(--u)); }
   .sens h2 { font-size: calc(2.2 * var(--u)); padding: calc(0.1 * var(--u)) 0.2vw calc(0.25 * var(--u)); }
   .sens h2 span.en { font-size: calc(1.75 * var(--u)); }
   thead th { font-size: calc(2.25 * var(--u)); padding: calc(0.3 * var(--u)) 0; }
@@ -222,7 +222,7 @@ body.mode-horloge .badge-cache { top: 17.9vh; }
   body.mode-simule.mode-demo .badge-cache { top: calc(29.5 * var(--u)); }
 }
 .cadre-preversion { display: none; }
-.preversion .cadre-preversion { display: block; position: fixed; inset: 0px; z-index: 9000; pointer-events: none; border: 8px solid var(--tmb-rouge); background: transparent; }
+.preversion .cadre-preversion { display: block; position: fixed; inset: 0px; z-index: 9000; pointer-events: none; border: 8px solid var(--tmb-rouge); background: none; }
 .preversion .etiquette-preversion { position: absolute; bottom: 0px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 6px 18px; background: var(--tmb-rouge); color: rgb(255, 255, 255); font-family: var(--police-titres); font-size: 15px; font-weight: 700; letter-spacing: 0.08em; line-height: 1.2; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 6px 6px 0px 0px; }
 @media (min-height: 900px) {
   .preversion .etiquette-preversion { padding: 0.8vh 2vh; font-size: 1.8vh; }
@@ -241,9 +241,9 @@ body.mode-horloge .badge-cache { top: 17.9vh; }
       </div>
       <!-- Profil de la ligne : le même que sur l'écran de gare, avec les
            trains en ligne (profil-ligne.ts). -->
-      <div class="profil" id="profil" aria-hidden="true"><svg class="profil-svg" viewBox="0 0 400 124" role="img" aria-label="Profil de la ligne"><polyline class="profil-voie" points="30,94 98,87 166,67.1 234,57.7 302,52.9 370,32"></polyline><circle class="profil-gare" cx="30" cy="94" r="6"><title>Le Fayet — 580&nbsp;m</title></circle><circle class="profil-gare" cx="98" cy="87" r="6"><title>Saint-Gervais — 786&nbsp;m</title></circle><circle class="profil-gare" cx="166" cy="67.1" r="6"><title>Motivon — 1&nbsp;375&nbsp;m</title></circle><circle class="profil-gare" cx="234" cy="57.7" r="6"><title>Col de Voza — 1&nbsp;653&nbsp;m</title></circle><circle class="profil-gare" cx="302" cy="52.9" r="6"><title>Bellevue — 1&nbsp;794&nbsp;m</title></circle><circle class="profil-gare" cx="370" cy="32" r="6"><title>Nid d'Aigle — 2&nbsp;412&nbsp;m</title></circle><text class="profil-sigle" x="30" y="81" text-anchor="middle">FAY</text><text class="profil-sigle" x="98" y="74" text-anchor="middle">STG</text><text class="profil-sigle" x="166" y="54.1" text-anchor="middle">MOT</text><text class="profil-sigle" x="234" y="44.7" text-anchor="middle">CDV</text><text class="profil-sigle" x="302" y="39.9" text-anchor="middle">BLV</text><text class="profil-sigle" x="370" y="19" text-anchor="middle">NDA</text><text class="profil-alt" x="30" y="118" text-anchor="middle">580&nbsp;m</text><text class="profil-alt" x="370" y="56" text-anchor="middle">2&nbsp;412&nbsp;m</text><path class="profil-train en-route" d="M16 0L5.6 -7.4A9.3 9.3 0 1 0 5.6 7.4Z" transform="translate(268 55.5) rotate(-4)" fill="#FFFFFF" stroke="#E52A23"><title>Marguerite — TRAIN 7</title></path><path class="profil-train en-route" d="M16 0L5.6 -7.4A9.3 9.3 0 1 0 5.6 7.4Z" transform="translate(98 87) rotate(-16.3)" fill="#2E74B5" stroke="#ffffff"><title>Marie — TRAIN 9</title></path><path class="profil-train en-route" d="M16 0L5.6 -7.4A9.3 9.3 0 1 0 5.6 7.4Z" transform="translate(218 60) rotate(172.1)" fill="#C2447A" stroke="#ffffff"><title>Jeanne — TRAIN 6</title></path></svg></div>
+      <div class="profil" id="profil" aria-hidden="true"><svg class="profil-svg" viewBox="0 0 400 124" role="img" aria-label="Profil de la ligne"><polyline class="profil-voie" points="30,94 98,87 166,67.1 234,57.7 302,52.9 370,32"></polyline><circle class="profil-gare" cx="30" cy="94" r="6"><title>Le Fayet — 580&nbsp;m</title></circle><circle class="profil-gare" cx="98" cy="87" r="6"><title>Saint-Gervais — 786&nbsp;m</title></circle><circle class="profil-gare" cx="166" cy="67.1" r="6"><title>Motivon — 1&nbsp;375&nbsp;m</title></circle><circle class="profil-gare" cx="234" cy="57.7" r="6"><title>Col de Voza — 1&nbsp;653&nbsp;m</title></circle><circle class="profil-gare" cx="302" cy="52.9" r="6"><title>Bellevue — 1&nbsp;794&nbsp;m</title></circle><circle class="profil-gare" cx="370" cy="32" r="6"><title>Nid d'Aigle — 2&nbsp;412&nbsp;m</title></circle><text class="profil-sigle" x="30" y="81" text-anchor="middle">FAY</text><text class="profil-sigle" x="98" y="74" text-anchor="middle">STG</text><text class="profil-sigle" x="166" y="54.1" text-anchor="middle">MOT</text><text class="profil-sigle" x="234" y="44.7" text-anchor="middle">CDV</text><text class="profil-sigle" x="302" y="39.9" text-anchor="middle">BLV</text><text class="profil-sigle" x="370" y="19" text-anchor="middle">NDA</text><text class="profil-alt" x="30" y="118" text-anchor="middle">580&nbsp;m</text><text class="profil-alt" x="370" y="56" text-anchor="middle">2&nbsp;412&nbsp;m</text><path class="profil-train en-route" d="M16 0L5.6 -7.4A9.3 9.3 0 1 0 5.6 7.4Z" transform="translate(268.5 55.5) rotate(-4)" fill="#FFFFFF" stroke="#E52A23"><title>Marguerite — TRAIN 7</title></path><path class="profil-train en-route" d="M16 0L5.6 -7.4A9.3 9.3 0 1 0 5.6 7.4Z" transform="translate(98 87) rotate(-16.3)" fill="#2E74B5" stroke="#ffffff"><title>Marie — TRAIN 9</title></path><path class="profil-train en-route" d="M16 0L5.6 -7.4A9.3 9.3 0 1 0 5.6 7.4Z" transform="translate(218 60) rotate(172.1)" fill="#C2447A" stroke="#ffffff"><title>Jeanne — TRAIN 6</title></path><path class="profil-train" d="M16 0L5.6 -7.4A9.3 9.3 0 1 0 5.6 7.4Z" transform="translate(30 94) rotate(-5.9)" fill="#7FA51E" stroke="#ffffff"><title>Anne — TRAIN 11</title></path></svg></div>
       <div class="heure-bloc">
-        <div class="horloge" id="horloge">10:45<span class="sec">01</span></div>
+        <div class="horloge" id="horloge">10:45<span class="sec">02</span></div>
         <div class="date" id="date-jour">Mercredi 15 juillet</div>
       </div>
     </header>

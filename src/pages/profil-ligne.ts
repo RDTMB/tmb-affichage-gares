@@ -64,9 +64,10 @@ const TRACE_MACHINE = 'M16 0L5.6 -7.4A9.3 9.3 0 1 0 5.6 7.4Z';
 
 /**
  * Sigles des gares, donnés par l'exploitant le 10/11/2026. Une gare qui n'y
- * figure pas (renommée, ajoutée) reçoit ses initiales — voir `sigleGare`.
+ * figure pas (Mont Lachat, ou une gare renommée) reçoit ses initiales — voir
+ * `sigleGare`.
  */
-export const SIGLES_GARES: Record<GareId, string> = {
+export const SIGLES_GARES: Partial<Record<GareId, string>> = {
   'le-fayet': 'FAY',
   'saint-gervais': 'STG',
   motivon: 'MOT',

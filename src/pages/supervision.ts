@@ -51,6 +51,7 @@ import {
   horsGrille,
   LIEU_METEO_DEFAUT,
   LIEUX_METEO,
+  garesDesGrilles,
   ORDRE_GARES,
 } from '../core/types';
 import type { NatureCirculation } from '../core/types';
@@ -94,6 +95,16 @@ import {
   rolesAttribuables,
   type Droit,
 } from '../core/roles';
+import {
+  CLE_ACTIVITE,
+  CLE_BATTEMENT,
+  compteDePoste,
+  creeGarde,
+  messageFermeture,
+  motifAuDemarrage,
+  posteGarde,
+  type MotifFermeture,
+} from '../core/garde-session';
 import { creeProvider } from '../data';
 import {
   CLE_APERCU,
@@ -134,6 +145,7 @@ import {
   type GesteMachines,
   type VueChoixMachines,
 } from './choix-machines';
+import { brancheGraphique } from './graphique-journee';
 import { poseMarquePreversion } from './preversion';
 import nouveautes from 'virtual:nouveautes';
 import { libelleVersion, lireVersionApp } from '../core/version';
@@ -336,6 +348,17 @@ function peut(droit: Droit): boolean {
 }
 /** Profil de l'agent connecté, lu en base : survit à la réouverture d'un onglet. */
 let profilConnecte: Profil | null = null;
+
+/**
+ * SESSION FERMÉE SOUS LA PAGE (24/12/2026) : poste resté sans
+ * activité, durée maximale atteinte côté serveur, ou déconnexion depuis un
+ * autre onglet. La page n'a plus aucun droit d'écriture ; l'écran de connexion
+ * la recouvre, mais elle reste en mémoire avec ses modifications non publiées.
+ * Le même agent qui se reconnecte les retrouve.
+ */
+let sessionVerrouillee = false;
+/** Sortie décidée ICI (bouton Quitter, changement de compte) : rien à signaler. */
+let sortieVoulue = false;
 /** Grilles ACTIVES (celles que voient les écrans) ; l'onglet Horaires lit, lui, toutes les grilles. */
 let grilles: Grille[] = [];
 let ongletHoraires: OngletHoraires | null = null;
@@ -1058,6 +1081,7 @@ function rendreTout(): void {
   void ongletHoraires?.rendre().catch(() => {}); // liste des grilles (toutes, actives ou non)
   rendreCirculations();
   rendreCasesGares(); // noms de gares : les grilles sont chargées à ce stade
+  rendreGaresDeclaration();
   rendreSelecteurModeles();
   rendreBibliotheque();
   rendreMessages();
@@ -1133,7 +1157,7 @@ const VERSION = lireVersionApp(__VERSION_APP__);
  */
 function rendreVersion(): void {
   const entete = $('version-entete');
-  entete.textContent = ` · ${libelleVersion(VERSION)}`;
+  entete.textContent = libelleVersion(VERSION);
   const ouvrir = (): void => {
     if (!entete.classList.contains('cliquable')) return;
     document.querySelector<HTMLButtonElement>('nav.tabs button[data-t="version"]')?.click();
@@ -1734,6 +1758,21 @@ async function ouvreBulletin(): Promise<void> {
   }
 }
 
+/**
+ * Amène l'onglet choisi au milieu de la barre quand elle défile (tablette,
+ * téléphone) : sans cela, on lisait « Journal » dans la page avec
+ * « Circulations » seul visible dans la barre. `scrollLeft` et non
+ * `scrollIntoView`, qui ferait aussi bouger la page.
+ */
+function centreOngletActif(): void {
+  const barre = $('tabs');
+  const actif = barre.querySelector<HTMLElement>('button[data-t].on');
+  if (!actif || barre.scrollWidth <= barre.clientWidth) return;
+  const b = barre.getBoundingClientRect();
+  const o = actif.getBoundingClientRect();
+  barre.scrollLeft += o.left + o.width / 2 - (b.left + b.width / 2);
+}
+
 function initOnglets(): void {
   // `[data-t]` : le bouton rond du thème vit AUSSI dans la barre, et n'est
   // pas un onglet — ni ce clic ni la visibilité par rôle ne le concernent.
@@ -1743,6 +1782,7 @@ function initOnglets(): void {
       document.querySelectorAll('.onglet').forEach((x) => x.classList.remove('on'));
       b.classList.add('on');
       $(`t-${b.dataset.t}`).classList.add('on');
+      centreOngletActif();
       // Un élément d'onglet masqué a une largeur nulle : l'aperçu du bandeau
       // doit être remesuré une fois l'onglet réellement affiché.
       // L'aperçu ET la sonde vivent dans l'onglet BANDEAU (`t-bandeau`), pas
@@ -1773,6 +1813,15 @@ async function apresConnexion(): Promise<void> {
   // (le mode est restauré depuis `sessionStorage` AVANT ce rendu) aurait
   // affiché les rôles simulés comme s'ils étaient les siens.
   $('user-role').innerHTML = badgesRoles(rolesReels);
+  const btnRoles = $('btn-roles');
+  btnRoles.hidden = rolesReels.length < 3;
+  btnRoles.textContent = `${rolesReels.length} rôles`;
+  btnRoles.setAttribute('aria-expanded', 'false');
+  btnRoles.onclick = () =>
+    btnRoles.setAttribute(
+      'aria-expanded',
+      String(btnRoles.getAttribute('aria-expanded') !== 'true'),
+    );
   // Écouteur DÉLÉGUÉ sur le conteneur, posé une seule fois : la grille est
   // réécrite à chaque réglage, des écouteurs par case ne survivraient pas.
   brancheOngletsParRole();
@@ -1798,6 +1847,9 @@ async function apresConnexion(): Promise<void> {
   ouvreBulletinDuLien();
 
   provider.onChange(() => {
+    // Session fermée : la page relirait la base SANS ses droits, et
+    // redessinerait une supervision à moitié vide sous l'écran de connexion.
+    if (sessionVerrouillee) return;
     // Pas de re-rendu pendant une saisie (le rafraîchissement suivra)
     const actif = document.activeElement;
     if (actif && $('contenu').contains(actif) && actif.matches('input, select, textarea')) return;
@@ -1805,7 +1857,9 @@ async function apresConnexion(): Promise<void> {
       .then(rendreTout)
       .catch(() => {}); // l'affichage garde le dernier état connu
   });
-  window.setInterval(() => void rendreEcrans(), 10_000);
+  window.setInterval(() => {
+    if (!sessionVerrouillee) void rendreEcrans();
+  }, 10_000);
 }
 
 // ---------------------------------------------------------------------------
@@ -2080,12 +2134,13 @@ const rendBlocSection = (): void => {
   // Aperçu du DÉFAUT : l'exploitant voit ce que les écrans diront s'il
   // n'écrit rien — un écran de gare fermée n'est jamais muet.
   const defaut = messageTronconDefaut(section.gare_debut, section.gare_fin, nomDeGare);
-  const fermees = ORDRE_GARES.filter((g) => gareHorsSection(section, g)).map(nomDeGare);
+  const gares = garesDesGrilles(grilleDuJour());
+  const fermees = gares.filter((g) => gareHorsSection(section, g)).map(nomDeGare);
   $('apercu-troncon').innerHTML = complete
     ? 'Ligne entière : aucune gare fermée.'
     : `Gares fermées : <b>${echapper(fermees.join(', '))}</b>. À défaut de message saisi, leur écran affichera « ${echapper(defaut.fr)} » / « ${echapper(defaut.en)} ».`;
 
-  const bandeau = bandeauSection(section, nomDeGare);
+  const bandeau = bandeauSection(section, nomDeGare, gares);
   $('bandeau-report').style.display = bandeau === null ? 'none' : '';
   $('bandeau-report').textContent = bandeau ?? '';
 };
@@ -2239,6 +2294,7 @@ function gesteMachinesCirculations(g: GesteMachines | 'recalcule'): void {
 function rendreCirculations(): void {
   const grille = grilleDuJour();
   if (!grille || !jour) return;
+  rendreGraphique();
   majBarresDate();
   const dateAffichee = new Date(`${dateSel}T12:00:00`).toLocaleDateString('fr-FR', {
     weekday: 'long',
@@ -2442,7 +2498,20 @@ function stageCirculationEtRafraichit(c: Circulation, detail: string): void {
   rendreCirculations();
 }
 
+/** Le graphique de la journée ; branché par `initCirculations()`. */
+let rendreGraphique: () => void = () => {};
+
 function initCirculations(): void {
+  rendreGraphique = brancheGraphique($('graphique-jour') as HTMLDetailsElement, () => {
+    const grille = grilleDuJour();
+    if (!grille || !jour || jour.date !== dateSel || jour.hors_saison === true) return null;
+    return {
+      grille,
+      jour,
+      machines: params?.machines ?? [],
+      maintenant_s: dateSel === dateISO(0) ? maintenantS() : null,
+    };
+  });
   brancheBarreDate('');
   brancheChoixMachines($('bloc-machines'), {
     geste: (g) => gesteMachinesCirculations(g),
@@ -2566,8 +2635,8 @@ function initCirculations(): void {
     // se tait pas pour autant — `avertissementTerminusCourse()` dit ce que
     // l'écran annoncera, sans jamais bloquer.
     if (natureChoisie() === 'special') {
-      const debut = ORDRE_GARES.indexOf(section.gare_debut);
-      return ORDRE_GARES.slice(debut + 1);
+      const gares = garesDesGrilles(grilleDuJour());
+      return gares.slice(gares.indexOf(section.gare_debut) + 1);
     }
     // Borne haute = sommet du jour (pas de Nid d'Aigle en hiver), puis la
     // gare de la bascule quand elle est active.
@@ -2720,9 +2789,10 @@ function initCirculations(): void {
     // « Départ : <gare> » et non « Départ de <gare> » : « de Le Fayet » est
     // fautif, et la gare de départ varie désormais avec la section.
     $('sup-libelle-depart').textContent = `Départ : ${nomDeGare(depart)}`;
-    const ordreMontee = ORDRE_GARES.slice(
-      ORDRE_GARES.indexOf(depart),
-      ORDRE_GARES.indexOf(terminus) + 1,
+    const garesDuJour = garesDesGrilles(grille);
+    const ordreMontee = garesDuJour.slice(
+      garesDuJour.indexOf(depart),
+      garesDuJour.indexOf(terminus) + 1,
     );
     const ordreDescente = [...ordreMontee].reverse();
     // Les dessertes suivent « express », montée ET descente. La case n'existe
@@ -2785,6 +2855,7 @@ function initCirculations(): void {
       gareFin: section.gare_fin,
       gareBascule: gareDeBascule(jour?.terminus_bellevue),
       nomGare: nomDeGare,
+      gares: garesDuJour,
     });
     avert.textContent = message ?? '';
     avert.hidden = message === null;
@@ -3708,7 +3779,13 @@ function libelleCible(m: Message): string {
 }
 
 function nomDeGare(id: string): string {
-  return grilles[0]?.gares.find((g) => g.id === id)?.nom ?? id;
+  // Toutes les grilles, pas la première : Mont Lachat n'est que dans celles
+  // qui le desservent.
+  for (const grille of grilles) {
+    const gare = grille.gares.find((g) => g.id === id);
+    if (gare) return gare.nom;
+  }
+  return id;
 }
 
 // ---------------------------------------------------------------------------
@@ -4134,10 +4211,22 @@ function rendreCasesGares(): void {
       (i) => i.value,
     ),
   );
-  $('msg-gares').innerHTML = ORDRE_GARES.map(
-    (g) =>
-      `<label><input type="checkbox" value="${g}" ${cochees.has(g) ? 'checked' : ''} /> ${echapper(nomDeGare(g))}</label>`,
-  ).join('');
+  $('msg-gares').innerHTML = garesDesGrilles(...grilles)
+    .map(
+      (g) =>
+        `<label><input type="checkbox" value="${g}" ${cochees.has(g) ? 'checked' : ''} /> ${echapper(nomDeGare(g))}</label>`,
+    )
+    .join('');
+}
+
+/** Gares où déclarer un poste (onglet Écrans) ; le choix en cours est conservé. */
+function rendreGaresDeclaration(): void {
+  const selGare = $('decl-gare') as HTMLSelectElement;
+  const choisie = selGare.value;
+  selGare.innerHTML = garesDesGrilles(...grilles)
+    .map((g) => `<option value="${g}">${echapper(nomDeGare(g))}</option>`)
+    .join('');
+  if (choisie) selGare.value = choisie;
 }
 
 /** Sélecteur « Modèle… » du formulaire (modèles actifs, groupés par catégorie). */
@@ -4312,12 +4401,14 @@ function rendreMedias(): void {
         <div class="ligne media-gares" style="margin-top:6px">
           Gares :
           <label><input type="checkbox" data-gare-toutes="${m.id}" ${m.gares?.length ? '' : 'checked'} /> toutes</label>
-          ${ORDRE_GARES.map(
-            (g) =>
-              `<label><input type="checkbox" data-gare="${m.id}" value="${g}" ${
-                m.gares?.includes(g) ? 'checked' : ''
-              } /> ${echapper(nomDeGare(g))}</label>`,
-          ).join('')}
+          ${garesDesGrilles(...grilles)
+            .map(
+              (g) =>
+                `<label><input type="checkbox" data-gare="${m.id}" value="${g}" ${
+                  m.gares?.includes(g) ? 'checked' : ''
+                } /> ${echapper(nomDeGare(g))}</label>`,
+            )
+            .join('')}
         </div>
       </div>
     </div>`,
@@ -4688,9 +4779,7 @@ function initEcrans(): void {
   const selGare = $('decl-gare') as HTMLSelectElement;
   const selType = $('decl-type') as HTMLSelectElement;
   const numero = $('decl-numero') as HTMLInputElement;
-  selGare.innerHTML = ORDRE_GARES.map(
-    (g) => `<option value="${g}">${echapper(nomDeGare(g))}</option>`,
-  ).join('');
+  rendreGaresDeclaration();
 
   const idPropose = (): string =>
     identifiantEcranDeclare(
@@ -6209,6 +6298,8 @@ async function demarre(): Promise<void> {
     // coupé — ne doit pas retenir l'agent devant un écran connecté : on
     // nettoie et on recharge quand même, et le fournisseur a de son côté
     // déjà oublié le profil qu'il gardait en mémoire.
+    sortieVoulue = true; // la fermeture qui suit est la nôtre : pas de verrou
+    garde?.arrete();
     void provider
       .signOut()
       .catch(() => undefined)
@@ -6220,9 +6311,127 @@ async function demarre(): Promise<void> {
 
   // Même risque en cas de fermeture d'onglet ou de rechargement accidentel.
   window.addEventListener('beforeunload', (e) => {
-    if (rienEnAttente()) return;
+    // Sortie déjà confirmée par l'agent (Quitter, changement de compte) : le
+    // navigateur n'a pas à reposer la question.
+    if (sortieVoulue || rienEnAttente()) return;
     e.preventDefault();
   });
+
+  // GARDE DU POSTE PARTAGÉ (src/core/garde-session.ts). Sur ordinateur
+  // seulement : l'appli Android et les téléphones gardent la connexion
+  // jusqu'à la durée maximale imposée par le serveur.
+  const lit = (cle: string): string | null => {
+    try {
+      return localStorage.getItem(cle);
+    } catch {
+      return null; // stockage interdit : la garde redemandera le mot de passe
+    }
+  };
+  const garde = posteGarde(navigator.userAgent)
+    ? creeGarde({
+        stockage: { getItem: lit, setItem: (cle, valeur) => localStorage.setItem(cle, valeur) },
+        maintenant: () => Date.now(),
+        cible: window,
+        page: document,
+        chaque: (fn, ms) => {
+          const battement = window.setInterval(fn, ms);
+          return () => window.clearInterval(battement);
+        },
+        surPreavis: (visible) => {
+          $('avis-session').hidden = !visible;
+        },
+        surFermeture: () => verrouille('inactivite'),
+      })
+    : null;
+
+  /** Ce que l'écran de connexion recouvre : rendu inerte, clavier compris. */
+  const sousLeVerrou = (): HTMLElement[] => [
+    $('contenu'),
+    $('barre-publier'),
+    ...document.querySelectorAll<HTMLElement>('.barre-haute'),
+  ];
+
+  /** Dit, sur la carte de connexion, pourquoi le mot de passe est redemandé. */
+  function annonceFermeture(motif: MotifFermeture | 'session-fermee', conserve: boolean): void {
+    $('login-info').textContent =
+      messageFermeture(motif) +
+      (conserve ? ' Vos modifications non publiées sont conservées sur cette page.' : '');
+    $('login-info').hidden = false;
+  }
+
+  /**
+   * Recouvre la page de l'écran de connexion SANS la recharger : le brouillon
+   * (Bandeau, Circulations) ne vit qu'en mémoire, et une fermeture que l'agent
+   * n'a pas demandée ne doit pas le lui faire perdre.
+   *
+   * Pour une inactivité, la session est RÉELLEMENT fermée (`signOut`) : ce
+   * n'est pas un voile posé sur une session ouverte. Pour les autres motifs,
+   * elle l'est déjà — c'est ce qui nous amène ici.
+   */
+  function verrouille(motif: MotifFermeture | 'session-fermee'): void {
+    if (sessionVerrouillee || sortieVoulue) return;
+    sessionVerrouillee = true;
+    garde?.arrete();
+    // L'APERÇU « voir comme » s'arrête ici. Il refuse `signIn` — à raison,
+    // partout ailleurs — et l'agent ne pourrait donc pas se reconnecter. Ses
+    // vrais rôles reviennent ; la page sera redessinée à la reconnexion.
+    if (rolesSimules !== null) {
+      rolesSimules = null;
+      roles = rolesReels;
+      try {
+        sessionStorage.removeItem(CLE_APERCU);
+      } catch {
+        /* stockage indisponible */
+      }
+    }
+    annonceFermeture(motif, !rienEnAttente());
+    $('login-erreur').textContent = '';
+    ($('login-email') as HTMLInputElement).value = profilConnecte?.email ?? '';
+    ($('login-mdp') as HTMLInputElement).value = '';
+    for (const zone of sousLeVerrou()) zone.inert = true;
+    $('connexion').style.display = '';
+    ($('login-mdp') as HTMLInputElement).focus();
+    if (motif === 'inactivite') void provider.signOut().catch(() => undefined);
+  }
+
+  /**
+   * Reconnexion sur une page verrouillée. Le MÊME compte, avec les mêmes
+   * rôles, retrouve la page telle qu'il l'a laissée. Tout autre cas repart
+   * d'une page neuve : le brouillon d'un agent ne se publie pas sous le nom
+   * d'un autre (l'agent l'a confirmé avant de se connecter, voir le formulaire).
+   */
+  async function reprendApresVerrou(): Promise<void> {
+    const profil = await provider.getProfil();
+    const memeCompte =
+      profilConnecte !== null &&
+      profil.email.toLowerCase() === profilConnecte.email.toLowerCase() &&
+      [...profil.roles].sort().join() === [...rolesReels].sort().join();
+    if (!memeCompte) {
+      sortieVoulue = true;
+      // La page neuve ne doit pas refermer la session qu'on vient d'ouvrir.
+      garde?.marque();
+      try {
+        sessionStorage.removeItem(CLE_APERCU); // l'aperçu d'un autre ne se transmet pas
+      } catch {
+        /* stockage indisponible */
+      }
+      window.location.reload();
+      return;
+    }
+    profilConnecte = profil;
+    sessionVerrouillee = false;
+    for (const zone of sousLeVerrou()) zone.inert = false;
+    $('connexion').style.display = 'none';
+    $('login-info').hidden = true;
+    ($('login-mdp') as HTMLInputElement).value = '';
+    garde?.demarre();
+    // Relecture complète : la base a pu changer pendant le verrou, et un
+    // aperçu a pu être quitté. Le brouillon se repose par-dessus, comme après
+    // chaque signal temps réel.
+    rechargePourApercu();
+  }
+
+  let veilleBranchee = false;
 
   /** Charge le profil de la session ouverte et entre dans la supervision. */
   async function entreAvecSession(): Promise<void> {
@@ -6244,6 +6453,13 @@ async function demarre(): Promise<void> {
     visibiliteOnglets = await provider.getOngletsParRole().catch(() => null);
     utilisateurs = await provider.listUsers().catch(() => []);
     await apresConnexion();
+    $('login-info').hidden = true;
+    // Les comptes de poste du guichet ne sont pas gardés (`compteDePoste`).
+    if (!compteDePoste(rolesReels)) garde?.demarre();
+    if (!veilleBranchee) {
+      veilleBranchee = true;
+      provider.onSessionFermee(() => verrouille('session-fermee'));
+    }
   }
 
   $('form-connexion').addEventListener('submit', (e) => {
@@ -6251,6 +6467,25 @@ async function demarre(): Promise<void> {
     const email = ($('login-email') as HTMLInputElement).value.trim();
     const mdp = ($('login-mdp') as HTMLInputElement).value;
     $('login-erreur').textContent = '';
+    if (sessionVerrouillee) {
+      const autreCompte = email.toLowerCase() !== (profilConnecte?.email ?? '').toLowerCase();
+      if (
+        autreCompte &&
+        !rienEnAttente() &&
+        !window.confirm(
+          `${modifs} modification(s) non publiée(s) de ${libelleUtilisateur(profilConnecte)} seront perdues. Continuer avec un autre compte ?`,
+        )
+      ) {
+        return;
+      }
+      void provider
+        .signIn(email, mdp)
+        .then(reprendApresVerrou)
+        .catch((erreur: unknown) => {
+          $('login-erreur').textContent = messageRefusConnexion(erreur);
+        });
+      return;
+    }
     void provider
       .signIn(email, mdp)
       .then(entreAvecSession)
@@ -6307,6 +6542,23 @@ async function demarre(): Promise<void> {
 
   // Session déjà ouverte (Supabase persiste, mock via sessionStorage)
   try {
+    // POSTE PARTAGÉ : le navigateur a été fermé, ou personne n'a touché le
+    // poste depuis une heure. La session mémorisée est fermée et le mot de
+    // passe redemandé — y compris quand le navigateur rouvre tout seul les
+    // onglets de la veille, ce qu'un simple stockage « par onglet » laisserait
+    // passer. Le profil est lu AVANT de fermer : il dit si le compte est gardé.
+    const motif = garde
+      ? motifAuDemarrage(Date.now(), lit(CLE_ACTIVITE), lit(CLE_BATTEMENT))
+      : null;
+    if (motif !== null && (await provider.sessionPresente())) {
+      const profil = await provider.getProfil();
+      if (!compteDePoste(profil.roles)) {
+        await provider.signOut().catch(() => undefined);
+        ($('login-email') as HTMLInputElement).value = profil.email;
+        annonceFermeture(motif, false);
+        return;
+      }
+    }
     // Le profil vient de la base, pas de l'onglet : un onglet rouvert
     // affichait « agent connecté » puisque la clé de session lui manquait.
     await entreAvecSession();

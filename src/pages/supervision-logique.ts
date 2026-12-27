@@ -21,7 +21,7 @@ import type {
 } from '../core/types';
 import type { Onglet, VisibiliteOnglets } from '../core/types';
 import type { NatureCirculation } from '../core/types';
-import { horsGrille, ORDRE_GARES } from '../core/types';
+import { GARES_ORDINAIRES, horsGrille, ORDRE_GARES } from '../core/types';
 import {
   LIBELLE_ROLE,
   ONGLETS_REGLABLES,
@@ -1065,6 +1065,8 @@ export function avertissementTerminusCourse(e: {
   gareBascule: GareId | null;
   /** Noms officiels, qui viennent de la grille — jamais écrits en dur ici. */
   nomGare: (g: GareId) => string;
+  /** Gares de la grille du jour (`garesDesGrilles`). */
+  gares?: readonly GareId[];
 }): string | null {
   const rang = (g: GareId): number => ORDRE_GARES.indexOf(g);
   if (rang(e.terminus) > rang(e.gareFin) || rang(e.terminus) < rang(e.gareDebut)) {
@@ -1075,7 +1077,8 @@ export function avertissementTerminusCourse(e: {
     );
   }
   if (e.gareBascule !== null && rang(e.terminus) > rang(e.gareBascule)) {
-    const fermees = ORDRE_GARES.filter((g) => rang(g) > rang(e.gareBascule ?? g))
+    const fermees = (e.gares ?? GARES_ORDINAIRES)
+      .filter((g) => rang(g) > rang(e.gareBascule ?? g))
       .map(e.nomGare)
       .join(' et ');
     return (
@@ -1417,10 +1420,17 @@ export function recapCycle(
  * l'interface doit l'empêcher, pas seulement la base — une section inversée
  * viderait tous les écrans, et un message d'erreur après coup ne rattrape pas
  * un affichage voyageurs déjà faux.
+ *
+ * Gares ORDINAIRES seulement, toujours : une section qui finit au Nid d'Aigle
+ * veut dire « jusqu'en haut », et le sommet de la grille borne le reste —
+ * Bellevue l'hiver, Mont Lachat s'il est le terminus. La base ne connaît
+ * d'ailleurs que ces six bornes (`jours_section_valide`).
  */
 export function bornesSectionPossibles(cote: 'debut' | 'fin', autre: GareId): GareId[] {
-  const rang = ORDRE_GARES.indexOf(autre);
-  return cote === 'debut' ? ORDRE_GARES.slice(0, Math.max(rang, 1)) : ORDRE_GARES.slice(rang + 1);
+  const rang = GARES_ORDINAIRES.indexOf(autre);
+  return cote === 'debut'
+    ? GARES_ORDINAIRES.slice(0, Math.max(rang, 1))
+    : GARES_ORDINAIRES.slice(rang + 1);
 }
 
 /**
@@ -1433,14 +1443,14 @@ export function ajusteSection(
   fin: GareId,
   bougee: 'debut' | 'fin',
 ): { debut: GareId; fin: GareId } {
-  const iDebut = ORDRE_GARES.indexOf(debut);
-  const iFin = ORDRE_GARES.indexOf(fin);
+  const iDebut = GARES_ORDINAIRES.indexOf(debut);
+  const iFin = GARES_ORDINAIRES.indexOf(fin);
   if (iDebut >= 0 && iFin >= 0 && iDebut < iFin) return { debut, fin };
   if (bougee === 'debut') {
-    const suivante = ORDRE_GARES[Math.min(iDebut + 1, ORDRE_GARES.length - 1)];
+    const suivante = GARES_ORDINAIRES[Math.min(iDebut + 1, GARES_ORDINAIRES.length - 1)];
     return { debut, fin: suivante ?? fin };
   }
-  const precedente = ORDRE_GARES[Math.max(iFin - 1, 0)];
+  const precedente = GARES_ORDINAIRES[Math.max(iFin - 1, 0)];
   return { debut: precedente ?? debut, fin };
 }
 
@@ -1455,11 +1465,14 @@ export function ajusteSection(
 export function bandeauSection(
   section: { gare_debut: GareId; gare_fin: GareId },
   nomGare: (gare: GareId) => string,
+  gares: readonly GareId[] = GARES_ORDINAIRES,
 ): string | null {
   const iDebut = ORDRE_GARES.indexOf(section.gare_debut);
   const iFin = ORDRE_GARES.indexOf(section.gare_fin);
   if (iDebut < 0 || iFin < 0 || (iDebut === 0 && iFin === ORDRE_GARES.length - 1)) return null;
-  const fermees = ORDRE_GARES.filter((_, i) => i < iDebut || i > iFin).map(nomGare);
+  const fermees = gares
+    .filter((g) => ORDRE_GARES.indexOf(g) < iDebut || ORDRE_GARES.indexOf(g) > iFin)
+    .map(nomGare);
   return (
     `⚠ Ligne exploitée de ${nomGare(section.gare_debut)} à ${nomGare(section.gare_fin)} — ` +
     `${fermees.length > 1 ? 'gares fermées' : 'gare fermée'} : ${fermees.join(', ')}. ` +
@@ -2200,7 +2213,7 @@ export function liensSimulation(r: ReglageSimulation, demo: boolean): LienSimula
   const fin = `${simu}${demo ? '&demo=1' : ''}`;
   const liens: LienSimulation[] = [];
   const parGare = (groupe: GroupeLiensSimulation, page: string, apercu: boolean): void => {
-    for (const gare of ORDRE_GARES) {
+    for (const gare of GARES_ORDINAIRES) {
       liens.push({
         groupe,
         gare,

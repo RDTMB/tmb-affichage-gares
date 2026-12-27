@@ -6,7 +6,7 @@ import {
   suffixeSimulation,
   type ReglageSimulation,
 } from './supervision-logique';
-import { ORDRE_GARES } from '../core/types';
+import { GARES_ORDINAIRES } from '../core/types';
 
 const R: ReglageSimulation = {
   jour: '2026-12-12',
@@ -86,9 +86,11 @@ describe('liensSimulation', () => {
 
   it('chaque groupe, dans l’ordre de la ligne', () => {
     const liens = liensSimulation(R, false)!;
-    expect(liens).toHaveLength(ORDRE_GARES.length * 3 + 2);
+    expect(liens).toHaveLength(GARES_ORDINAIRES.length * 3 + 2);
     for (const groupe of ['ecran', 'grille', 'embed-gare'] as const) {
-      expect(liens.filter((l) => l.groupe === groupe).map((l) => l.gare)).toEqual([...ORDRE_GARES]);
+      expect(liens.filter((l) => l.groupe === groupe).map((l) => l.gare)).toEqual([
+        ...GARES_ORDINAIRES,
+      ]);
     }
     expect(liens.filter((l) => l.groupe === 'embed-general').map((l) => l.vue)).toEqual([
       'departs',

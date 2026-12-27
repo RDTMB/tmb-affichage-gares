@@ -28,7 +28,7 @@ import {
 } from '../core/horaires';
 import { profilSvg } from './profil-ligne';
 import { paramsValides } from '../core/params';
-import { ORDRE_GARES } from '../core/types';
+import { GARES_ORDINAIRES, ORDRE_GARES } from '../core/types';
 import type { Affluence, GareId, Grille, Jour, Message, Params } from '../core/types';
 import { etatHorloge } from '../core/horloge';
 import { creeProviderDemo, creeProviderReel } from '../data';
@@ -392,7 +392,7 @@ function rendre(): void {
 async function demarre(): Promise<void> {
   if (gareParam && gare === null) {
     // Paramètre présent mais inconnu (faute de frappe à l'installation)
-    const liste = ORDRE_GARES.map((g) => `<code>${g}</code>`).join(' · ');
+    const liste = GARES_ORDINAIRES.map((g) => `<code>${g}</code>`).join(' · ');
     afficheErreur(
       'Écran non configuré / Screen not configured',
       `Le paramètre <code>?gare=</code> est inconnu. / The <code>?gare=</code> parameter is unknown.<br><br>Gares valides / valid stations : ${liste}<br><br>Exemple / example : <code>grille.html?gare=saint-gervais</code>`,

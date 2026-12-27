@@ -395,7 +395,7 @@ describe('supervision — la barre à deux groupes reste câblée', () => {
   it('l’administration se distingue par le POIDS, pas par la couleur d’alerte', () => {
     // Plus petits, sans soulignement rouge : le rouge reste le signal de
     // l'exploitation.
-    expect(css).toMatch(/\.groupe-administration button\s*\{[^}]*font-size:\s*13\.5px/);
+    expect(css).toMatch(/\.groupe-administration button\s*\{[^}]*font-size:\s*13px/);
     expect(css).toMatch(
       /\.groupe-administration button\.on\s*\{[^}]*border-bottom-color:\s*transparent/,
     );

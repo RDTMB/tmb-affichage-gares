@@ -2,7 +2,7 @@
 import { initBandeau } from './commun';
 import { poseFavicon } from './favicon';
 import { poseMarquePreversion } from './preversion';
-import { ORDRE_GARES, type GareId } from '../core/types';
+import { GARES_ORDINAIRES, type GareId } from '../core/types';
 // Après ./commun (qui charge base.css) : la feuille du portail l'emporte par la cascade.
 import '../styles/index.css';
 
@@ -15,7 +15,7 @@ poseFavicon();
 
 // Noms et altitudes officiels (identiques aux grilles JSON, dupliqués ici pour
 // éviter de charger une grille complète sur le portail).
-const GARES: Record<GareId, { nom: string; altitude_m: number }> = {
+const GARES: Partial<Record<GareId, { nom: string; altitude_m: number }>> = {
   'le-fayet': { nom: 'Le Fayet', altitude_m: 580 },
   'saint-gervais': { nom: 'Saint-Gervais', altitude_m: 786 },
   motivon: { nom: 'Motivon', altitude_m: 1375 },
@@ -26,8 +26,9 @@ const GARES: Record<GareId, { nom: string; altitude_m: number }> = {
 
 const liste = document.getElementById('liste-gares');
 if (liste) {
-  for (const id of ORDRE_GARES) {
+  for (const id of GARES_ORDINAIRES) {
     const gare = GARES[id];
+    if (!gare) continue;
     const li = document.createElement('li');
 
     const nom = document.createElement('span');

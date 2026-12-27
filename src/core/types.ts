@@ -14,10 +14,34 @@ export const ORDRE_GARES = [
   'motivon',
   'col-de-voza',
   'bellevue',
+  'mont-lachat',
   'nid-daigle',
 ] as const;
 
 export type GareId = (typeof ORDRE_GARES)[number];
+
+/**
+ * Les gares desservies d'ordinaire. Mont Lachat n'en est pas : c'est une halte
+ * de SERVICE, dont `ORDRE_GARES` ne connaît que la PLACE sur la ligne. Elle
+ * n'apparaît nulle part — écran, grille, embed, supervision — tant qu'aucune
+ * grille ne la dessert (`garesDesGrilles`).
+ */
+export const GARES_ORDINAIRES: readonly GareId[] = ORDRE_GARES.filter((g) => g !== 'mont-lachat');
+
+/**
+ * Gares à MONTRER pour ces grilles, dans l'ordre de la ligne : les gares
+ * ordinaires, plus Mont Lachat si l'une d'elles le compte parmi ses gares
+ * (l'import ne l'y met que si c'est un terminus — `lachatDesservi()`).
+ *
+ * TOUTE liste de gares destinée à être LUE passe par ici ; `ORDRE_GARES`
+ * brut ne sert qu'à comparer des rangs et à reconnaître un identifiant.
+ */
+export function garesDesGrilles(
+  ...grilles: readonly (Pick<Grille, 'gares'> | null | undefined)[]
+): GareId[] {
+  const lachat = grilles.some((g) => g?.gares.some((x) => x.id === 'mont-lachat'));
+  return lachat ? [...ORDRE_GARES] : [...GARES_ORDINAIRES];
+}
 
 export type Sens = 'montee' | 'descente';
 

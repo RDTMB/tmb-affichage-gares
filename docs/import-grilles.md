@@ -156,6 +156,7 @@ Deux points à connaître sur le fichier exporté :
 - **Mont Lachat n'y figure pas.** C'est une halte de **service**, que l'import
   ignore volontairement : ses heures n'existent nulle part dans l'application
   et ne peuvent donc pas être réécrites. Une note en bas de feuille le dit.
+  (Une grille dont Mont Lachat est le terminus le garde, elle.)
 - **Il se recharge tel quel**, par « Charger un fichier Excel… » : c'est aussi
   le chemin pour corriger une grille dans Excel plutôt qu'à l'écran. Les
   heures y sont de vraies heures Excel (format `h:mm` à l'affichage, secondes

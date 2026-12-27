@@ -89,7 +89,8 @@ body {
 
 .en {
   color: var(--texte-sec);
-  font-size: 0.85em;
+  /* Jamais sous 12 px : 0,85 em d'un texte déjà petit tombait à 10. */
+  font-size: max(0.85em, 0.75rem);
 }
 
 h1,
@@ -334,7 +335,7 @@ h2,
   content: attr(data-alt);
   font-family: var(--police-textes);
   font-weight: 400;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--texte-sec);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -505,7 +506,7 @@ h2,
 
 .express {
   font-family: var(--police-textes);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 900;
   color: var(--tmb-marine);
   background: #f5ce5e;
@@ -515,7 +516,7 @@ h2,
 
 .mention {
   font-family: var(--police-textes);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 900;
   text-transform: uppercase;
   border-radius: 3px;
@@ -651,7 +652,7 @@ h2,
 .rebours.imminent .en,
 .rebours.parti .en,
 .rebours.arrivee-terminus .en {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
 }
 
 .rebours.parti {
@@ -785,7 +786,7 @@ table.grille thead .num {
 
 table.grille thead .picto {
   display: block;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 400;
   margin-top: 2px;
 }
@@ -807,15 +808,25 @@ table.grille thead {
   --supprime: #ff8a7e;
 }
 
+/* La mention passe SOUS le numéro, en colonne étroite. Sur une ligne,
+   « Dernières places Few seats » triplait la largeur de son train et sortait
+   les derniers de la journée du cadre (mesuré à 1100 px). */
 table.grille .picto .mention {
-  display: inline-block;
-  margin-left: 2px;
+  display: block;
+  width: min-content;
+  min-width: 4.6rem;
+  margin: 3px auto 0;
+  padding: 2px 5px;
+  line-height: 1.15;
+  white-space: normal;
+  overflow-wrap: normal; /* `anywhere`, hérité, coupait « DERNIÈRE-S » */
 }
 
 table.grille .picto .mention small {
+  display: block;
+  font-size: 0.75rem;
   font-weight: 400;
   text-transform: none;
-  margin-left: 3px;
 }
 
 table.grille thead th.col-gare,
@@ -839,7 +850,7 @@ table.grille tbody th {
 table.grille tbody th small {
   display: block;
   font-family: var(--police-textes);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   color: var(--texte-sec);
 }
 
@@ -970,6 +981,8 @@ table.grille td .train-fleche {
 }
 
 .legende {
+  /* Le liseré des pastilles déborde de 3 px : on le rend à la marge. */
+  padding-left: 3px;
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;

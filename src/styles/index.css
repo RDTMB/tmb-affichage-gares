@@ -30,6 +30,14 @@
   border-color: var(--tmb-bleu-clair);
 }
 
+/* Les six gares se rangent sur deux colonnes dès que la fenêtre le permet :
+   elles occupaient la moitié gauche d'un écran vide et poussaient la
+   supervision hors de vue. */
+#liste-gares {
+  max-width: 82rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(34rem, 100%), 1fr));
+}
+
 /* Téléphone (≤ 600 px) : deux colonnes égales — le nom de gare et l'altitude
    sur la première ligne, les deux liens côte à côte sur la seconde. En flex
    (base.css), « Écran » se glissait derrière les noms courts et « Grille »
@@ -60,8 +68,24 @@
   /* Bandeau : à 32 px, le titre passait sur QUATRE lignes (243 px de haut,
      un tiers de l'écran avant la première gare). */
   .bandeau {
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 4px 12px;
     padding: 10px 14px;
+  }
+
+  /* Le titre garde sa ligne ; la date et l'heure passent dessous, aux deux
+     bouts. À trois de front, le titre tombait encore sur quatre lignes. */
+  .bandeau-centre {
+    flex: 1 1 60%;
+    text-align: left;
+  }
+
+  .bandeau-horloge {
+    flex: 1 0 100%;
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: baseline;
+    justify-content: space-between;
   }
 
   .bandeau-logo {

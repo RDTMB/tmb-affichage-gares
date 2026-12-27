@@ -53,6 +53,12 @@ changé ; ce qui suit s'y ajoute et vaut partout.
   son propre tracé, qui sert de sélecteur de gare. Ne pas en inventer un
   troisième. Ce qu'il MONTRE est une règle d'affichage :
   `.claude/regles-affichage.md`.
+- **Le graphique de la journée** (`src/pages/graphique-journee.ts`,
+  supervision seulement) n'est pas un profil : heures en largeur, gares en
+  hauteur, un trait par train. Couleur du trait = la rame (Marguerite : cœur
+  blanc bordé de rouge, comme sa pastille) ; pointillé gris = supprimé ;
+  tirets = sans voyageurs ; ambre = retard. Position ESTIMÉE, et la page
+  l'écrit à côté du dessin.
 - **L'altitude est un chiffre accolé au nom** (« Saint-Gervais 786 m »),
   jamais une étiquette « ALTITUDE ».
 - **Bas de casse** pour les titres, en-têtes et intitulés. Pas de capitales
@@ -61,6 +67,26 @@ changé ; ce qui suit s'y ajoute et vaut partout.
   L'ovale est réservé à ce qui se compte ou se bascule.
 - **Amaranth pour les noms propres** — gares, rames, titres ; Lato pour le
   reste.
+
+## Règles de mise en page (25/12/2026)
+
+Tirées des principes de mise en page d'Apple (hiérarchie, regroupement,
+alignement, marges, adaptation), pas de son style visuel.
+
+- **Une seule marge par surface.** Supervision : `--marge` (bord de page) et
+  `--bord-fiche` (bord intérieur d'une fiche), jamais une valeur au cas par
+  cas. Écran de gare 1,8 vw, grille 1,6 vw, du bandeau au pied.
+- **Les textes d'une fiche partent du même bord** : titre, note, première
+  colonne du tableau.
+- **12 px au minimum** sur la supervision et l'embed.
+- **Le mode d'emploi se replie** (`<details class="aide">`) ; une consigne à
+  suivre à chaque fois reste visible.
+- **Ce qui dépasse se voit.** Une barre qui défile s'estompe au bord ;
+  au téléphone, une ligne de réglages se replie.
+- **Zones sûres du téléphone** : les marges passent par `env(safe-area-inset-*)`
+  (encoche, barre du bas).
+
+Captures avant / après : `docs/captures/2026-12-25-mise-en-page/`.
 
 ## Ce qui fait foi
 

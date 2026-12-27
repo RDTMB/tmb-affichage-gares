@@ -601,7 +601,8 @@ export function terminusProposes(
   const proposes: GareId[] = [sommet];
   for (let rang = rangGare(sommet) - 1; rang >= bas; rang--) {
     const gare = ORDRE_GARES[rang];
-    if (gare) proposes.push(gare);
+    // Mont Lachat n'est proposé que lorsqu'il EST le sommet (déjà en tête).
+    if (gare && gare !== 'mont-lachat') proposes.push(gare);
   }
   return proposes;
 }
@@ -1711,7 +1712,10 @@ export function terminusPossiblesSup(
   const { debut, fin } = sectionDuJour(jour);
   const haut =
     grille && jour.date !== undefined ? sommetDuJour(grille, { ...jour, date: jour.date }) : fin;
-  return ORDRE_GARES.slice(rangGare(debut) + 1, rangGare(haut) + 1);
+  // Mont Lachat : halte de service, sauf quand il est le sommet du jour.
+  return ORDRE_GARES.slice(rangGare(debut) + 1, rangGare(haut) + 1).filter(
+    (g) => g !== 'mont-lachat' || g === haut,
+  );
 }
 
 /** Écran bilingue d'une gare fermée, prêt à afficher. */

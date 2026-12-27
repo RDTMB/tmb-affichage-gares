@@ -139,6 +139,7 @@ function nomGare(id: GareId): string {
     motivon: 'Motivon',
     'col-de-voza': 'Col de Voza',
     bellevue: 'Bellevue',
+    'mont-lachat': 'Mont Lachat',
     'nid-daigle': "Nid d'Aigle",
   };
   return noms[id];

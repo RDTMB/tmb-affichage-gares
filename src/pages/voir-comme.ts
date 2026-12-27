@@ -88,6 +88,8 @@ export const LECTURES = [
   'onChange',
   'getRoles',
   'getProfil',
+  'sessionPresente',
+  'onSessionFermee',
   'getModelesMessages',
   'listUsers',
   'getOngletsParRole',

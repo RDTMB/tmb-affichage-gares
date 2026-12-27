@@ -22,6 +22,7 @@ const NOM_GARE_ALERTE: Record<GareId, string> = {
   motivon: 'à Motivon',
   'col-de-voza': 'au Col de Voza',
   bellevue: 'à Bellevue',
+  'mont-lachat': 'au Mont Lachat',
   'nid-daigle': 'au Nid d’Aigle',
 };
 

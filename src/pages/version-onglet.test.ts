@@ -66,4 +66,14 @@ describe('nouveautesHtml', () => {
   it('liste vide : une phrase, pas un trou', () => {
     expect(nouveautesHtml([])).toContain('Aucune nouveauté');
   });
+
+  it('montre les cinq dernières mises en ligne, et replie les autres sans en perdre', () => {
+    const liste = [7, 6, 5, 4, 3, 2, 1].map((j) => n(`2026-10-0${j}`, 'tous', [`puce ${j}`]));
+    const [recents, anciens] = nouveautesHtml(liste).split('<details');
+    expect(recents?.match(/nouveautes-jour/g)).toHaveLength(5);
+    expect(recents).toContain('puce 7');
+    expect(anciens).toContain('puce 2');
+    expect(anciens).toContain('puce 1');
+    expect(nouveautesHtml(liste.slice(0, 5))).not.toContain('<details');
+  });
 });

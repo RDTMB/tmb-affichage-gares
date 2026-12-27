@@ -103,7 +103,8 @@ drapeaux `express`, `facultatif`, `velos`. `arret_intermediaire_s` (60 s)
 ne sert que de REPLI si une arrivée manque dans le document. La halte de
 SERVICE de Mont Lachat (entre Bellevue et le Nid d'Aigle) n'est pas
 desservie : lue puis ignorée à l'import, elle ne doit JAMAIS apparaître sur
-les écrans.
+les écrans, sauf dans une grille dont elle est le terminus (aucune heure au
+Nid d'Aigle).
 
 **Priorité entre grilles** (règle unique, `serviceActif()`) : une grille ne
 s'applique qu'à ses périodes ; seules les grilles ACTIVES comptent ; si deux
@@ -825,15 +826,15 @@ pas traité : un classeur sans onglet de mois produit une alerte.
 | Supervision | SE |
 | OL1/OL2 | OL1, OL2, OL1*, OL2* (astreinte) |
 | R1/CB1, R2/CB2, R3/CB3 | R1/CB1, R2/CB2, R3/CB3 |
-| PM1/PM2 | PM1, PM2 |
+| PM1/PM2 | PM1, PM2, puis OL1*, OL2* → « NOM Prénom (astreinte) » (l'agent reste aussi en OL1/OL2) |
 | RV | RV |
 | FAYET, ST GERVAIS | FA, SG |
 | CV, BV | CV, BV |
 | R4/CB4, AT-R5/CB5, AT-R6/CB6 | été seulement ; codes à définir avec le planning d'été |
 | Autre | ligne libre, saisie à la main |
 
-Dans une ligne : conducteurs d'abord, chefs de bord ensuite (par CODE), dans
-l'ordre des lignes du planning. Ligne vide : « / ». Chaque ligne reste
+Dans une ligne : conducteurs d'abord, chefs de bord ensuite (par CODE) ; OL1
+avant OL2, PM1 avant PM2 ; puis l'ordre des lignes du planning. Ligne vide : « / ». Chaque ligne reste
 modifiable ; une surcharge qui s'écarte du planning porte la marque
 « diffère du planning » et un bouton pour revenir au planning.
 

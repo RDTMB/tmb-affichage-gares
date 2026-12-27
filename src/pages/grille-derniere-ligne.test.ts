@@ -204,7 +204,7 @@ describe('paysage et portrait gardent les mêmes coefficients', () => {
     // paysage sans le portrait laisserait le totem à l'ancienne valeur —
     // invisible en 16:9, et personne ne le verrait avant la mise en service.
     const attendus: ReadonlyArray<readonly [string, string, string, string]> = [
-      ['main', 'padding', '0.5vh 1.2vw', 'calc(0.5 * var(--u)) 1.2vw'],
+      ['main', 'padding', '0.5vh 1.6vw', 'calc(0.5 * var(--u)) 1.6vw'],
       ['main', 'gap', '0.5vh', 'calc(0.5 * var(--u))'],
       [
         '.sens h2',

@@ -361,6 +361,27 @@ describe('sous 768 px — cibles tactiles et bloc collant', () => {
   });
 });
 
+describe('cumul de rôles au téléphone (25/12/2026)', () => {
+  // Cinq badges sur un rang qui ne se repliait pas : 76 px de débordement à
+  // 360 px (Galaxy S23), et toute la page élargie avec eux.
+  it('les badges de l’en-tête se replient au lieu de pousser la page', () => {
+    expect(horsMedia).toMatch(/\.badges-entete \{[^}]*flex-wrap:\s*wrap/);
+  });
+
+  it('à partir de trois rôles, un bouton les replie, au téléphone seulement', () => {
+    expect(html).toContain('id="btn-roles"');
+    expect(ts).toContain('btnRoles.hidden = rolesReels.length < 3;');
+    expect(horsMedia).toMatch(/\.roles-repli \{[^}]*display:\s*none/);
+    expect(css).toMatch(
+      /\.roles-repli:not\(\[hidden\]\)\[aria-expanded='false'\] \+ #user-role \{[^}]*display:\s*none/,
+    );
+  });
+
+  it('le formulaire du bandeau ne dépasse pas de sa fiche', () => {
+    expect(css).toMatch(/\.ajout \{\s*grid-template-columns:\s*minmax\(0, 1fr\)/);
+  });
+});
+
 describe('ce qui ne bouge pas', () => {
   it('base.css et tokens.css ne portent aucune requête média', () => {
     for (const f of ['src/styles/base.css', 'src/styles/tokens.css']) {

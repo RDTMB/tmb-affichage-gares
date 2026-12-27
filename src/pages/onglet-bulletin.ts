@@ -66,7 +66,7 @@ import type {
   SaisieBulletin,
   ServiceBulletin,
 } from '../core/types';
-import { EQUIPES_CONSIGNES, ORDRE_GARES, SERVICES_BULLETIN } from '../core/types';
+import { EQUIPES_CONSIGNES, garesDesGrilles, SERVICES_BULLETIN } from '../core/types';
 import type { DataProvider } from '../data/provider';
 import { dateHeureLongue } from '../core/bulletin-dossiers';
 import { contenuSigne } from '../core/bulletin-feuille';
@@ -522,10 +522,12 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     const parDefaut = l.gareChoisie === '' && l.gare !== '' ? `${l.gare} (affichage)` : '—';
     return `<select id="bj-fg-${l.numero}" aria-label="Gare"${lecture}>
       <option value=""${l.gareChoisie === '' ? ' selected' : ''}>${echapper(parDefaut)}</option>
-      ${ORDRE_GARES.map(
-        (g) =>
-          `<option value="${g}"${l.gareChoisie === g ? ' selected' : ''}>${echapper(NOM_GARE_BULLETIN[g])}</option>`,
-      ).join('')}
+      ${garesDesGrilles(grille)
+        .map(
+          (g) =>
+            `<option value="${g}"${l.gareChoisie === g ? ' selected' : ''}>${echapper(NOM_GARE_BULLETIN[g])}</option>`,
+        )
+        .join('')}
     </select>`;
   }
 

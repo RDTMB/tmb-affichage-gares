@@ -2033,6 +2033,158 @@ describe('Machines du jour : schema.sql et la migration disent la même chose', 
   });
 });
 
+const MIGRATION_DATE_FIXE = 'migrations/2026-12-bulletin-date-fixe.sql';
+
+describe('Bulletin : la date d’un bulletin enregistré est fixe', () => {
+  function bloc(fichier: string): string {
+    const texte = sql(fichier);
+    const debut = texte.indexOf('-- >>> BULLETIN DATE FIXE');
+    const fin = texte.indexOf('-- <<< BULLETIN DATE FIXE');
+    expect(debut, `marqueur d’ouverture absent de ${fichier}`).toBeGreaterThanOrEqual(0);
+    expect(fin, `marqueur de fermeture absent de ${fichier}`).toBeGreaterThan(debut);
+    return texte.slice(debut, fin);
+  }
+
+  it('le bloc est recopié TEL QUEL dans schema.sql', () => {
+    expect(bloc('schema.sql')).toBe(bloc(MIGRATION_DATE_FIXE));
+  });
+
+  it('la migration est transactionnelle', () => {
+    const code = sql(MIGRATION_DATE_FIXE);
+    expect(code).toMatch(/^begin;/m);
+    expect(code).toMatch(/^commit;/m);
+  });
+
+  it('un déclencheur refuse toute modification de la date, pour tout le monde', () => {
+    const code = instructions(bloc(MIGRATION_DATE_FIXE));
+    expect(code).toMatch(
+      /create trigger trg_bulletin_date_fixe\s+before update on public\.bulletins\s+for each row when \(new\.date is distinct from old\.date\)\s+execute function private\.bulletin_date_fixe\(\);/,
+    );
+    // Aucune condition de rôle ni de session : la règle ne dépend pas de l'appelant.
+    expect(code).not.toMatch(/auth\.uid\(\)|a_le_role|a_un_des_roles/);
+    expect(code).toMatch(/raise exception 'La date d''un bulletin enregistré ne se modifie pas\.'/);
+  });
+
+  it('le journal d’exploitation suit le bulletin, sans l’image ni le contenu signé', () => {
+    const code = instructions(bloc(MIGRATION_DATE_FIXE));
+    const pose = code.match(
+      /create trigger trg_journal_bulletins\s+after insert or update or delete on public\.bulletins\s+for each row execute function private\.tracer_ecriture\(([^)]*)\);/,
+    );
+    expect(pose, 'déclencheur de journal absent').not.toBeNull();
+    const arguments_ = [...pose![1].matchAll(/'([^']*)'/g)].map((m) => m[1]);
+    // Clé métier et date de service : la date du bulletin.
+    expect(arguments_.slice(0, 2)).toEqual(['date', 'date']);
+    // Tout ce que la supervision saisit (bulletin-supabase.ts), plus la date
+    // (création, suppression) et la signature.
+    expect(arguments_.slice(2)).toEqual([
+      'date',
+      'service',
+      'consignes',
+      'notes_trains',
+      'lignes_d',
+      'equipage',
+      'texte_b',
+      'redacteur',
+      'signe_le',
+    ]);
+    // Ni l'image de signature ni le contenu signé (une liste VIDE ferait tout
+    // consigner).
+    expect(arguments_).not.toContain('signature_image');
+    expect(arguments_).not.toContain('signe_contenu');
+  });
+
+  it('aucun droit ni aucune politique ne change : l’enregistrement par date reste possible', () => {
+    const code = instructions(bloc(MIGRATION_DATE_FIXE));
+    expect(code).not.toMatch(/create policy/);
+    expect(code).not.toMatch(/\bgrant\b/);
+    expect(code).not.toMatch(
+      /\brevoke\b(?! all on function private\.bulletin_date_fixe\(\) from public)/,
+    );
+  });
+});
+
+const MIGRATION_SESSIONS = 'migrations/2026-12-fermeture-sessions.sql';
+
+describe('Sessions : fermeture automatique, imposée par la base', () => {
+  function bloc(fichier: string): string {
+    const texte = sql(fichier);
+    const debut = texte.indexOf('-- >>> FERMETURE DES SESSIONS');
+    const fin = texte.indexOf('-- <<< FERMETURE DES SESSIONS');
+    expect(debut, `marqueur d’ouverture absent de ${fichier}`).toBeGreaterThanOrEqual(0);
+    expect(fin, `marqueur de fermeture absent de ${fichier}`).toBeGreaterThan(debut);
+    return texte.slice(debut, fin);
+  }
+
+  it('le bloc est recopié TEL QUEL dans schema.sql', () => {
+    expect(bloc('schema.sql')).toBe(bloc(MIGRATION_SESSIONS));
+  });
+
+  it('la migration est transactionnelle', () => {
+    const code = sql(MIGRATION_SESSIONS);
+    expect(code).toMatch(/^begin;/m);
+    expect(code).toMatch(/^commit;/m);
+  });
+
+  it('seules les sessions plus vieilles que la durée sont fermées, par leur date d’ouverture', () => {
+    const code = instructions(bloc(MIGRATION_SESSIONS));
+    const suppressions = code.match(/delete from [^\n]+\n[^\n]+/g) ?? [];
+    expect(suppressions).toEqual([
+      'delete from auth.sessions s\n      where s.created_at < now() - make_interval(days => jours)',
+    ]);
+    // Aucune autre écriture dans le schéma d'authentification : ni compte, ni
+    // mot de passe, ni jeton touché directement (les jetons suivent la session
+    // par clé étrangère).
+    expect(code.match(/\bauth\.[a-z_]+/g)).toEqual(['auth.sessions']);
+    expect(code).not.toMatch(/\b(update|truncate|drop)\b/);
+  });
+
+  it('une durée absurde LÈVE au lieu de fermer tout le monde', () => {
+    const code = instructions(bloc(MIGRATION_SESSIONS));
+    const garde = code.indexOf('if jours is null or jours < 1 or jours > 90 then');
+    const suppression = code.indexOf('delete from auth.sessions');
+    expect(garde, 'garde-fou absent').toBeGreaterThan(0);
+    expect(garde, 'le garde-fou doit précéder la suppression').toBeLessThan(suppression);
+    expect(code).toMatch(/raise exception 'Durée de session refusée : entre 1 et 90 jours\.'/);
+  });
+
+  it('la fonction n’élève aucun droit et n’est offerte à personne', () => {
+    const code = instructions(bloc(MIGRATION_SESSIONS));
+    expect(code).not.toMatch(/security definer/);
+    expect(code).toMatch(/set search_path = ''/);
+    expect(code).toMatch(
+      /revoke all on function private\.ferme_sessions_anciennes\(integer\) from public;/,
+    );
+    expect(code).not.toMatch(/\bgrant\b/);
+    expect(code).not.toMatch(/create policy/);
+  });
+
+  it('chaque fermeture laisse une ligne au journal, objet « Session »', () => {
+    const code = instructions(bloc(MIGRATION_SESSIONS));
+    expect(code).toMatch(
+      /insert into public\.journal_exploitation \(qui, table_cible, cle, champ, avant, apres\)/,
+    );
+    expect(code).toMatch(/'sessions',/);
+    const libelles = readFileSync(
+      fileURLToPath(new URL('../pages/etat-publiable.ts', import.meta.url)),
+      'utf-8',
+    );
+    expect(libelles).toContain("sessions: 'Session',");
+  });
+
+  it('la tâche de nuit : une seule, replanifiable, sept jours, hors des heures de service', () => {
+    const code = instructions(sql(MIGRATION_SESSIONS));
+    expect(code).toMatch(
+      /select cron\.unschedule\('fermeture-sessions'\)\s+where exists \(select 1 from cron\.job where jobname = 'fermeture-sessions'\);/,
+    );
+    expect(code).toMatch(
+      /select cron\.schedule\(\s+'fermeture-sessions',\s+'40 2 \* \* \*',\s+\$cron\$select private\.ferme_sessions_anciennes\(7\)\$cron\$\s+\);/,
+    );
+    expect(code.match(/cron\.schedule\(/g)).toHaveLength(1);
+    // La planification ne vit PAS dans le schéma de référence.
+    expect(instructions(bloc('schema.sql'))).not.toMatch(/cron\./);
+  });
+});
+
 const MIGRATION_MANUELS = 'migrations/2026-12-bulletins-manuels.sql';
 
 describe('Bulletins manuels : lecture seule, schema.sql et la migration disent la même chose', () => {

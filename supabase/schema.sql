@@ -2841,6 +2841,111 @@ end $fn$;
 revoke all on function private.bulletin_visa() from public;
 -- <<< JOURNAL DES VISAS ----------------------------------------------------------
 
+-- >>> BULLETIN DATE FIXE ---------------------------------------------------------
+-- La date est la CLÉ du bulletin (clé primaire) : un bulletin enregistré garde
+-- sa date. L'application ne la modifie jamais — elle enregistre PAR date
+-- (`upsert … on conflict (date)`), ce qui oblige à garder le droit UPDATE sur
+-- la colonne : c'est donc un déclencheur, et non un retrait de droit, qui
+-- tient la règle. Il vaut pour tous, clé secrète et éditeur SQL compris : une
+-- erreur de date se corrige en enregistrant le bulletin à la bonne date.
+create or replace function private.bulletin_date_fixe()
+returns trigger language plpgsql set search_path = '' as $fn$
+begin
+  raise exception 'La date d''un bulletin enregistré ne se modifie pas.'
+    using errcode = '42501';
+end $fn$;
+revoke all on function private.bulletin_date_fixe() from public;
+
+drop trigger if exists trg_bulletin_date_fixe on public.bulletins;
+create trigger trg_bulletin_date_fixe
+  before update on public.bulletins
+  for each row when (new.date is distinct from old.date)
+  execute function private.bulletin_date_fixe();
+
+-- JOURNAL D'EXPLOITATION : le bulletin y laisse une ligne par champ modifié,
+-- comme les circulations ou les messages — création, saisie, signature posée
+-- ou tombée, et suppression (que seul l'éditeur SQL permet). Les champs
+-- composés (consignes, notes des trains, lignes D, équipage) se consignent
+-- rubrique par rubrique. NE SONT PAS SUIVIS : l'image de signature et le
+-- contenu signé — volumineux, et déjà gardés à vie par le journal des visas —
+-- ni l'export Word, qui ne change rien au bulletin. Aucun lecteur nouveau :
+-- les quatre rôles qui lisent le journal lisent déjà le bulletin.
+drop trigger if exists trg_journal_bulletins on public.bulletins;
+create trigger trg_journal_bulletins
+  after insert or update or delete on public.bulletins
+  for each row execute function private.tracer_ecriture(
+    'date', 'date',
+    'date', 'service', 'consignes', 'notes_trains', 'lignes_d', 'equipage',
+    'texte_b', 'redacteur', 'signe_le'
+  );
+-- <<< BULLETIN DATE FIXE ---------------------------------------------------------
+
+-- >>> FERMETURE DES SESSIONS -----------------------------------------------------
+-- Une session ouverte ne vit pas plus de N jours : au-delà, elle est fermée et
+-- l'agent retape son mot de passe.
+--
+-- POURQUOI UNE TÂCHE ET NON UN RÉGLAGE : la durée de session se règle dans
+-- Supabase à partir de l'offre Pro. Ici, c'est la base qui s'en charge, et
+-- c'est donc une limite imposée par le SERVEUR : supprimer la ligne de
+-- `auth.sessions` est ce que fait une déconnexion, et le serveur refuse
+-- ensuite de renouveler le jeton.
+--
+-- CE QUE CELA NE FAIT PAS :
+--   • le jeton d'accès déjà délivré reste valable jusqu'à son échéance (une
+--     heure par défaut) — la fermeture n'est pas instantanée ;
+--   • la tâche passe une fois par nuit : une session vit donc N jours, plus
+--     au maximum une journée ;
+--   • elle ne protège pas d'un mot de passe connu d'un tiers.
+--
+-- Pas de `security definer` : la fonction n'agit qu'avec les droits de qui
+-- l'appelle, et seule la tâche planifiée (compte `postgres`) l'appelle.
+-- Elle LÈVE sur une durée absurde plutôt que de fermer tout le monde.
+--
+-- Le journal d'exploitation reçoit une ligne par compte concerné : un agent
+-- qui demande « pourquoi ai-je dû me reconnecter ? » y trouve la réponse.
+create or replace function private.ferme_sessions_anciennes(jours integer)
+returns integer language plpgsql set search_path = '' as $fn$
+declare
+  v_fermees integer := 0;
+  ligne record;
+begin
+  if jours is null or jours < 1 or jours > 90 then
+    raise exception 'Durée de session refusée : entre 1 et 90 jours.'
+      using errcode = 'invalid_parameter_value';
+  end if;
+
+  for ligne in
+    with fermees as (
+      delete from auth.sessions s
+      where s.created_at < now() - make_interval(days => jours)
+      returning s.user_id, s.created_at
+    )
+    select coalesce(p.email, f.user_id::text) as compte,
+           count(*)::integer as nb,
+           min(f.created_at) as plus_ancienne
+    from fermees f
+    left join public.profils p on p.user_id = f.user_id
+    group by 1
+  loop
+    insert into public.journal_exploitation (qui, table_cible, cle, champ, avant, apres)
+    values (
+      'tâche de nuit',
+      'sessions',
+      ligne.compte,
+      'fermeture automatique',
+      ligne.nb || ' session(s), la plus ancienne ouverte le '
+        || to_char(ligne.plus_ancienne at time zone 'Europe/Paris', 'DD/MM/YYYY'),
+      'fermée(s) : plus de ' || jours || ' jours'
+    );
+    v_fermees := v_fermees + ligne.nb;
+  end loop;
+
+  return v_fermees;
+end $fn$;
+
+revoke all on function private.ferme_sessions_anciennes(integer) from public;
+-- <<< FERMETURE DES SESSIONS -----------------------------------------------------
+
 -- >>> BULLETINS MANUELS ----------------------------------------------------------
 -- Bulletins faits À LA MAIN avant la mise en service de l'onglet (hiver
 -- 2026-2027, jusqu'au 20/12/2026) : le Word d'origine, rangé dans les mêmes
