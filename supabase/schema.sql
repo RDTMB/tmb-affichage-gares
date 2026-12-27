@@ -2841,6 +2841,26 @@ end $fn$;
 revoke all on function private.bulletin_visa() from public;
 -- <<< JOURNAL DES VISAS ----------------------------------------------------------
 
+-- >>> RETOUR DE SIGNATURE -------------------------------------------------------
+-- COURRIEL DE RETOUR (demande de l'exploitant du 27/12/2026) : quand le
+-- bulletin est signé, la personne qui avait prévenu le responsable reçoit un
+-- courriel. Une ligne par signature qui a donné lieu à un envoi : la clé
+-- primaire interdit d'en envoyer deux pour la même signature. La ligne est
+-- posée AVANT l'envoi ; `echec` dit pourquoi il n'est pas parti.
+--
+-- Écrite et lue par la seule fonction `prevenir-responsable` (clé secrète) :
+-- aucun droit pour les comptes, aucune politique, donc aucun accès.
+create table if not exists public.bulletins_retours (
+  signature_id bigint primary key references public.bulletins_journal(id),
+  destinataires text[] not null,
+  le timestamptz not null default now(),
+  echec text
+);
+alter table public.bulletins_retours enable row level security;
+revoke all on public.bulletins_retours from anon, authenticated;
+grant select, insert, update on public.bulletins_retours to service_role;
+-- <<< RETOUR DE SIGNATURE -------------------------------------------------------
+
 -- >>> BULLETIN DATE FIXE ---------------------------------------------------------
 -- La date est la CLÉ du bulletin (clé primaire) : un bulletin enregistré garde
 -- sa date. L'application ne la modifie jamais — elle enregistre PAR date

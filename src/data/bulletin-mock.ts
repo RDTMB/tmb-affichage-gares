@@ -5,6 +5,7 @@
 // lecture `bulletin.lire`, écriture `bulletin` (politiques « roles: planning
 // / bulletins / roulements »).
 import { ROULEMENTS_INITIAUX } from '../core/roulements';
+import { aAvertir } from '../core/retour-signature';
 import { aLeDroit } from '../core/roles';
 import type {
   AffectationPlanning,
@@ -45,6 +46,7 @@ export interface AccesBulletinMock {
   retirerSignatureBulletin(date: string): Promise<void>;
   getJournalBulletin(date: string): Promise<LigneJournalBulletin[]>;
   prevenirResponsable(date: string): Promise<ResultatPrevenir>;
+  avertirSignature(date: string): Promise<string[]>;
   getMaSignature(): Promise<string | null>;
   saveMaSignature(image: string | null): Promise<void>;
   listRoulements(): Promise<Roulement[]>;
@@ -277,6 +279,13 @@ export function accesBulletinMock(o: OutilsMock): AccesBulletinMock {
       journalise(etat, date, visa.version, 'prevenu', ['responsable@demonstration']);
       o.ecritEtat(etat);
       return { destinataires: ['Responsable (démonstration)'], tous: true };
+    },
+
+    async avertirSignature(date) {
+      exigeSignataire();
+      // Démonstration : aucun courriel ne part.
+      const journal = (o.litEtat().journal_bulletins ?? []).filter((l) => l.date === date);
+      return aAvertir(journal)?.adresses ?? [];
     },
 
     async getMaSignature() {

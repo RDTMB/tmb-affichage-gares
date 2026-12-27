@@ -713,6 +713,10 @@ export class SupabaseProvider implements DataProvider {
     return (await this.bulletin()).prevenirResponsable(this.client, date);
   }
 
+  async avertirSignature(date: string): Promise<string[]> {
+    return (await this.bulletin()).avertirSignature(this.client, date);
+  }
+
   async getDoubleAuth(): Promise<EtatDoubleAuth> {
     const [{ data: niveau, error: e1 }, { data: facteurs, error: e2 }] = await Promise.all([
       this.client.auth.mfa.getAuthenticatorAssuranceLevel(),

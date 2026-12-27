@@ -139,6 +139,8 @@ export const ECRITURES = [
   'retirerSignatureBulletin',
   // Prévenir le responsable envoie un courriel ET s'inscrit au journal.
   'prevenirResponsable',
+  // … et le courriel de retour, une fois signé.
+  'avertirSignature',
   // Enregistrer une application ou valider un code change la SESSION.
   'inscrireDoubleAuth',
   'verifierDoubleAuth',
