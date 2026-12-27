@@ -18,6 +18,7 @@ import type {
   Profil,
   Sens,
   TrainGrille,
+  Perturbation,
 } from '../core/types';
 import type { Onglet, VisibiliteOnglets } from '../core/types';
 import type { NatureCirculation } from '../core/types';
@@ -1148,6 +1149,10 @@ export const BANDEAU_JOURNEE_A_OUVRIR =
   'Journée pas encore ouverte — ouvrez-la dans l’onglet Circulations pour ' +
   'pouvoir déclarer le remplissage.';
 
+/** Le jour même, la caisse peut ouvrir la journée elle-même (27/12/2026). */
+export const BANDEAU_JOURNEE_A_OUVRIR_CAISSE =
+  'Journée pas encore ouverte. Ouvrez-la pour déclarer les places, un retard ou une suppression.';
+
 /** Date passée : on consulte ce qui a été déclaré, on ne le réécrit pas. */
 export const BANDEAU_JOURNEE_PASSEE = 'Journée passée — consultation seulement.';
 
@@ -1179,9 +1184,14 @@ export function saisieAffluence(e: {
   enregistre: boolean;
   /** L'agent a-t-il `circulations` ou `journee.reinitialiser` ? */
   peutOuvrirLaJournee: boolean;
+  /** Le guichet a-t-il `circulations.perturbation` ? Il ouvre alors le jour même. */
+  guichetPeutOuvrir?: boolean;
 }): SaisieAffluence {
   if (e.date < e.aujourdhui) return { saisie: false, bandeau: BANDEAU_JOURNEE_PASSEE };
   if (!e.enregistre) {
+    if (!e.peutOuvrirLaJournee && e.guichetPeutOuvrir === true && e.date === e.aujourdhui) {
+      return { saisie: false, bandeau: BANDEAU_JOURNEE_A_OUVRIR_CAISSE };
+    }
     return {
       saisie: false,
       bandeau: e.peutOuvrirLaJournee ? BANDEAU_JOURNEE_A_OUVRIR : BANDEAU_JOURNEE_NON_OUVERTE,
@@ -1206,6 +1216,33 @@ export function messageAucunDepart(
       : `Plus aucun départ de ${nomGare} aujourd’hui.`;
   }
   return nomGare === null ? 'Aucun train ce jour.' : `Aucun train au départ de ${nomGare} ce jour.`;
+}
+
+/**
+ * Combien de temps un train reste modifiable au guichet APRÈS son heure de
+ * départ, retard compris. Un retard se constate justement quand l'heure est
+ * passée et que le train n'est pas là : le retirer de la liste à l'heure
+ * théorique retirerait le bouton au moment où il sert.
+ */
+export const DELAI_PERTURBATION_S = 60 * 60;
+
+/** Le train est-il encore modifiable au guichet ? */
+export function encoreModifiable(depart_s: number, retard_min: number, maintenant_s: number) {
+  return depart_s + retard_min * 60 + DELAI_PERTURBATION_S >= maintenant_s;
+}
+
+/**
+ * Contrôle de la fenêtre du guichet AVANT l'appel. La base refait les mêmes
+ * refus ; ici on les dit sans aller-retour. `null` = tout est bon.
+ */
+export function refusPerturbation(p: Perturbation): string | null {
+  if (
+    p.statut === 'retard' &&
+    (!Number.isInteger(p.retard_min) || p.retard_min < 1 || p.retard_min > 180)
+  ) {
+    return 'Indiquez un retard entre 1 et 180 minutes.';
+  }
+  return null;
 }
 
 export interface ActionGroupeeFacultatifs {

@@ -43,6 +43,7 @@ import type {
   Onglet,
   OptionsEnregistrementGrille,
   Params,
+  Perturbation,
   PassageGrille,
   Profil,
   ResumeBulletin,
@@ -1303,6 +1304,20 @@ export class SupabaseProvider implements DataProvider {
       throw new Error(
         `Accès non enregistré pour le train ${numero} du ${date} — rechargez la page et vérifiez`,
       );
+    }
+  }
+
+  async declarerPerturbation(date: string, p: Perturbation): Promise<void> {
+    const { data, error } = await this.client.rpc('declarer_perturbation', {
+      p_date: date,
+      p_numeros: p.numeros,
+      p_statut: p.statut,
+      p_retard_min: p.statut === 'retard' ? p.retard_min : 0,
+      p_motif: p.motif,
+    });
+    verifie(error);
+    if (data !== p.numeros.length) {
+      throw new Error('Modification non enregistrée — rechargez la page et vérifiez');
     }
   }
 

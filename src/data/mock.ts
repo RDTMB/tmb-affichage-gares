@@ -71,6 +71,7 @@ import type {
   Profil,
   PassageGrille,
   Params,
+  Perturbation,
   Onglet,
   Role,
   VisibiliteOnglets,
@@ -1630,6 +1631,35 @@ export class MockProvider implements DataProvider {
       date,
     );
     jour.circulations[String(numero)] = apres;
+    ecritEtat(etat);
+  }
+
+  /** Rejoue les refus de `public.declarer_perturbation`, puis ses écritures. */
+  async declarerPerturbation(date: string, p: Perturbation): Promise<void> {
+    if (!aLeDroit(this.rolesDeLaSession(), 'circulations.perturbation')) {
+      throw new Error('permission denied: declarer_perturbation');
+    }
+    if (date !== (this.options.aujourdhui ?? dateAujourdhuiParis())) {
+      throw new Error('Seuls les trains du jour peuvent être modifiés depuis la caisse');
+    }
+    const avant = await Promise.all(p.numeros.map((n) => this.circulationAvant(date, n)));
+    const etat = litEtat();
+    const jour = etat.jours[date];
+    if (!jour || avant.some((c) => c === null)) {
+      throw new Error('Train introuvable dans la journée : rechargez la page');
+    }
+    for (const c of avant) {
+      if (!c) continue;
+      const apres: Circulation = {
+        ...c,
+        statut: p.statut,
+        retard_min: p.statut === 'retard' ? p.retard_min : 0,
+        motif: p.statut === 'ok' ? null : p.motif,
+      };
+      const cle = `${date} ${c.numero}`;
+      trace(etat, 'circulations', cle, c, apres, ['statut', 'retard_min', 'motif'], date);
+      jour.circulations[String(c.numero)] = apres;
+    }
     ecritEtat(etat);
   }
 

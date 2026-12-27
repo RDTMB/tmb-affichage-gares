@@ -2909,3 +2909,90 @@ create policy "roles: bulletins manuels versement" on public.bulletins_manuels
   for insert to authenticated
   with check ((select private.a_un_des_roles(array['admin','supervision','responsable'])));
 -- <<< BULLETINS MANUELS ----------------------------------------------------------
+
+-- ---------------------------------------------------------------------------
+-- CAISSE : retarder, supprimer, rétablir un train du jour (27/12/2026).
+-- Bloc recopié TEL QUEL de migrations/2026-12-caisse-retard-suppression.sql.
+-- >>> CAISSE RETARD SUPPRESSION
+create or replace function private.aujourdhui_paris()
+returns date language sql stable set search_path = '' as $fn$
+  select (now() at time zone 'Europe/Paris')::date
+$fn$;
+revoke all on function private.aujourdhui_paris() from public;
+grant execute on function private.aujourdhui_paris() to authenticated;
+
+create or replace function public.declarer_perturbation(
+  p_date date,
+  p_numeros int[],
+  p_statut text,
+  p_retard_min int,
+  p_motif text
+)
+returns int language plpgsql security definer set search_path = '' as $fn$
+declare
+  v_retard int := case when p_statut = 'retard' then p_retard_min else 0 end;
+  v_motif text := case when p_statut = 'ok' then null else p_motif end;
+  v_touchees int;
+begin
+  -- La fonction s'exécute avec les droits de son propriétaire : RLS ne la
+  -- protège plus, le rôle se vérifie donc ICI.
+  if not private.a_le_role('caisse') then
+    raise exception 'permission denied: declarer_perturbation' using errcode = '42501';
+  end if;
+  if p_date is distinct from private.aujourdhui_paris() then
+    raise exception 'Seuls les trains du jour peuvent être modifiés depuis la caisse'
+      using errcode = '22023';
+  end if;
+  if p_statut is null or p_statut not in ('ok', 'retard', 'supprime') then
+    raise exception 'Statut invalide' using errcode = '22023';
+  end if;
+  if p_statut = 'retard' and (v_retard is null or v_retard not between 1 and 180) then
+    raise exception 'Le retard doit être compris entre 1 et 180 minutes' using errcode = '22023';
+  end if;
+  if v_motif is not null and not exists (select 1 from public.motifs m where m.fr = v_motif) then
+    raise exception 'Motif inconnu : rechargez la page' using errcode = '22023';
+  end if;
+  -- Un train, ou la rotation montée (impaire) + descente. Jamais une liste.
+  if p_numeros is null or array_position(p_numeros, null) is not null
+     or not (
+       cardinality(p_numeros) = 1
+       or (cardinality(p_numeros) = 2 and p_numeros[1] % 2 = 1
+           and p_numeros[2] = p_numeros[1] + 1)
+     ) then
+    raise exception 'Choisissez un train, ou une montée et sa descente' using errcode = '22023';
+  end if;
+
+  update public.circulations
+     set statut = p_statut, retard_min = v_retard, motif = v_motif
+   where date = p_date and numero = any (p_numeros);
+  get diagnostics v_touchees = row_count;
+  -- Tout ou rien : l'exception annule aussi la ligne déjà écrite.
+  if v_touchees <> cardinality(p_numeros) then
+    raise exception 'Train introuvable dans la journée : rechargez la page' using errcode = 'P0002';
+  end if;
+
+  -- QUI : le déclencheur du journal trace chaque colonne avec l'adresse du
+  -- compte, donc la caisse. Le planning dit qui y était.
+  return v_touchees;
+end $fn$;
+revoke all on function public.declarer_perturbation(date, int[], text, int, text) from public;
+revoke all on function public.declarer_perturbation(date, int[], text, int, text) from anon;
+grant execute on function public.declarer_perturbation(date, int[], text, int, text) to authenticated;
+-- Propriétaire NOMMÉ, comme `definir_acces` et pour les mêmes raisons.
+alter function public.declarer_perturbation(date, int[], text, int, text) owner to postgres;
+
+-- Ouvrir la journée EN COURS : insertion seule, trains de grille à l'heure.
+drop policy if exists "roles: jours ouverture caisse" on public.jours;
+create policy "roles: jours ouverture caisse" on public.jours for insert to authenticated
+  with check ((select private.a_le_role('caisse')) and date = (select private.aujourdhui_paris()));
+drop policy if exists "roles: circulations ouverture caisse" on public.circulations;
+create policy "roles: circulations ouverture caisse" on public.circulations
+  for insert to authenticated
+  with check (
+    (select private.a_le_role('caisse'))
+    and date = (select private.aujourdhui_paris())
+    and nature = 'grille' and statut = 'ok' and retard_min = 0 and motif is null
+    and passages is null and depart_reel is null and commanditaire is null
+    and libelle is null and acces = 'public'
+  );
+-- <<< CAISSE RETARD SUPPRESSION

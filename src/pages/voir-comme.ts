@@ -155,6 +155,7 @@ export const ECRITURES = [
   'supprimerTrainSup',
   'confirmerDepartSup',
   'setAccesCourse',
+  'declarerPerturbation',
   'setTerminusBellevue',
   'setSectionJour',
   'setMachinesJour',
