@@ -58,7 +58,8 @@ changé ; ce qui suit s'y ajoute et vaut partout.
   hauteur, un trait par train. Gares espacées selon la DISTANCE (l'altitude,
   c'est le profil) : la pente d'un trait est la vitesse du train. Couleur du trait = la rame (Marguerite : cœur
   blanc bordé de rouge, comme sa pastille) ; pointillé gris = supprimé ;
-  tirets = sans voyageurs ; ambre = retard. Position ESTIMÉE, et la page
+  tirets = sans voyageurs ; ambre = retard. Machines au même endroit : UN
+  disque coupé en parts, sur la ligne de l'heure, jamais côte à côte. Position ESTIMÉE, et la page
   l'écrit à côté du dessin.
 - **L'altitude est un chiffre accolé au nom** (« Saint-Gervais 786 m »),
   jamais une étiquette « ALTITUDE ».
