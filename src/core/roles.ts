@@ -113,8 +113,7 @@ export const DROITS = [
    * Sans supervision en service, une caisse seule en gare laissait des écrans
    * faux. Droit à part : la caisse ne gagne NI `circulations`, NI l'onglet du
    * même nom. L'écriture passe par `public.declarer_perturbation`, qui ne
-   * touche que le statut, le retard et le motif, le jour même, et exige le nom
-   * de l'agent. Le droit comprend l'ouverture de la journée EN COURS, sans
+   * touche que le statut, le retard et le motif, le jour même. Le droit comprend l'ouverture de la journée EN COURS, sans
    * laquelle il n'y aurait aucun train à modifier.
    */
   'circulations.perturbation',

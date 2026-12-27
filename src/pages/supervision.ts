@@ -4118,7 +4118,6 @@ function branchePerturbation(): void {
   let enCours: { date: string; numero: number; geste: GestePerturbation } | null = null;
   const minutes = $('perturb-minutes') as HTMLInputElement;
   const motif = $('perturb-motif') as HTMLSelectElement;
-  const agent = $('perturb-agent') as HTMLInputElement;
   const paire = $('perturb-paire') as HTMLInputElement;
   const montre = (id: string, oui: boolean): void => {
     $(id).style.display = oui ? '' : 'none';
@@ -4156,12 +4155,14 @@ function branchePerturbation(): void {
     paire.checked = utile && geste !== 'retard';
     $('perturb-paire-texte').textContent =
       utile && descente ? `${verbe} aussi la descente (${nomDe(descente)})` : '';
-    // Toujours VIDE : un nom gardé d'un geste à l'autre signerait pour le
-    // collègue qui a pris la suite sur le même poste.
-    agent.value = '';
     refuse('');
     montre('modale-perturbation', true);
-    (geste === 'retard' ? minutes : geste === 'supprime' ? motif : agent).focus();
+    (geste === 'retard'
+      ? minutes
+      : geste === 'supprime'
+        ? motif
+        : $('btn-perturb-valider')
+    ).focus();
   };
 
   $('liste-affluence').addEventListener('click', (e) => {
@@ -4186,7 +4187,6 @@ function branchePerturbation(): void {
       statut: geste,
       retard_min: geste === 'retard' ? Number(minutes.value) : 0,
       motif: geste === 'ok' || motif.value === '—' ? null : motif.value,
-      agent: agent.value,
     };
     const refus = refusPerturbation(demande);
     if (refus !== null) {

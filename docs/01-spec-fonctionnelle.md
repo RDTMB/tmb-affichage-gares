@@ -1014,9 +1014,9 @@ Circulations.
   rétabli.
 - **Écriture immédiate**, hors brouillon : la fenêtre de confirmation tient
   lieu de « Publier ».
-- **Le nom de l'agent est obligatoire** et s'inscrit au journal (« agent de
-  caisse ») : les postes de caisse partagent un compte. C'est une déclaration,
-  pas une preuve d'identité.
+- **Qui a agi** : le journal garde le compte, donc la caisse (Fayet,
+  Saint-Gervais…). Le nom de la personne n'est pas demandé : le planning dit
+  qui était en caisse (décision de l'exploitant du 27/12/2026).
 - **Ouvrir la journée** : si personne ne l'a fait, un bouton permet à la caisse
   d'ouvrir la journée en cours. Regarder n'ouvre toujours rien.
 - **Toujours ouvert**, supervision présente ou non : l'outil ne sait pas de

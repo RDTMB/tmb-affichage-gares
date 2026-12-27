@@ -1337,7 +1337,6 @@ export class SupabaseProvider implements DataProvider {
       p_statut: p.statut,
       p_retard_min: p.statut === 'retard' ? p.retard_min : 0,
       p_motif: p.motif,
-      p_agent: p.agent,
     });
     verifie(error);
     if (data !== p.numeros.length) {

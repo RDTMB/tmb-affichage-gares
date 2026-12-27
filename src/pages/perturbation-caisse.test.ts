@@ -41,15 +41,11 @@ describe('La fenêtre du guichet', () => {
     statut: 'retard',
     retard_min: 15,
     motif: null,
-    agent: 'Zoé Martin',
   };
-  it('refuse un retard hors bornes, et un nom absent', () => {
+  it('refuse un retard hors bornes', () => {
     expect(refusPerturbation(base)).toBeNull();
     for (const retard_min of [0, -5, 181, 2.5, NaN]) {
       expect(refusPerturbation({ ...base, retard_min }), String(retard_min)).toContain('retard');
-    }
-    for (const statut of ['ok', 'retard', 'supprime'] as const) {
-      expect(refusPerturbation({ ...base, statut, agent: '   ' })).toContain('nom');
     }
     expect(refusPerturbation({ ...base, statut: 'supprime', retard_min: 0 })).toBeNull();
   });

@@ -1654,8 +1654,6 @@ export class MockProvider implements DataProvider {
     if (date !== (this.options.aujourdhui ?? dateAujourdhuiParis())) {
       throw new Error('Seuls les trains du jour peuvent être modifiés depuis la caisse');
     }
-    const agent = p.agent.trim().replace(/\s+/g, ' ');
-    if (agent.length < 2) throw new Error('Indiquez votre nom (2 à 60 caractères)');
     const avant = await Promise.all(p.numeros.map((n) => this.circulationAvant(date, n)));
     const etat = litEtat();
     const jour = etat.jours[date];
@@ -1672,8 +1670,6 @@ export class MockProvider implements DataProvider {
       };
       const cle = `${date} ${c.numero}`;
       trace(etat, 'circulations', cle, c, apres, ['statut', 'retard_min', 'motif'], date);
-      const nom = { 'agent de caisse': agent };
-      trace(etat, 'circulations', cle, null, nom, ['agent de caisse'], date);
       jour.circulations[String(c.numero)] = apres;
     }
     ecritEtat(etat);
