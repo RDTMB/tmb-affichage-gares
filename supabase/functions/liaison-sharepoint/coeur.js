@@ -1381,7 +1381,7 @@ const CORRESPONDANCE_EQUIPAGE = [
   { ligne: "r4", libelle: "R4/CB4", codes: [] },
   { ligne: "at_r5", libelle: "AT-R5/CB5", codes: [] },
   { ligne: "at_r6", libelle: "AT-R6/CB6", codes: [] },
-  { ligne: "pm", libelle: "PM1/PM2", codes: ["PM1", "PM2"] },
+  { ligne: "pm", libelle: "PM1/PM2", codes: ["PM1", "PM2", "OL1*", "OL2*"] },
   { ligne: "rv", libelle: "RV", codes: ["RV"] },
   { ligne: "fayet", libelle: "FAYET", codes: ["FA"] },
   { ligne: "st_gervais", libelle: "ST GERVAIS", codes: ["SG"] },
@@ -1393,6 +1393,10 @@ const LIBELLE_LIGNE_EQUIPAGE = {
   autre: "Autre"
 };
 const CODES_CHEF_DE_BORD = /* @__PURE__ */ new Set(["CB1", "CB2", "CB3", "CV", "BV"]);
+const CODES_ASTREINTE = /* @__PURE__ */ new Set(["OL1*", "OL2*"]);
+function numeroDePoste(code) {
+  return Number(/^(?:OL|PM)(\d)/.exec(code)?.[1] ?? 0);
+}
 const CODES_RESPONSABLE = /* @__PURE__ */ new Set(["OX", "FX", "JO"]);
 const CODES_IGNORES = /* @__PURE__ */ new Set(["C", "T", "ABS", "MOD", "AM"]);
 function estIgnore(code) {
@@ -1560,12 +1564,14 @@ const LIGNE_VIDE = "/";
 function rubriqueA(affectations) {
   const resultat = Object.fromEntries(LIGNES_EQUIPAGE.map((l) => [l, LIGNE_VIDE]));
   for (const { ligne, codes } of CORRESPONDANCE_EQUIPAGE) {
+    const enAstreinte = (a) => ligne === "pm" && CODES_ASTREINTE.has(a.code);
     const noms = affectations.filter((a) => codes.includes(a.code)).sort(
-      (a, b) => Number(CODES_CHEF_DE_BORD.has(a.code)) - Number(CODES_CHEF_DE_BORD.has(b.code)) || a.rang - b.rang
+      (a, b) => Number(CODES_CHEF_DE_BORD.has(a.code)) - Number(CODES_CHEF_DE_BORD.has(b.code)) || Number(enAstreinte(a)) - Number(enAstreinte(b)) || numeroDePoste(a.code) - numeroDePoste(b.code) || a.rang - b.rang
     ).map((a) => {
       let texte2 = a.nom;
       if (CODES_RESPONSABLE.has(a.code)) texte2 += ` (${a.code})`;
       if (a.formation) texte2 += " (formation)";
+      if (enAstreinte(a)) texte2 += " (astreinte)";
       return texte2;
     });
     if (noms.length > 0) resultat[ligne] = noms.join(", ");
