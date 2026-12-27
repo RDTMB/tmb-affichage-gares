@@ -791,16 +791,31 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
       await ctx.provider.signerBulletin(e.date, e.donnees);
       await charge(e.date);
       if (erreurLecture === '') {
-        ctx.toast(
-          `Bulletin signé (version ${visa?.version ?? 1}). Pensez à télécharger le Word pour le ranger au SharePoint.`,
-        );
+        ctx.toast(messageSigne());
       }
       if (dernier) rend(dernier);
       ctx.surVisa?.(estSigne(e.date));
+      // Sans attendre : la signature est acquise, le courriel vient après.
+      void avertit(e.date);
     } catch (erreur) {
       ctx.erreurVersToast(erreur);
     } finally {
       occupe = false;
+    }
+  }
+
+  const messageSigne = (): string =>
+    `Bulletin signé (version ${visa?.version ?? 1}). Pensez à télécharger le Word pour le ranger au SharePoint.`;
+
+  /** Courriel de retour à qui avait prévenu. Un échec se dit, sans rien bloquer. */
+  async function avertit(date: string): Promise<void> {
+    if (!journal?.some((l) => l.evenement === 'prevenu')) return;
+    const signe = messageSigne();
+    try {
+      const noms = await ctx.provider.avertirSignature(date);
+      if (noms.length > 0) ctx.toast(`${signe} Courriel envoyé à ${noms.join(', ')}.`);
+    } catch {
+      ctx.toast(`${signe} Le courriel à la personne qui a prévenu n’est pas parti.`);
     }
   }
 
