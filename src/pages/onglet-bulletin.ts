@@ -69,7 +69,7 @@ import type {
 import { EQUIPES_CONSIGNES, garesDesGrilles, SERVICES_BULLETIN } from '../core/types';
 import type { DataProvider } from '../data/provider';
 import { contenuSigne } from '../core/bulletin-feuille';
-import { memorisePhrase, phrasesCourantes, posePhrase } from '../core/bulletin-phrases';
+import { memorisePhrase } from '../core/bulletin-phrases';
 import { basculeRouge, segmentsRouge } from '../core/bulletin-texte-rouge';
 import { echapper } from './affichage-commun';
 import { initEditeurFeuille, type Editeur } from './bulletin-editeur';
@@ -92,6 +92,7 @@ import {
   htmlChoixMachines,
   jourAvecMachinesReprises,
   premierGesteMachines,
+  vaAuRoulement,
   type GesteMachines,
   type VueChoixMachines,
 } from './choix-machines';
@@ -508,7 +509,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       ),
       // Pas encore choisies : les lignes imprimées se déduisent des rames, et
       // le premier choix les remplace. Le bouton le dit.
-      ajout: !v.machines.some((m) => m.en_service && !choisies.includes(m.nom))
+      ajout: !v.machines.some((m) => vaAuRoulement(m) && !choisies.includes(m.nom))
         ? ''
         : choisies.length === 0
           ? 'choisir les machines'
@@ -782,12 +783,6 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       toast: ctx.toast,
       surcharge: (champ) => cleSurchargee(champ.replace(/^bj-/, '')),
       reprendre: (champ) => reprendre(champ.replace(/^bj-/, '')),
-      phrases: (champ) => {
-        const l = /^bj-d-\d+$/.test(champ) ? compose?.d[Number(champ.slice(5))] : undefined;
-        return l ? phrasesCourantes({ ...l, machines }) : [];
-      },
-      pose: (champ, texte, choix) =>
-        posePhrase(texte, choix, compose?.d[Number(champ.slice(5))]?.phrase ?? null),
     });
     // Même barre, mêmes gestes que Circulations ; la date reste la SIENNE.
     const r = ctx.racine;
