@@ -14,7 +14,7 @@
 // supervision, à la demande.
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
-import { estMarie57, MARIE57, MOTIF_MARIE57 } from './bulletin-marie57';
+import { enginDe, MOTIF_ENGINS } from './bulletin-engins';
 import { segmentsRouge } from './bulletin-texte-rouge';
 import type { Consigne, EquipeConsigne, Machine } from './types';
 import { EQUIPES_CONSIGNES } from './types';
@@ -177,8 +177,8 @@ interface Morceau {
 /**
  * Découpe un texte comme la feuille en ligne le colore : rouge de
  * l'exploitant (`[[…]]`, si `rouge`), puis noms de machines dans leur couleur
- * et en gras — mot entier, casse indifférente (rubriques C et D). MARIE57,
- * quelle que soit son écriture, sort « MARIE57 » en violet (B, C et D).
+ * et en gras — mot entier, casse indifférente (rubriques C et D). Les engins
+ * (MARIE57, D31, FOURGON…) sortent sous leur nom et dans leur couleur (B, C, D).
  */
 export function morceauxColores(
   texte: string,
@@ -191,7 +191,7 @@ export function morceauxColores(
     .sort((x, y) => y.nom.length - x.nom.length);
   const base = rouge ? segmentsRouge(texte) : texte === '' ? [] : [{ texte, rouge: false }];
   const motif = new RegExp(
-    `(?<![\\p{L}\\p{N}])(${[MOTIF_MARIE57, ...noms.map((m) => m.nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))].join('|')})(?![\\p{L}\\p{N}])`,
+    `(?<![\\p{L}\\p{N}])(${[MOTIF_ENGINS, ...noms.map((m) => m.nom.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))].join('|')})(?![\\p{L}\\p{N}])`,
     'giu',
   );
   const sortie: Morceau[] = [];
@@ -202,8 +202,9 @@ export function morceauxColores(
       const i = m.index ?? 0;
       if (i > curseur)
         sortie.push({ texte: s.texte.slice(curseur, i), couleur: fond, gras: false });
-      if (estMarie57(m[0])) {
-        sortie.push({ texte: MARIE57.nom, couleur: MARIE57.word, gras: true });
+      const engin = enginDe(m[0]);
+      if (engin) {
+        sortie.push({ texte: engin.nom, couleur: engin.couleur, gras: true });
       } else {
         const machine = noms.find(
           (x) => x.nom.toLocaleLowerCase('fr') === m[0].toLocaleLowerCase('fr'),
@@ -336,7 +337,7 @@ export function remplirDocument(
     ['{{b_ligne}}'],
     d.b.map((t) => ({ valeurs: [t] })),
     // Pas de machines passées : la feuille en ligne ne les colore pas en B.
-    // MARIE57, elle, sort en violet partout (règle fixe, comme en ligne).
+    // Les engins (MARIE57, D31…), eux, sont colorés partout, comme en ligne.
     { '{{b_ligne}}': { rouge: true } },
   );
   r = duplique(
