@@ -17,7 +17,8 @@
 //    MACHINES DU JOUR de la rubrique C. Ce n'est pas ce fichier qui l'écrit :
 //    le contrôle est servi par la supervision (`ctx.machines`), et le choix
 //    passe par SON brouillon et SA barre « Publier », comme dans l'onglet
-//    Circulations. Le bulletin ne publie rien lui-même.
+//    Circulations. Le bulletin ne publie rien lui-même. Jour À VENIR : la
+//    supervision enregistre le choix aussitôt (28/12/2026).
 //  - C et D suivent le choix TOUT DE SUITE (retouches du 13/12/2026) : elles
 //    se calculent sur la journée publiée + machines et rames EN ATTENTE
 //    (`jourDuBulletin`), et une mention dit « non publié » tant que c'est le
@@ -68,6 +69,7 @@ import type {
 import { EQUIPES_CONSIGNES, garesDesGrilles, SERVICES_BULLETIN } from '../core/types';
 import type { DataProvider } from '../data/provider';
 import { contenuSigne } from '../core/bulletin-feuille';
+import { memorisePhrase, phrasesCourantes, posePhrase } from '../core/bulletin-phrases';
 import { basculeRouge, segmentsRouge } from '../core/bulletin-texte-rouge';
 import { echapper } from './affichage-commun';
 import { initEditeurFeuille, type Editeur } from './bulletin-editeur';
@@ -119,7 +121,8 @@ export interface ContexteBulletin {
    */
   machines?: {
     vue: (base: Jour) => VueChoixMachines;
-    geste: (base: Jour, g: GesteMachines | 'recalcule') => void;
+    /** Rend la journée relue en base si le choix a été ENREGISTRÉ (jour à venir), sinon null. */
+    geste: (base: Jour, g: GesteMachines | 'recalcule') => Promise<Jour | null>;
     /** La même journée, brouillon de la supervision appliqué. */
     jour: (base: Jour) => Jour;
   };
@@ -368,20 +371,25 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     const base = jour;
     if (!pilote || !base || ouvertureEnCours) return;
     if (!pilote.vue(base).aOuvrir) {
-      if (g !== 'ouvre') pilote.geste(base, g);
-      rendu();
+      if (g === 'ouvre') return;
+      lieLesPhrases();
+      const ecriture = pilote.geste(base, g);
+      rendu(); // C et D suivent tout de suite, avant l'enregistrement
+      await suitMachines(base.date, ecriture);
       return;
     }
     const dateGeste = base.date;
     ouvertureEnCours = true;
     erreurOuverture = null;
+    let ecriture: Promise<Jour | null> = Promise.resolve(null);
     try {
       const r = await premierGesteMachines(ctx.provider, dateGeste, g, (ouverte, geste) => {
         // La date a changé pendant l'ouverture : le geste ne suit pas.
-        if (date === dateGeste) pilote.geste(ouverte, geste);
+        if (date === dateGeste) ecriture = pilote.geste(ouverte, geste);
       });
       if (r.erreur) erreurOuverture = { date: dateGeste, texte: r.erreur };
       else ctx.toast(`Journée du ${dateCourteFr(dateGeste)} ouverte.`);
+      await ecriture;
     } finally {
       ouvertureEnCours = false;
     }
@@ -391,11 +399,54 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     rendu();
   }
 
+  /**
+   * Une ligne R* complétée avant le 28/12/2026 est enregistrée en toutes
+   * lettres : juste avant que les machines changent, sa phrase du jour devient
+   * liée, sinon elle garderait l'ancienne machine.
+   */
+  function lieLesPhrases(): void {
+    if (!peutModifier()) return;
+    let change = false;
+    for (const l of compose?.d ?? []) {
+      const texte = saisie.lignes_d[l.libelle];
+      if (l.libre || texte === undefined) continue;
+      const memo = memorisePhrase(texte, l.phrase);
+      if (memo === texte) continue;
+      if (memo === '') delete saisie.lignes_d[l.libelle];
+      else saisie.lignes_d[l.libelle] = memo;
+      change = true;
+    }
+    if (change) enregistreMaintenant();
+  }
+
+  /**
+   * Machines d'un jour à venir : elles s'enregistrent sans « Publier »
+   * (28/12/2026). L'onglet repart de la journée écrite, et relit le visa — la
+   * base retire la signature d'un bulletin dont les machines changent.
+   */
+  async function suitMachines(dateGeste: string, ecriture: Promise<Jour | null>): Promise<void> {
+    gestes++;
+    enregistrements++;
+    let ecrit: Jour | null;
+    try {
+      ecrit = await ecriture;
+    } finally {
+      enregistrements--;
+      gestes++;
+    }
+    if (date !== dateGeste) return;
+    if (ecrit) {
+      jour = ecrit;
+      await annexe?.apresEnregistrement(dateGeste);
+    }
+    if (date === dateGeste) rendu();
+  }
+
   function recompose(): void {
     // Machines et rames EN ATTENTE superposées à la journée publiée : C et D
     // suivent le choix des machines sans attendre « Publier ».
     const calcul = jourDuBulletin(jour, jour && ctx.machines ? ctx.machines.jour(jour) : null);
-    enAttente = calcul !== jour;
+    enAttente = calcul !== jour && !(jour && ctx.machines && ctx.machines.vue(jour).enregistrement);
     compose = composerBulletin({
       date,
       grille,
@@ -424,6 +475,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         .filter((l) => l.ligne !== 'autre' || (l.valeur !== '' && l.valeur !== LIGNE_VIDE))
         .map((l) => ({ champ: `bj-a-${l.ligne}`, main: Boolean(saisie.equipage[l.ligne]) })),
       b: { champ: 'bj-b', main: saisie.texte_b !== null },
+      c: editionMachines(b),
       d: b.d.map((l, k) => ({
         champ: `bj-d-${k}`,
         main: l.libre || saisie.lignes_d[l.libelle] !== undefined,
@@ -441,6 +493,26 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         texte: { champ: `bj-f-${l.numero}`, main: l.note !== '' },
         gare: { champ: `bj-fg-${l.numero}`, main: l.gareChoisie !== '' },
       })),
+    };
+  }
+
+  /** Rubrique C : chaque ligne pilote la liste du contrôle des machines du jour. */
+  function editionMachines(b: BulletinCompose): EditionFeuille['c'] {
+    if (!ctx.machines || !jour) return undefined;
+    const v = ctx.machines.vue(jour);
+    if (v.lectureSeule) return undefined;
+    const choisies = v.choisies ?? [];
+    return {
+      lignes: b.c.map((_l, k) =>
+        choisies.length === b.c.length ? { champ: `bj-cm-rang-${k}` } : null,
+      ),
+      // Pas encore choisies : les lignes imprimées se déduisent des rames, et
+      // le premier choix les remplace. Le bouton le dit.
+      ajout: !v.machines.some((m) => m.en_service && !choisies.includes(m.nom))
+        ? ''
+        : choisies.length === 0
+          ? 'choisir les machines'
+          : '+ machine',
     };
   }
 
@@ -597,9 +669,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       r.querySelector(`#bj-a-${l.ligne}`)?.classList.toggle('bj-deduit', !saisie.equipage[l.ligne]);
     }
     b.d.forEach((l, k) => {
-      const base = l.libre
-        ? (saisie.lignes_d[l.libelle] ?? veille?.lignes_d[l.libelle] ?? '')
-        : (saisie.lignes_d[l.libelle] ?? '');
+      const base = l.libre ? (saisie.lignes_d[l.libelle] ?? veille?.lignes_d[l.libelle] ?? '') : '';
       const cellule = r.querySelector(`#bj-md-${k}`);
       if (cellule) cellule.innerHTML = marque(l.differe, 'diffère de l’affichage', `d-${k}`);
       const ligne = r.querySelector(`#bj-di-${k}`);
@@ -712,6 +782,12 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       toast: ctx.toast,
       surcharge: (champ) => cleSurchargee(champ.replace(/^bj-/, '')),
       reprendre: (champ) => reprendre(champ.replace(/^bj-/, '')),
+      phrases: (champ) => {
+        const l = /^bj-d-\d+$/.test(champ) ? compose?.d[Number(champ.slice(5))] : undefined;
+        return l ? phrasesCourantes({ ...l, machines }) : [];
+      },
+      pose: (champ, texte, choix) =>
+        posePhrase(texte, choix, compose?.d[Number(champ.slice(5))]?.phrase ?? null),
     });
     // Même barre, mêmes gestes que Circulations ; la date reste la SIENNE.
     const r = ctx.racine;
@@ -937,7 +1013,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         ${
           ctx.machines && jour
             ? `<div class="bj-machines" id="bj-machines">${htmlChoixMachines(vueMachines(ctx.machines, jour), 'bj-cm')}</div>
-               <p class="note">Choisir les machines recalcule tout de suite les rames de la journée, ici (C et D) et dans Circulations. Rien n’atteint les écrans avant « Publier ».</p>`
+               <p class="note">Choisir les machines recalcule tout de suite les rames de la journée, ici (C et D) et dans Circulations. ${date > ctx.dateDecalee(0) ? 'Jour à venir : c’est enregistré aussitôt, sans « Publier ».' : 'Rien n’atteint les écrans avant « Publier ».'}</p>`
             : ''
         }
       </div>
@@ -950,19 +1026,15 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
             .map((l, k) => {
               const base = l.libre
                 ? (saisie.lignes_d[l.libelle] ?? veille?.lignes_d[l.libelle] ?? '')
-                : (saisie.lignes_d[l.libelle] ?? '');
+                : '';
               return `<tr>
                 <th>${echapper(l.libelle)}</th>
-                <td>${champ(
-                  `bj-d-${k}`,
-                  l.libre ? base : (saisie.lignes_d[l.libelle] ?? l.calcule),
-                  {
-                    placeholder: l.libre ? 'texte libre (repris de la veille)' : l.calcule,
-                    deduit: !l.libre && saisie.lignes_d[l.libelle] === undefined,
-                    // Retours à la ligne permis (demande de l'exploitant du 20/12/2026).
-                    multiligne: true,
-                  },
-                )}
+                <td>${champ(`bj-d-${k}`, l.libre ? base : l.texte, {
+                  placeholder: l.libre ? 'texte libre (repris de la veille)' : l.calcule,
+                  deduit: !l.libre && saisie.lignes_d[l.libelle] === undefined,
+                  // Retours à la ligne permis (demande de l'exploitant du 20/12/2026).
+                  multiligne: true,
+                })}
                 <div class="bj-imprime" id="bj-di-${k}">${imprime(l, base)}</div></td>
                 <td id="bj-md-${k}">${marque(l.differe, 'diffère de l’affichage', `d-${k}`)}</td>
               </tr>`;
@@ -1144,7 +1216,10 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       el?.addEventListener('input', () => {
         // Le champ grandit avec son texte : une ligne par retour à la ligne.
         el.rows = Math.max(1, el.value.split('\n').length);
-        const v = el.value.trim();
+        // Ligne R* : la phrase du jour reste liée aux machines, seul ce qui
+        // l'entoure est figé (28/12/2026).
+        const phrase = compose?.d[k]?.phrase ?? null;
+        const v = l.libre ? el.value.trim() : memorisePhrase(el.value, phrase);
         if (v === '' && !l.libre) delete saisie.lignes_d[l.libelle];
         else saisie.lignes_d[l.libelle] = v;
         enregistreBientot();
