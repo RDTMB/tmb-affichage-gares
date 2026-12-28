@@ -856,6 +856,8 @@ venir** (demande du 28/12/2026) : le choix est **enregistré aussitôt**, sans
 rames sont écrites, toute autre modification en attente le reste. **Jour
 même** : il attend la barre « Publier », comme avant. Sur la feuille, un clic
 sur une machine la remplace ou la retire, « + machine » en ajoute une.
+Seules les rames sont proposées : MARIE57 et les autres engins ne vont jamais au
+roulement (28/12/2026).
 L'admin sans `circulations` le voit en lecture seule. Les rubriques C et D
 suivent le choix **tout de suite** (retouches du 13/12/2026) : elles se
 calculent sur la journée publiée à laquelle on superpose les machines et les
@@ -917,9 +919,8 @@ de la liste en circulation : « / » (lignes libres OL, PM1/PM2, RV, Voie : leur
 texte, repris de la veille). **Compléter une ligne R\*** (« … Nettoyage de
 MARIE ») ne fige plus sa phrase (demande du 28/12/2026) : elle suit toujours les
 machines, et l'ajout reste. Réécrire la phrase elle-même (« T1/T2 supprimés »)
-la fige ; « Texte d'origine » la rétablit. La liste « Phrases » de la case
-propose des phrases courantes, relevées dans les bulletins de décembre 2026
-(`src/core/bulletin-phrases.ts`). Le texte libre de l'OL (« Ouverture de ligne avec
+la fige ; « Texte d'origine » la rétablit. Aucune autre
+phrase préfaite n'est proposée (décision du 28/12/2026). Le texte libre de l'OL (« Ouverture de ligne avec
 D31 + Étrave ») est **complété**, jamais écrasé. Valeurs initiales d'hiver :
 R1-CB1 → T1, R2-CB2 → T3, R3-CB3 → T5, OL → T20 à la descente (TRAIN 20 du
 samedi). Petit et grand service : vides, à remplir. Le **service du jour** est

@@ -15,8 +15,6 @@
  *
  * Module PUR : ni DOM ni réseau.
  */
-import type { Machine } from './types';
-
 const REPERE = /\{\{([Pp])hrase\}\}/;
 
 /** La phrase sans son point final : le point appartient au texte autour. */
@@ -66,110 +64,4 @@ export function developpePhrase(enregistre: string, phrase: string | null): stri
   // ajouté, sans la liaison ni la ponctuation que la phrase laisse derrière.
   const reste = `${avant.replace(/(?:[\s,–-]|(?<!\p{L})(?:puis|et))+$/u, '')} ${apres.replace(/^[\s.,;–-]+/, '')}`;
   return reste.replace(/\[\[\s*\]\]/g, '').trim();
-}
-
-// ---------------------------------------------------------------------------
-// Phrases courantes
-// ---------------------------------------------------------------------------
-
-/** Où va une phrase courante : à la place de la première, ou à la suite. */
-export type PlacePhrase = 'jour' | 'debut' | 'suite';
-
-export interface PhraseCourante {
-  place: PlacePhrase;
-  texte: string;
-}
-
-/**
- * Phrases proposées pour une ligne de D. Relevées dans les bulletins de
- * décembre 2026, écriture unifiée ; aucune n'est inventée.
- */
-export function phrasesCourantes(e: {
-  libelle: string;
-  /** Phrase du jour, ou null si l'affichage n'en donne pas. */
-  phrase: string | null;
-  /** Premier train du roulement (« T1/T2 supprimés »), s'il est pris à la montée. */
-  premierTrain: number | null;
-  machines: readonly Machine[];
-}): PhraseCourante[] {
-  const noms = e.machines.filter((m) => m.en_service).map((m) => m.nom.toLocaleUpperCase('fr'));
-  const suite = (textes: string[]): PhraseCourante[] =>
-    textes.map((texte) => ({ place: 'suite', texte }));
-  if (e.libelle === 'OL') {
-    return [
-      ...[
-        'Ouverture de ligne avec MARIE57 + FOURGON',
-        'Ouverture de ligne avec D31 + ETRAVE',
-        'Ouverture de ligne avec D31 + BEILHACK',
-        'Déneigement avec D31 + BEILHACK',
-      ].map((texte): PhraseCourante => ({ place: 'debut', texte })),
-      ...suite(noms.map((n) => `7 jours de ${n}.`)),
-    ];
-  }
-  if (e.libelle === 'PM1/PM2') {
-    return suite([
-      ...noms.map((n) => `7 jours de ${n}.`),
-      'Graissage hebdomadaire MARIE57.',
-      'Rangement de l’atelier.',
-    ]);
-  }
-  if (!e.libelle.includes('-CB') && !e.libelle.includes('R5') && !e.libelle.includes('R6'))
-    return [];
-  return [
-    ...(e.phrase !== null ? [{ place: 'jour' as const, texte: e.phrase }] : []),
-    ...(e.premierTrain !== null
-      ? [
-          {
-            place: 'debut' as const,
-            texte: `T${e.premierTrain}/T${e.premierTrain + 1} supprimés.`,
-          },
-        ]
-      : []),
-    ...suite([
-      ...noms.map((n) => `Nettoyage de ${n}.`),
-      'Nettoyage des communs vapeur.',
-      'Vidage des poubelles.',
-    ]),
-  ];
-}
-
-/** « a » puis « b », avec le point qui manque entre les deux. */
-function enchaine(a: string, b: string): string {
-  const x = a.trim();
-  const y = b.trim();
-  if (x === '' || x === '/') return y;
-  if (y === '' || y === '/') return x;
-  return `${x}${/[.!?…:](?:\]\])?$/.test(x) ? '' : '.'} ${y}`;
-}
-
-/** Première opération de l'OL, jusqu'à ce que l'agent y a ajouté. */
-const OUVERTURE = /^(?:ouverture de ligne|d[ée]neigement)(?:(?!\.|\n|:|,| puis | et | jusqu).)*/iu;
-
-/**
- * Pose une phrase courante dans le texte de la case. Ce que l'agent a ajouté
- * autour n'est jamais effacé.
- */
-export function posePhrase(texte: string, choix: PhraseCourante, phrase: string | null): string {
-  const t = texte.trim();
-  if (choix.place === 'suite') return enchaine(t, choix.texte);
-
-  const ou = phrase === null ? null : trouve(t, phrase);
-  if (choix.place === 'jour') {
-    if (ou) return t;
-    // La phrase du jour revient à la place de l'annonce de suppression.
-    return enchaine(choix.texte, t.replace(/^(?:\[\[)?T\d+\/T\d+ supprimés?\.?(?:\]\])?\s*/iu, ''));
-  }
-
-  const ouverture = OUVERTURE.exec(t);
-  if (ouverture) return choix.texte + t.slice(ouverture[0].trimEnd().length);
-  const numero = /^T(\d+)\//.exec(choix.texte)?.[1];
-  // T1 supprimé dans Circulations : la phrase du jour parle déjà du train
-  // suivant, elle reste. Sinon elle annonce le train supprimé : elle s'en va.
-  if (ou && numero && new RegExp(`T${numero}(?!\\d)`).test(t.slice(ou.debut, ou.fin))) {
-    return enchaine(
-      enchaine(t.slice(0, ou.debut).replace(/(?:\s|puis|,)+$/u, ''), choix.texte),
-      t.slice(ou.fin).replace(/^[.\s]+/, ''),
-    );
-  }
-  return t.includes(choix.texte.replace(/\.$/, '')) ? t : enchaine(choix.texte, t);
 }

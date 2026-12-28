@@ -11,7 +11,6 @@
 // (dans `document.body`), et retrouve son champ par identifiant à chaque
 // geste — le champ a pu être redessiné entre-temps.
 import { basculeRouge } from '../core/bulletin-texte-rouge';
-import type { PhraseCourante } from '../core/bulletin-phrases';
 import { echapper } from './affichage-commun';
 
 export interface ContexteEditeur {
@@ -26,10 +25,6 @@ export interface ContexteEditeur {
   surcharge: (champ: string) => boolean;
   /** Revenir au texte déduit de l'affichage ou du planning. */
   reprendre: (champ: string) => void;
-  /** Phrases courantes proposées pour cette case (rubrique D) ; [] = aucune. */
-  phrases: (champ: string) => PhraseCourante[];
-  /** Le texte de la case, une phrase courante posée dedans. */
-  pose: (champ: string, texte: string, choix: PhraseCourante) => string;
 }
 
 export interface Editeur {
@@ -44,20 +39,6 @@ export interface Editeur {
  */
 const TELEPHONE =
   '(max-width: 768px), (min-width: 560px) and (max-width: 1000px) and (max-height: 500px) and (pointer: coarse)';
-
-/** Liste « Phrases » : la première phrase de la case, puis ce qu'on y ajoute. */
-function htmlPhrases(phrases: readonly PhraseCourante[]): string {
-  const groupe = (titre: string, suite: boolean): string => {
-    const options = phrases
-      .map((p, i) => ({ p, i }))
-      .filter(({ p }) => (p.place === 'suite') === suite)
-      .map(({ p, i }) => `<option value="${i}">${echapper(p.texte)}</option>`)
-      .join('');
-    return options === '' ? '' : `<optgroup label="${titre}">${options}</optgroup>`;
-  };
-  return `<select class="bj-editeur-phrases" data-editeur-phrases aria-label="Phrases courantes">
-    <option value="">Phrases…</option>${groupe('Première phrase', false)}${groupe('Ajouter à la suite', true)}</select>`;
-}
 
 export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
   let panneau: HTMLElement | null = null;
@@ -195,7 +176,6 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
       : null;
     // Machine du jour (rubrique C) : le « × » du contrôle.
     const rangMachine = /^bj-cm-rang-(\d+)$/.exec(id)?.[1];
-    const phrases = ctx.phrases(id);
     panneau = document.createElement('div');
     panneau.className = 'bj-editeur';
     panneau.setAttribute('role', 'dialog');
@@ -207,7 +187,6 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
         <span class="bj-editeur-titre">${echapper(libelle)}</span>
         ${rouge ? '<button type="button" class="leger bj-rouge" data-editeur-rouge title="Sélectionner des mots, puis cliquer : ils sortent en rouge. Un second clic retire le rouge.">Rouge</button>' : ''}
         ${reprendre ? '<button type="button" class="leger" data-editeur-reprendre title="Revenir au texte déduit de l’affichage ou du planning">Texte d’origine</button>' : ''}
-        ${phrases.length > 0 ? htmlPhrases(phrases) : ''}
         ${retirer || rangMachine ? '<button type="button" class="leger" data-editeur-retirer>Retirer</button>' : ''}
         <button type="button" class="principal" data-editeur-fermer>Terminé</button>
       </div>
@@ -283,18 +262,6 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
       ferme();
       ctx.reprendre(cible);
     });
-    panneau
-      .querySelector<HTMLSelectElement>('[data-editeur-phrases]')
-      ?.addEventListener('change', (e) => {
-        const liste = e.target as HTMLSelectElement;
-        const choix = phrases[Number(liste.value)];
-        liste.value = '';
-        if (!choix || !(saisie instanceof HTMLTextAreaElement)) return;
-        saisie.value = ctx.pose(id, saisie.value, choix);
-        saisie.focus();
-        saisie.setSelectionRange(saisie.value.length, saisie.value.length);
-        saisie.dispatchEvent(new Event('input', { bubbles: true }));
-      });
     panneau.querySelector('[data-editeur-retirer]')?.addEventListener('click', () => {
       if (rangMachine) {
         ferme();
