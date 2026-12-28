@@ -59,7 +59,11 @@ describe('la supervision, elle, la demande — partout où elle lit une journée
   it('les trois appels de supervision.ts passent l’option', () => {
     // Sans elle, l'amélioration exploitant du 25/08 serait perdue : ouvrir
     // une date à venir la crée d'emblée, sans action manuelle.
-    const appels = appelsGetJour('src/pages/supervision.ts');
+    // Une seule exception, la relecture d'`ecritMachines` (28/12/2026) : la
+    // journée existe déjà, et si elle a disparu il faut le dire, pas la créer.
+    const tous = appelsGetJour('src/pages/supervision.ts');
+    const appels = tous.filter((a) => a.includes('creerSiAbsent'));
+    expect(tous).toHaveLength(4);
     expect(appels).toHaveLength(3);
     for (const appel of appels) {
       // Pas l'accolade entière : l'appel porte depuis le 11/09/2026 une

@@ -67,6 +67,23 @@ export function stageCirculation(brouillon: BrouillonCirculations, c: Circulatio
   parDate.set(c.numero, c);
 }
 
+/**
+ * Les machines d'un jour à venir viennent d'être ENREGISTRÉES sans « Publier »
+ * (28/12/2026) : les circulations que seule la rame distinguait de la base
+ * d'`avant` n'attendent plus rien. Celles qui portent une autre modification
+ * (retard, suppression, terminus…) restent en attente, intactes.
+ */
+export function retireRamesEnregistrees(brouillon: BrouillonCirculations, avant: Jour): void {
+  const parDate = brouillon.get(avant.date);
+  if (!parDate) return;
+  const sansRame = (c: Circulation): string => JSON.stringify({ ...c, rame: '' });
+  for (const c of avant.circulations) {
+    const attente = parDate.get(c.numero);
+    if (attente && sansRame(attente) === sansRame(c)) parDate.delete(c.numero);
+  }
+  if (parDate.size === 0) brouillon.delete(avant.date);
+}
+
 /** Nombre de circulations en attente, toutes dates confondues. */
 export function nbCirculationsEnAttente(brouillon: BrouillonCirculations): number {
   let total = 0;

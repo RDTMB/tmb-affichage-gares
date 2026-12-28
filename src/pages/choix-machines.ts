@@ -28,6 +28,8 @@ export interface VueChoixMachines {
   alertes: readonly string[];
   /** Ce que le brouillon change (`texteMachinesEnAttente`) ; absent = rien. */
   info?: string;
+  /** Jour à venir : le choix est en cours d'enregistrement (28/12/2026). */
+  enregistrement?: boolean;
   /**
    * Journée pas encore ouverte, que le premier geste ouvrira (bulletin,
    * décision de l'exploitant du 13/12/2026) : mention et bouton « Ouvrir la
