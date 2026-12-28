@@ -286,6 +286,24 @@ export function dateHeureLongue(iso: string): string {
   return `${court.slice(0, 5)}/${annee} à ${court.slice(6)}`;
 }
 
+/**
+ * Le bulletin a été signé, puis modifié : la ligne « invalidation » du journal
+ * si c'est le DERNIER geste de visa, null sinon (jamais signé, signature
+ * retirée par le responsable, ou signé depuis).
+ */
+export function invalidationEnCours(
+  journal: readonly LigneJournalBulletin[] | null | undefined,
+): LigneJournalBulletin | null {
+  const dernier = [...(journal ?? [])].reverse().find((l) => l.evenement !== 'prevenu');
+  return dernier?.evenement === 'invalidation' ? dernier : null;
+}
+
+/** « Signé en version 1, puis modifié le … par …. » */
+export function texteAResigner(l: LigneJournalBulletin): string {
+  const qui = l.nom || l.par;
+  return `Signé en version ${l.version}, puis modifié le ${dateHeureLongue(l.le)}${qui ? ` par ${qui}` : ''}.`;
+}
+
 /** Le bloc « Visa responsable d'exploitation », en bas de la feuille, suivi de son historique. */
 export function htmlVisa(v: VueVisa): string {
   return corpsVisa(v) + htmlJournalVisa(v.journal);
@@ -329,9 +347,14 @@ function corpsVisa(v: VueVisa): string {
     </div>`;
   }
   const attendu = v.attendu ? ` Attendu au visa : ${echapper(v.attendu)}.` : '';
+  const tombee = invalidationEnCours(v.journal);
+  const aResigner = tombee
+    ? `<p class="bj-visa-note bj-visa-alerte">${echapper(texteAResigner(tombee))} Il est à signer de nouveau.</p>`
+    : '';
   if (!v.peutSigner) {
     return `<div class="bj-visa">
       ${titre}
+      ${aResigner}
       <p class="bj-visa-note">Pas encore signé (version ${version}).${attendu} Seul un responsable d’exploitation peut signer.</p>
       ${htmlPrevenir(v)}
     </div>`;
@@ -339,6 +362,7 @@ function corpsVisa(v: VueVisa): string {
   const mienne = imageSignatureSure(v.maSignature);
   return `<div class="bj-visa">
     ${titre}
+    ${aResigner}
     <p class="bj-visa-note">Pas encore signé (version ${version}).${attendu}</p>
     <p class="bj-visa-note">Signer inscrit votre nom, la date et l’heure${mienne ? ', pose votre signature enregistrée' : ''}, et verrouille cette version. Toute modification ensuite retire la signature : il faudra signer de nouveau.</p>
     ${v.blocage ? `<p class="bj-visa-note bj-visa-alerte">${echapper(v.blocage)}</p>` : ''}
@@ -362,6 +386,8 @@ export interface VueVerrou {
   confirmation: boolean;
   /** Le compte a le droit d'écrire le bulletin. */
   peutEcrire: boolean;
+  /** Signé puis modifié : ce qui s'est passé, en une phrase. */
+  aResigner?: string;
   /** Bulletin fait à la main, signé sur papier : seul le Word d'origine fait foi. */
   manuel?: boolean;
 }
@@ -377,6 +403,10 @@ export function htmlVerrou(v: VueVerrou): string {
   if (v.manuel) {
     return `<div class="bj-verrou bj-verrou-rouge"><span class="bj-verrou-etat">${cadenas(false)} Signé manuellement · verrouillé</span>
       <span class="bj-verrou-texte">Bulletin fait à la main avant l’onglet : le Word d’origine fait foi.</span></div>`;
+  }
+  if (!v.signe && v.aResigner) {
+    return `<div class="bj-verrou bj-verrou-orange"><span class="bj-verrou-etat">${cadenas(true)} À signer de nouveau</span>
+      <span class="bj-verrou-texte">${echapper(v.aResigner)}</span></div>`;
   }
   if (!v.signe) {
     return `<div class="bj-verrou bj-verrou-orange"><span class="bj-verrou-etat">${cadenas(true)} À signer</span></div>`;
@@ -416,6 +446,11 @@ export interface ContexteAnnexe {
   allerA: (date: string) => void;
   /** Enregistre la saisie en attente : on ne signe qu'un bulletin enregistré. */
   enregistrer: () => Promise<void>;
+  /**
+   * Avant de signer ou de prévenir, relit la date : la feuille affichée est-elle toujours la bonne ? false =
+   * un autre poste l'a changée ; l'écran est remis à jour, le geste s'arrête.
+   */
+  verifieAJour?: () => Promise<boolean>;
   /** Logo de l'en-tête de la feuille. */
   logo?: string;
   /**
@@ -489,6 +524,10 @@ export interface Annexe {
   apresEnregistrement(date: string): Promise<void>;
   /** Le bulletin de cette date est-il signé (d'après la dernière lecture) ? */
   estSigne(date: string): boolean;
+  /** Signé puis modifié : la phrase à afficher ; '' sinon. */
+  aResigner(date: string): string;
+  /** Une signature, un envoi ou un tracé est en cours : ne pas redessiner. */
+  occupe(): boolean;
   /** Le visa lu pour cette date, ou null. */
   visaDe(date: string): VisaBulletin | null;
   /** Bulletin fait à la main, signé manuellement (d'après la dernière lecture) ? */
@@ -682,6 +721,7 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
     const change = signe !== null && !memeContenu(signe, e.donnees);
     ctx.zoneFeuille.innerHTML = `<div class="carte bj-feuille-carte">
       <h2>La feuille <span class="sous">${signe ? 'telle qu’elle a été signée' : 'ce qui s’imprime, à la mise en page du bulletin papier'}</span></h2>
+      ${change && !e.fige ? '<p class="bj-visa-note bj-visa-alerte">La journée a changé depuis la signature. Cette feuille est l’ancienne version : elle est à signer de nouveau (en bas de la feuille).</p>' : ''}
       <div class="bj-feuille-cadre">${htmlFeuille(signe ?? e.donnees, {
         version: v?.version ?? 1,
         logo: ctx.logo,
@@ -787,6 +827,9 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
     occupe = true;
     try {
       if (!(await doubleAuthPrete(e))) return;
+      // On signe ce qu'on VOIT : un autre poste a pu changer la journée ou le
+      // bulletin depuis l'affichage (constaté le 28/12/2026).
+      if (ctx.verifieAJour && !(await ctx.verifieAJour())) return;
       await ctx.enregistrer();
       await ctx.provider.signerBulletin(e.date, e.donnees);
       await charge(e.date);
@@ -823,7 +866,8 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
     if (occupe) return;
     occupe = true;
     try {
-      // On prévient pour la feuille qu'on voit : enregistrée d'abord.
+      // On prévient pour la feuille qu'on voit : relue, puis enregistrée.
+      if (ctx.verifieAJour && !(await ctx.verifieAJour())) return;
       await ctx.enregistrer();
       const r = await ctx.provider.prevenirResponsable(e.date);
       await charge(e.date);
@@ -1056,6 +1100,11 @@ export function initAnnexe(ctx: ContexteAnnexe): Annexe {
     rendFeuille,
     apresEnregistrement,
     estSigne,
+    occupe: () => occupe || padOuvert || doubleAuth !== null,
+    aResigner: (date) => {
+      const l = dateVisa === date && !estSigne(date) ? invalidationEnCours(journal) : null;
+      return l ? texteAResigner(l) : '';
+    },
     visaDe,
     estManuel,
     telechargeManuel,

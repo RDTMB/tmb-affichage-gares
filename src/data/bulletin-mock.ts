@@ -20,6 +20,7 @@ import type {
   ResultatPrevenir,
 } from '../core/types';
 import type { EtatMock } from './mock';
+import { journaliseVisa, visaTombe } from './visa-mock';
 
 export interface OutilsMock {
   litEtat: () => EtatMock;
@@ -85,34 +86,13 @@ export function accesBulletinMock(o: OutilsMock): AccesBulletinMock {
       throw new Error('Bulletin signé d’une journée commencée : il est définitivement verrouillé.');
     }
   };
-  /**
-   * Journal des visas de démonstration : même règle que la base (une ligne
-   * par geste, jamais modifiée), sans vraie empreinte — la démonstration ne
-   * prouve rien.
-   */
   const journalise = (
     etat: EtatMock,
     date: string,
     version: number,
     evenement: LigneJournalBulletin['evenement'],
     destinataires: string[] = [],
-  ): void => {
-    const qui = o.emailSession();
-    etat.journal_bulletins ??= [];
-    const id = etat.journal_bulletins.length + 1;
-    etat.journal_bulletins.push({
-      id,
-      date,
-      version,
-      evenement,
-      le: new Date().toISOString(),
-      par: qui,
-      nom: qui,
-      empreinte_contenu: evenement === 'signature' ? 'demonstration' : null,
-      empreinte: `demonstration-${id}`,
-      destinataires,
-    });
-  };
+  ): void => journaliseVisa(etat, o.emailSession(), date, version, evenement, destinataires);
   const exigeSignataire = (): void => {
     if (!aLeDroit(o.roles(), 'bulletin.signer')) {
       throw new Error('Seul un responsable d’exploitation peut signer le bulletin.');
@@ -134,12 +114,27 @@ export function accesBulletinMock(o: OutilsMock): AccesBulletinMock {
       const etat = o.litEtat();
       const visees = new Set(dates);
       const importe_le = new Date().toISOString();
+      // Miroir de `planning_empreinte` : réimporter le même planning ne retire
+      // aucune signature.
+      const empreinte = (date: string): string =>
+        JSON.stringify(
+          (etat.planning ?? [])
+            .filter((a) => a.date === date)
+            .sort((a, b) => a.rang - b.rang || a.nom.localeCompare(b.nom))
+            .map((a) => [a.nom, a.section, a.code, a.formation]),
+        );
+      const avant = new Map([...visees].map((d) => [d, empreinte(d)]));
       etat.planning = [
         ...(etat.planning ?? []).filter((a) => !visees.has(a.date)),
         ...lignes
           .filter((l) => visees.has(l.date))
           .map((l) => ({ ...l, importe_le, importe_par: o.emailSession() })),
       ];
+      for (const d of new Set(lignes.map((l) => l.date))) {
+        if (visees.has(d) && avant.get(d) !== empreinte(d)) {
+          visaTombe(etat, o.emailSession(), d, o.aujourdhui());
+        }
+      }
       o.ecritEtat(etat);
     },
 
