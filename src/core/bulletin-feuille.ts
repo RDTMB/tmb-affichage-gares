@@ -149,6 +149,8 @@ export interface EditionFeuille {
   /** Lignes de A imprimées, dans l'ordre. */
   a: (CibleCase | null)[];
   b: CibleCase | null;
+  /** Machines du jour : une case par ligne imprimée ; `ajout` = texte du bouton, '' = aucun. */
+  c?: { lignes: (CibleCase | null)[]; ajout: string };
   d: (CibleCase | null)[];
   /** Par équipe : une cible par consigne IMPRIMÉE (non vide), dans l'ordre. */
   e: Partial<Record<EquipeConsigne, CibleCase[]>>;
@@ -241,7 +243,7 @@ export function htmlFeuille(d: DonneesWord, o: OptionsFeuille): string {
     <h4>B- GRAPHIQUE D’EXPLOITATION</h4>
     <div${attrCase(o.edition?.b, 'B — Graphique d’exploitation').replace('class="', 'class="bj-f-texte ') || ' class="bj-f-texte"'}>${d.b.length > 0 ? d.b.map((l) => `<div>${colorerEnginsHtml(texteRouge(l))}</div>`).join('') : '/'}</div>
     <h4>C- MACHINES AU ROULEMENT</h4>
-    <div class="bj-f-texte">${d.c.length > 0 ? d.c.map((l) => `<div>${colorerMachines(ech(l), machines)}</div>`).join('') : '/'}</div>
+    <div class="bj-f-texte">${d.c.length > 0 ? d.c.map((l, i) => `<div${attrCase(o.edition?.c?.lignes[i], `C — machine ${i + 1}`)}>${colorerMachines(ech(l), machines)}</div>`).join('') : '/'}${o.edition?.c?.ajout ? `<button type="button" class="bj-f-ajout" data-ajoute-machine>${ech(o.edition.c.ajout)}</button>` : ''}</div>
     <h4>D- AFFECTATIONS DU JOUR</h4>
     ${tableau(
       ['Roulement', 'Opérations à réaliser'],
