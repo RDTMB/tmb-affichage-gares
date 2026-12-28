@@ -383,8 +383,6 @@ export interface LigneD {
   libre: boolean;
   /** Phrase du jour (machines et trains) ; null = l'affichage n'en donne pas. */
   phrase: string | null;
-  /** Premier train du roulement, s'il est pris à la montée (« T1/T2 supprimés »). */
-  premierTrain: number | null;
 }
 
 export interface EntreesRubriqueD {
@@ -440,9 +438,6 @@ export function rubriqueD(e: EntreesRubriqueD): LigneD[] {
     const ligneA = LIGNE_A_DU_ROULEMENT[libelle] ?? null;
     const pourvu = ligneA === null || (e.equipage[ligneA] ?? LIGNE_VIDE).trim() !== LIGNE_VIDE;
 
-    const premier = table.get(libelle)?.[0];
-    const premierTrain = premier?.sens === 'montee' ? premier.numero : null;
-
     let phrase: string | null = null;
     /** La phrase vient-elle AVANT le texte libre (ouverture de ligne) ? */
     let enTete = false;
@@ -483,14 +478,14 @@ export function rubriqueD(e: EntreesRubriqueD): LigneD[] {
             : enTete
               ? `${phrase} ${base}`
               : `${avecPoint(base)} ${phrase}`;
-      return { libelle, calcule, texte: calcule, differe: false, libre, phrase, premierTrain };
+      return { libelle, calcule, texte: calcule, differe: false, libre, phrase };
     }
     const calcule = phrase ?? LIGNE_VIDE;
     const reecrit = e.saisieJour[libelle];
     const texte = (reecrit !== undefined && developpePhrase(reecrit, phrase)) || calcule;
     // Compléter la phrase du jour n'est pas s'en écarter : elle suit toujours.
     const differe = texte !== calcule && !suitLaPhrase(reecrit ?? '');
-    return { libelle, calcule, texte, differe, libre, phrase, premierTrain };
+    return { libelle, calcule, texte, differe, libre, phrase };
   });
 }
 

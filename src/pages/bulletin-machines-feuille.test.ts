@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import type { DonneesWord } from '../core/bulletin-docx';
 import { htmlFeuille } from '../core/bulletin-feuille';
 import type { Circulation, Jour } from '../core/types';
+import { htmlChoixMachines, listeApresGeste } from './choix-machines';
 import { retireRamesEnregistrees, stageCirculation, type BrouillonCirculations } from './brouillon';
 
 const lire = (f: string): string => readFileSync(new URL(f, import.meta.url), 'utf8');
@@ -43,6 +44,33 @@ describe('la feuille', () => {
       expect(html).not.toContain('bj-cm-rang');
       expect(html).not.toContain('data-ajoute-machine');
     }
+  });
+});
+
+describe('seules les rames vont au roulement', () => {
+  const machines = ['Marie57', 'MARIE 57', 'D31', 'Marie', 'Anne'].map((nom) => ({
+    nom,
+    couleur: '#2E74B5',
+    en_service: true,
+  }));
+
+  it('« + machine » saute les engins, puis s’arrête', () => {
+    expect(listeApresGeste(null, machines, { type: 'ajoute' })).toEqual(['Marie']);
+    expect(listeApresGeste(['Marie', 'Anne'], machines, { type: 'ajoute' })).toEqual([
+      'Marie',
+      'Anne',
+    ]);
+  });
+
+  it('la liste ne propose que MARIE et ANNE', () => {
+    const html = htmlChoixMachines(
+      { choisies: ['Marie'], machines, lectureSeule: false, nonPubliees: false, alertes: [] },
+      'cm',
+    );
+    expect([...html.matchAll(/<option[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual([
+      'MARIE',
+      'ANNE',
+    ]);
   });
 });
 

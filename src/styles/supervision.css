@@ -5893,11 +5893,6 @@ body.en-apercu {
   color: var(--sec);
 }
 
-.bj-editeur-phrases {
-  max-width: 11em;
-  font-size: 13px;
-}
-
 .bj-editeur-champ {
   width: 100%;
   box-sizing: border-box;
