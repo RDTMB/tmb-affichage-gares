@@ -971,9 +971,19 @@ sortie.
   son compte, visible de lui seul tant qu'il n'a pas signé. Tout est posé par
   la base depuis son jeton ; le navigateur n'envoie que la demande et ce que
   la feuille imprimait. Modifier un bulletin signé retire la signature et
-  fait monter la version, à signer de nouveau ; re-signer une feuille que la
-  journée a changée (machines, trains, planning) aussi. On ne signe pas tant
-  que le choix des machines n'est pas publié.
+  fait monter la version, à signer de nouveau. On ne signe pas tant que le
+  choix des machines n'est pas publié.
+- **Une journée modifiée retire la signature** _(demande du 28/12/2026)_.
+  Changer les machines, une rame, un train supprimé ou rétabli, un terminus,
+  une course spéciale ou le planning de la date retire la signature POUR TOUT
+  LE MONDE, comme une saisie dans l'onglet : nouvelle version, feuille à jour,
+  « À signer de nouveau » avec qui a modifié et quand. C'est la base qui le
+  fait (`BULLETIN À RE-SIGNER` dans `schema.sql`), depuis n'importe quel poste. N'y touchent pas : un retard,
+  un train complet, un planning réimporté à l'identique, l'ouverture de la
+  journée. Dès que la journée a COMMENCÉ, le verrou définitif l'emporte.
+  L'onglet resté ouvert se met à jour seul ; avant de signer ou de prévenir,
+  il relit, et s'arrête si la feuille n'est plus celle qu'on avait sous les
+  yeux.
 - **Lecture pour tous.** Tout compte connecté lit le bulletin (le technique
   s'ajoute aux lecteurs). Les écrans de gare, anonymes, ne lisent toujours
   aucun nom du personnel.
