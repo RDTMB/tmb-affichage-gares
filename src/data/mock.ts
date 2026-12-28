@@ -85,6 +85,7 @@ import type {
 } from '../core/types';
 import { contenuSansMetadonnees } from '../core/grilles';
 import type { DataProvider, ReglagesPoste } from './provider';
+import { changeLeBulletin, visaTombe } from './visa-mock';
 // Grilles de référence (docs/grilles-historique/) : URL de fichiers copiés au
 // build, jamais inlinées dans le JS.
 import grandServiceUrl from '../../docs/grilles-historique/2026-ete-grand-service.json?url';
@@ -484,6 +485,9 @@ function trace(
       apres: texte(b),
       date_service: dateService ?? null,
     });
+    if (dateService && changeLeBulletin(table, champ, texte(a), texte(b))) {
+      visaTombe(etat, qui, dateService, dateAujourdhuiParis());
+    }
   };
 
   for (const champ of surveilles) {
@@ -1329,6 +1333,7 @@ export class MockProvider implements DataProvider {
     // et la journée renvoie à la grille en vigueur MAINTENANT. Les machines
     // sont reprises comme à toute création (dernière journée antérieure).
     etat.jours[date] = { terminus: null, circulations: {}, ...repere, ...(reprise ?? {}) };
+    visaTombe(etat, emailSession(), date, dateAujourdhuiParis());
     ecritEtat(etat);
   }
 

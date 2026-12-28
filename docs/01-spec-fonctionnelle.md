@@ -849,9 +849,15 @@ voyageurs. Le texte reste modifiable.
 (`jours.machines`), dans l'ordre du choix (« 1 : JEANNE », « 2 : ANNE ») ;
 sans choix, les rames distinctes des montées dans l'ordre de leur première
 montée. Pour qui a le droit `circulations`, la rubrique propose **le même
-contrôle** que l'onglet Circulations, avec le même brouillon et la même barre
-« Publier » : c'est l'**unique exception** à « le bulletin ne modifie jamais
-l'affichage » (décision du 13/12/2026), et elle passe toujours par Publier.
+contrôle** que l'onglet Circulations : c'est l'**unique exception** à « le
+bulletin ne modifie jamais l'affichage » (décision du 13/12/2026). **Jour à
+venir** (demande du 28/12/2026) : le choix est **enregistré aussitôt**, sans
+« Publier », pour le bulletin et Circulations ensemble ; seules la liste et les
+rames sont écrites, toute autre modification en attente le reste. **Jour
+même** : il attend la barre « Publier », comme avant. Sur la feuille, un clic
+sur une machine la remplace ou la retire, « + machine » en ajoute une.
+Seules les rames sont proposées : MARIE57 et les autres engins ne vont jamais au
+roulement (28/12/2026).
 L'admin sans `circulations` le voit en lecture seule. Les rubriques C et D
 suivent le choix **tout de suite** (retouches du 13/12/2026) : elles se
 calculent sur la journée publiée à laquelle on superpose les machines et les
@@ -910,7 +916,11 @@ du samedi) fait la phrase de l'ouverture de ligne, en tête : « Ouverture de
 ligne avec {RAME} et retour T{n} à {heure} au {Gare}. » (forme du bulletin
 réel du 12/12/2026), le texte libre de l'OL repris de la veille la suit. Personne en rubrique A pour le roulement, ou aucun train
 de la liste en circulation : « / » (lignes libres OL, PM1/PM2, RV, Voie : leur
-texte, repris de la veille). Le texte libre de l'OL (« Ouverture de ligne avec
+texte, repris de la veille). **Compléter une ligne R\*** (« … Nettoyage de
+MARIE ») ne fige plus sa phrase (demande du 28/12/2026) : elle suit toujours les
+machines, et l'ajout reste. Réécrire la phrase elle-même (« T1/T2 supprimés »)
+la fige ; « Texte d'origine » la rétablit. Aucune autre
+phrase préfaite n'est proposée (décision du 28/12/2026). Le texte libre de l'OL (« Ouverture de ligne avec
 D31 + Étrave ») est **complété**, jamais écrasé. Valeurs initiales d'hiver :
 R1-CB1 → T1, R2-CB2 → T3, R3-CB3 → T5, OL → T20 à la descente (TRAIN 20 du
 samedi). Petit et grand service : vides, à remplir. Le **service du jour** est
@@ -971,9 +981,19 @@ sortie.
   son compte, visible de lui seul tant qu'il n'a pas signé. Tout est posé par
   la base depuis son jeton ; le navigateur n'envoie que la demande et ce que
   la feuille imprimait. Modifier un bulletin signé retire la signature et
-  fait monter la version, à signer de nouveau ; re-signer une feuille que la
-  journée a changée (machines, trains, planning) aussi. On ne signe pas tant
-  que le choix des machines n'est pas publié.
+  fait monter la version, à signer de nouveau. On ne signe pas tant que le
+  choix des machines n'est pas publié.
+- **Une journée modifiée retire la signature** _(demande du 28/12/2026)_.
+  Changer les machines, une rame, un train supprimé ou rétabli, un terminus,
+  une course spéciale ou le planning de la date retire la signature POUR TOUT
+  LE MONDE, comme une saisie dans l'onglet : nouvelle version, feuille à jour,
+  « À signer de nouveau » avec qui a modifié et quand. C'est la base qui le
+  fait (`BULLETIN À RE-SIGNER` dans `schema.sql`), depuis n'importe quel poste. N'y touchent pas : un retard,
+  un train complet, un planning réimporté à l'identique, l'ouverture de la
+  journée. Dès que la journée a COMMENCÉ, le verrou définitif l'emporte.
+  L'onglet resté ouvert se met à jour seul ; avant de signer ou de prévenir,
+  il relit, et s'arrête si la feuille n'est plus celle qu'on avait sous les
+  yeux.
 - **Lecture pour tous.** Tout compte connecté lit le bulletin (le technique
   s'ajoute aux lecteurs). Les écrans de gare, anonymes, ne lisent toujours
   aucun nom du personnel.

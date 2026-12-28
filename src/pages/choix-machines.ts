@@ -6,6 +6,7 @@
 // UN écouteur délégué. L'écriture passe par le brouillon de la supervision et
 // la barre « Publier » — jamais d'ici. AUCUNE fenêtre bloquante (retouches du
 // 13/12/2026) : le choix s'applique au brouillon, l'information s'affiche.
+import { enginDe } from '../core/bulletin-engins';
 import { appliqueAttribution, attribueMachines } from '../core/machines-du-jour';
 import { aLeDroit } from '../core/roles';
 import type { Grille, Jour, Machine, Role } from '../core/types';
@@ -16,7 +17,7 @@ import { echapper } from './affichage-commun';
 export interface VueChoixMachines {
   /** Liste EFFECTIVE (brouillon compris) ; null = non choisies. */
   choisies: readonly string[] | null;
-  /** Toutes les machines de `params.machines` (seules celles en service sont proposées). */
+  /** Toutes les machines de `params.machines` (seules les rames en service sont proposées). */
   machines: readonly Machine[];
   /** Contrôle inerte (droits, journée passée non enregistrée, hors saison, aperçu). */
   lectureSeule: boolean;
@@ -28,6 +29,8 @@ export interface VueChoixMachines {
   alertes: readonly string[];
   /** Ce que le brouillon change (`texteMachinesEnAttente`) ; absent = rien. */
   info?: string;
+  /** Jour à venir : le choix est en cours d'enregistrement (28/12/2026). */
+  enregistrement?: boolean;
   /**
    * Journée pas encore ouverte, que le premier geste ouvrira (bulletin,
    * décision de l'exploitant du 13/12/2026) : mention et bouton « Ouvrir la
@@ -132,6 +135,13 @@ export async function premierGesteMachines(
   return { jour };
 }
 
+/**
+ * Proposée au roulement ? Les rames seulement : MARIE57 et les autres engins
+ * n'y vont jamais, même déclarés dans les machines (demande de l'exploitant du
+ * 28/12/2026).
+ */
+export const vaAuRoulement = (m: Machine): boolean => m.en_service && enginDe(m.nom) === null;
+
 /** Gestes possibles sur la liste. */
 export type GesteMachines =
   | { type: 'ajoute' }
@@ -151,7 +161,7 @@ export function listeApresGeste(
   const liste = [...(choisies ?? [])];
   switch (geste.type) {
     case 'ajoute': {
-      const libre = machines.find((m) => m.en_service && !liste.includes(m.nom));
+      const libre = machines.find((m) => vaAuRoulement(m) && !liste.includes(m.nom));
       if (libre) liste.push(libre.nom);
       break;
     }
@@ -241,7 +251,7 @@ export function htmlChoixMachines(v: VueChoixMachines, prefixe: string): string 
     v.lectureSeule && v.raisonLectureSeule ? ` title="${echapper(v.raisonLectureSeule)}"` : '';
   const rangs = choisies
     .map((nom, rang) => {
-      const proposees = v.machines.filter((m) => m.en_service || m.nom === nom);
+      const proposees = v.machines.filter((m) => vaAuRoulement(m) || m.nom === nom);
       const inconnue = proposees.some((m) => m.nom === nom)
         ? ''
         : `<option selected>${echapper(nom)}</option>`;
@@ -256,7 +266,7 @@ export function htmlChoixMachines(v: VueChoixMachines, prefixe: string): string 
       return `<span class="cm-rang"><span class="cm-numero">${rang + 1}&nbsp;:</span><select id="${prefixe}-rang-${rang}" data-cm="change" data-rang="${rang}" aria-label="Machine ${rang + 1}"${inerte}${titre}>${inconnue}${options}</select><button class="leger cm-retire" data-cm="retire" data-rang="${rang}" aria-label="Retirer la machine ${rang + 1}"${inerte}${titre}>×</button></span>`;
     })
     .join('');
-  const libres = v.machines.filter((m) => m.en_service && !choisies.includes(m.nom)).length;
+  const libres = v.machines.filter((m) => vaAuRoulement(m) && !choisies.includes(m.nom)).length;
   const etat =
     v.choisies === null || v.choisies.length === 0
       ? '<span class="cm-etat cm-non-choisies">Machines du jour non choisies</span>'

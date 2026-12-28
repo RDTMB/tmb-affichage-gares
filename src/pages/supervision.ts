@@ -120,6 +120,7 @@ import {
   type BrouillonSupSupprimes,
   type BrouillonMessages,
   type BrouillonTerminus,
+  retireRamesEnregistrees,
 } from './brouillon';
 import { poseFavicon } from './favicon';
 import { attribueMachines, changementsDeRames } from '../core/machines-du-jour';
@@ -1680,7 +1681,7 @@ function badgesRoles(liste: readonly Role[], capitales = true): string {
  * Word et le lecteur Excel) n'est chargé qu'au premier clic. Le reste de la
  * supervision n'en porte pas un octet.
  */
-let ongletBulletin: Promise<{ ouvrir(): Promise<void> }> | null = null;
+let ongletBulletin: Promise<import('./onglet-bulletin').OngletBulletin> | null = null;
 
 /** `?bulletin=AAAA-MM-JJ` : le lien du courriel « bulletin prêt à signer ». */
 const dateBulletinLien = dateBulletinDuLien(parametresUrl);
@@ -1704,6 +1705,17 @@ function ouvreBulletinDuLien(): void {
   if (!dateBulletinLien) return;
   const bouton = document.querySelector<HTMLButtonElement>('nav.tabs button[data-t="bulletin"]');
   if (bouton && bouton.style.display !== 'none') bouton.click();
+}
+
+/**
+ * Onglet Bulletin affiché : il suit ce que les autres postes écrivent. Resté
+ * sur l'ancienne feuille, un responsable signait des machines changées
+ * entre-temps (constaté le 28/12/2026).
+ */
+function actualiseBulletin(): void {
+  if (!ongletBulletin) return;
+  if (!$('t-bulletin').classList.contains('on')) return;
+  void ongletBulletin.then((o) => o.actualise()).catch(() => {});
 }
 
 async function ouvreBulletin(): Promise<void> {
@@ -1831,12 +1843,17 @@ async function apresConnexion(): Promise<void> {
   ouvreBulletinDuLien();
 
   provider.onChange(() => {
+    actualiseBulletin(); // il a ses propres gardes de saisie
     // Pas de re-rendu pendant une saisie (le rafraîchissement suivra)
     const actif = document.activeElement;
     if (actif && $('contenu').contains(actif) && actif.matches('input, select, textarea')) return;
     void chargeTout()
       .then(rendreTout)
       .catch(() => {}); // l'affichage garde le dernier état connu
+  });
+  // Téléphone rallumé, fenêtre retrouvée : tout de suite, sans attendre 30 s.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) actualiseBulletin();
   });
   window.setInterval(() => void rendreEcrans(), 10_000);
 }
@@ -2174,7 +2191,9 @@ function vueMachines(base: Jour): VueChoixMachines {
   const grille = grillePourJour(grilles, effectif);
   const choisies = effectif.machines ?? null;
   const { raison, aOuvrir } = etatMachines(effectif);
-  const nonPubliees = brouillonMachines.has(base.date) || ramesModifiees(base, effectif);
+  const enregistrement = machinesDemandees.has(base.date);
+  const nonPubliees =
+    !enregistrement && (brouillonMachines.has(base.date) || ramesModifiees(base, effectif));
   return {
     choisies,
     machines: params?.machines ?? [],
@@ -2182,12 +2201,15 @@ function vueMachines(base: Jour): VueChoixMachines {
     raisonLectureSeule: raison,
     aOuvrir,
     nonPubliees,
+    enregistrement,
     info: nonPubliees
       ? texteMachinesEnAttente({
           apres: choisies,
           changements: changementsEnAttente(base, effectif),
         })
-      : undefined,
+      : enregistrement
+        ? 'Enregistrement…'
+        : undefined,
     alertes:
       grille && choisies && choisies.length > 0 && effectif.hors_saison !== true
         ? attribueMachines(grille, effectif, choisies).alertes
@@ -2198,8 +2220,9 @@ function vueMachines(base: Jour): VueChoixMachines {
 /**
  * Applique une liste de machines (ou un recalcul avec la même) à la journée
  * `base` (état EN BASE) : la liste et les rames recalculées partent
- * DIRECTEMENT dans le brouillon — rien n'est écrit, tout part au clic sur
- * « Publier » (règle du 29/08). AUCUNE fenêtre (demande de l'exploitant du
+ * DIRECTEMENT dans le brouillon — rien n'est écrit ici, tout part au clic sur
+ * « Publier » (règle du 29/08), ou aussitôt pour un jour à venir
+ * (`enregistreMachines`). AUCUNE fenêtre (demande de l'exploitant du
  * 13/12/2026 : « ça rend l'expérience vraiment moins fluide ») : ce que
  * disait la confirmation — chaque rame qui change — s'affiche sous le
  * contrôle (`VueChoixMachines.info`) et dans le décompte de la barre.
@@ -2245,27 +2268,113 @@ function proposeMachines(base: Jour, apres: string[] | null, recalcul: boolean):
 }
 
 /**
- * Geste sur le contrôle, d'où qu'il vienne (Circulations ou bulletin) :
- * `base` est la journée EN BASE de la date concernée.
+ * MACHINES D'UN JOUR À VENIR : enregistrées tout de suite, sans « Publier »
+ * (demande de l'exploitant du 28/12/2026 : le bulletin se fait la veille, il
+ * n'y a pas lieu d'attendre). Aucun écran de gare ne montre les rames du
+ * lendemain. Le JOUR MÊME, le choix attend toujours « Publier ».
+ *
+ * N'écrit QUE la liste et les rames : la journée est relue en base, les rames
+ * recalculées sur elle, et toute autre modification en attente (retard,
+ * suppression, terminus) reste au brouillon. Le brouillon porte le choix
+ * jusqu'à la fin de l'écriture : en cas d'échec il y reste, et « Publier » le
+ * reprend. Les demandes passent une par une, dans l'ordre des gestes.
+ *
+ * Renvoie la journée telle qu'elle est en base, ou null si rien n'a été écrit
+ * ou si un geste plus récent attend son tour.
  */
-function gesteMachines(base: Jour, g: GesteMachines | 'recalcule'): void {
+const machinesDemandees = new Map<string, number>();
+let demandeMachines = 0;
+let fileMachines: Promise<unknown> = Promise.resolve();
+
+function enregistreMachines(date: string, liste: string[] | null): Promise<Jour | null> {
+  const demande = ++demandeMachines;
+  machinesDemandees.set(date, demande);
+  const passage = fileMachines.then(() => ecritMachines(date, liste, demande));
+  fileMachines = passage;
+  return passage;
+}
+
+async function ecritMachines(
+  date: string,
+  liste: string[] | null,
+  demande: number,
+): Promise<Jour | null> {
+  const derniere = (): boolean => machinesDemandees.get(date) === demande;
+  try {
+    const frais = await provider.getJour(date, { avecCommanditaire: true });
+    const grille = grillePourJour(grilles, frais);
+    if (frais.enregistre === false || !grille) throw new Error('journée absente en base');
+    const rames = new Map(
+      liste === null
+        ? []
+        : changementsDeRames(frais, attribueMachines(grille, frais, liste)).map((c) => [
+            c.numero,
+            c.apres,
+          ]),
+    );
+    const change = frais.circulations
+      .filter((c) => rames.has(c.numero))
+      .map((c) => ({ ...c, rame: rames.get(c.numero) ?? '' }));
+    if (!memesMachines(frais.machines ?? null, liste)) await provider.setMachinesJour(date, liste);
+    if (change.length > 0) await provider.saveCirculations(change);
+    if (!derniere()) return null;
+
+    const avant = joursPublies.get(date) ?? frais;
+    const ecrit: Jour = {
+      ...frais,
+      machines: liste,
+      circulations: frais.circulations.map((c) => change.find((x) => x.numero === c.numero) ?? c),
+    };
+    machinesDemandees.delete(date);
+    brouillonMachines.delete(date);
+    retireRamesEnregistrees(brouillonCirc, avant);
+    joursPublies.set(date, copieJour(ecrit));
+    if (date === dateSel) {
+      jour = copieJour(ecrit);
+      rafraichitJourEffectif();
+    }
+    bump(`machines du jour ${date} : ${liste?.join(', ') ?? 'retirées'}`);
+    toast(
+      `Machines du ${date.slice(8, 10)}/${date.slice(5, 7)} enregistrées, bulletin et Circulations`,
+    );
+    return ecrit;
+  } catch (erreur) {
+    if (derniere()) machinesDemandees.delete(date);
+    recalculeEcarts();
+    toast(
+      `⚠ Machines non enregistrées : ${erreur instanceof Error ? erreur.message : String(erreur)}. Elles restent en attente, réessayez avec « Publier ».`,
+    );
+    return null;
+  } finally {
+    if (date === dateSel) rendreCirculations();
+  }
+}
+
+/**
+ * Geste sur le contrôle, d'où qu'il vienne (Circulations ou bulletin) :
+ * `base` est la journée EN BASE de la date concernée. Renvoie la nouvelle
+ * journée en base quand le choix a été enregistré (jour à venir).
+ */
+function gesteMachines(base: Jour, g: GesteMachines | 'recalcule'): Promise<Jour | null> {
   const effectif = jourEffectifDe(base);
   const actuelles = effectif.machines ?? null;
-  if (g === 'recalcule') {
-    proposeMachines(base, actuelles, true);
-  } else {
-    const apres = listeApresGeste(actuelles, params?.machines ?? [], g);
-    if (!memesMachines(apres, actuelles)) proposeMachines(base, apres, false);
-  }
+  const apres =
+    g === 'recalcule' ? actuelles : listeApresGeste(actuelles, params?.machines ?? [], g);
+  const retenu =
+    (g === 'recalcule' || !memesMachines(apres, actuelles)) &&
+    proposeMachines(base, apres, g === 'recalcule');
+  const suite =
+    retenu && base.date > dateISO(0) ? enregistreMachines(base.date, apres) : Promise.resolve(null);
   // Re-rendu dans TOUS les cas : un geste refusé (lecture seule, pas de
   // grille) remet le sélecteur à sa valeur.
   if (base.date === dateSel) rendreCirculations();
+  return suite;
 }
 
 /** Geste sur le contrôle de l'onglet Circulations. */
 function gesteMachinesCirculations(g: GesteMachines | 'recalcule'): void {
   if (!jour || jour.date !== dateSel) return;
-  gesteMachines(joursPublies.get(dateSel) ?? jour, g);
+  void gesteMachines(joursPublies.get(dateSel) ?? jour, g);
 }
 
 /** Met la section en attente de publication et rafraîchit tout ce qui en dépend. */

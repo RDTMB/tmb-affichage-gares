@@ -174,6 +174,8 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
           `button[data-retire="${CSS.escape(`${consigne[1]}|${consigne[2]}`)}"]`,
         )
       : null;
+    // Machine du jour (rubrique C) : le « × » du contrôle.
+    const rangMachine = /^bj-cm-rang-(\d+)$/.exec(id)?.[1];
     panneau = document.createElement('div');
     panneau.className = 'bj-editeur';
     panneau.setAttribute('role', 'dialog');
@@ -185,7 +187,7 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
         <span class="bj-editeur-titre">${echapper(libelle)}</span>
         ${rouge ? '<button type="button" class="leger bj-rouge" data-editeur-rouge title="Sélectionner des mots, puis cliquer : ils sortent en rouge. Un second clic retire le rouge.">Rouge</button>' : ''}
         ${reprendre ? '<button type="button" class="leger" data-editeur-reprendre title="Revenir au texte déduit de l’affichage ou du planning">Texte d’origine</button>' : ''}
-        ${retirer ? '<button type="button" class="leger" data-editeur-retirer>Retirer</button>' : ''}
+        ${retirer || rangMachine ? '<button type="button" class="leger" data-editeur-retirer>Retirer</button>' : ''}
         <button type="button" class="principal" data-editeur-fermer>Terminé</button>
       </div>
       ${
@@ -211,7 +213,10 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
         if (!s) return;
         s.value = saisie.value;
         s.dispatchEvent(new Event('change', { bubbles: true }));
+        // Une machine choisie redessine C et D : la case a fini son travail.
+        if (rangMachine) ferme();
       });
+      saisie.focus();
     } else if (saisie) {
       saisie.addEventListener('input', () => {
         saisie.rows = Math.max(2, saisie.value.split('\n').length + 1);
@@ -258,6 +263,13 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
       ctx.reprendre(cible);
     });
     panneau.querySelector('[data-editeur-retirer]')?.addEventListener('click', () => {
+      if (rangMachine) {
+        ferme();
+        ctx.racine
+          .querySelector<HTMLButtonElement>(`#bj-cm [data-cm="retire"][data-rang="${rangMachine}"]`)
+          ?.click();
+        return;
+      }
       if (!consigne) return;
       ctx.racine
         .querySelector<HTMLButtonElement>(
@@ -283,8 +295,22 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
     if (ligne) ouvre(ligne.id, 'E — nouvelle consigne');
   }
 
+  /** « + machine » sur la feuille : le contrôle en ajoute une, on l'ouvre pour la choisir. */
+  function ajouteMachine(): void {
+    if (!ctx.peutModifier()) return;
+    ctx.racine.querySelector<HTMLButtonElement>('#bj-cm-ajoute')?.click();
+    const derniere = [
+      ...ctx.racine.querySelectorAll<HTMLSelectElement>('select[id^="bj-cm-rang-"]'),
+    ].pop();
+    if (derniere) ouvre(derniere.id, 'C — machine ajoutée');
+  }
+
   ctx.zoneFeuille.addEventListener('click', (e) => {
     const cible = e.target as HTMLElement;
+    if (cible.closest('[data-ajoute-machine]')) {
+      ajouteMachine();
+      return;
+    }
     const ajout = cible.closest<HTMLElement>('[data-ajoute-consigne]');
     if (ajout) {
       ajouteConsigne(ajout.dataset.ajouteConsigne ?? '');
@@ -308,7 +334,11 @@ export function initEditeurFeuille(ctx: ContexteEditeur): Editeur {
   document.addEventListener('mousedown', (e) => {
     if (!panneau) return;
     const cible = e.target as HTMLElement;
-    if (panneau.contains(cible) || cible.closest('[data-champ], [data-ajoute-consigne]')) return;
+    if (
+      panneau.contains(cible) ||
+      cible.closest('[data-champ], [data-ajoute-consigne], [data-ajoute-machine]')
+    )
+      return;
     ferme();
   });
 
