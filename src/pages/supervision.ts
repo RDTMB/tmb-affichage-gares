@@ -1680,7 +1680,7 @@ function badgesRoles(liste: readonly Role[], capitales = true): string {
  * Word et le lecteur Excel) n'est chargé qu'au premier clic. Le reste de la
  * supervision n'en porte pas un octet.
  */
-let ongletBulletin: Promise<{ ouvrir(): Promise<void> }> | null = null;
+let ongletBulletin: Promise<import('./onglet-bulletin').OngletBulletin> | null = null;
 
 /** `?bulletin=AAAA-MM-JJ` : le lien du courriel « bulletin prêt à signer ». */
 const dateBulletinLien = dateBulletinDuLien(parametresUrl);
@@ -1704,6 +1704,17 @@ function ouvreBulletinDuLien(): void {
   if (!dateBulletinLien) return;
   const bouton = document.querySelector<HTMLButtonElement>('nav.tabs button[data-t="bulletin"]');
   if (bouton && bouton.style.display !== 'none') bouton.click();
+}
+
+/**
+ * Onglet Bulletin affiché : il suit ce que les autres postes écrivent. Resté
+ * sur l'ancienne feuille, un responsable signait des machines changées
+ * entre-temps (constaté le 28/12/2026).
+ */
+function actualiseBulletin(): void {
+  if (!ongletBulletin) return;
+  if (!$('t-bulletin').classList.contains('on')) return;
+  void ongletBulletin.then((o) => o.actualise()).catch(() => {});
 }
 
 async function ouvreBulletin(): Promise<void> {
@@ -1831,12 +1842,17 @@ async function apresConnexion(): Promise<void> {
   ouvreBulletinDuLien();
 
   provider.onChange(() => {
+    actualiseBulletin(); // il a ses propres gardes de saisie
     // Pas de re-rendu pendant une saisie (le rafraîchissement suivra)
     const actif = document.activeElement;
     if (actif && $('contenu').contains(actif) && actif.matches('input, select, textarea')) return;
     void chargeTout()
       .then(rendreTout)
       .catch(() => {}); // l'affichage garde le dernier état connu
+  });
+  // Téléphone rallumé, fenêtre retrouvée : tout de suite, sans attendre 30 s.
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) actualiseBulletin();
   });
   window.setInterval(() => void rendreEcrans(), 10_000);
 }

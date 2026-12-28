@@ -95,10 +95,12 @@ export function contenuSigne(v: unknown): DonneesWord | null {
 /**
  * Deux contenus impriment-ils la même feuille ? Sert à dire « la journée a
  * changé depuis la signature ». Comparaison sur la forme NORMALISÉE par
- * `contenuSigne` : l'ordre des clés du JSON relu en base ne compte pas.
+ * `contenuSigne` : l'ordre des clés du JSON relu en base ne compte pas. Le
+ * visa ATTENDU (planning de la veille) non plus : une fois signé, c'est le nom
+ * du signataire qui s'imprime.
  */
 export function memeContenu(a: DonneesWord, b: DonneesWord): boolean {
-  const forme = (d: DonneesWord): string => JSON.stringify(contenuSigne(d));
+  const forme = (d: DonneesWord): string => JSON.stringify(contenuSigne({ ...d, visa: '' }));
   return forme(a) === forme(b);
 }
 

@@ -130,6 +130,8 @@ export interface ContexteBulletin {
 export interface OngletBulletin {
   /** À appeler à chaque ouverture de l'onglet : relit tout. */
   ouvrir(): Promise<void>;
+  /** Un autre poste a pu écrire : relit, et ne redessine que si ça change. */
+  actualise(): Promise<void>;
 }
 
 const LIBELLE_EQUIPE: Record<EquipeConsigne, string> = {
@@ -240,6 +242,14 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   let lecture: { resultat: LecturePlanning; fichier: string } | null = null;
   let minuterie = 0;
   let chargement = 0;
+  /** Lectures en cours : l'actualisation automatique ne double jamais un geste. */
+  let lecturesEnCours = 0;
+  /**
+   * Compte les saisies et les enregistrements de CE poste. Une relecture
+   * automatique partie avant l'un d'eux rapporte un état dépassé : on la jette.
+   */
+  let gestes = 0;
+  let enregistrements = 0;
   /** Échec d'ouverture de la journée, dit dans la ligne d'information du contrôle. */
   let erreurOuverture: { date: string; texte: string } | null = null;
   /** Une ouverture est en cours : les gestes suivants attendent qu'elle aboutisse. */
@@ -292,13 +302,23 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   // Données
   // -------------------------------------------------------------------------
 
-  /** Lit tout pour `date`. false = une autre date a été choisie entre-temps. */
-  async function charge(): Promise<boolean> {
+  /**
+   * Lit tout pour `date`. false = une autre date a été choisie entre-temps, ou
+   * `garde` refuse ce qui vient d'être lu : rien n'est alors remplacé.
+   */
+  async function charge(garde: () => boolean = () => true): Promise<boolean> {
     const ticket = ++chargement;
-    // Dossiers et visa se lisent en même temps ; leur échec n'est jamais
-    // celui du bulletin (`charge` de l'annexe ne lève pas).
-    const [lu] = await Promise.all([lectureBulletin(ctx.provider, date), annexe?.charge(date)]);
+    lecturesEnCours++;
+    let lu: Awaited<ReturnType<typeof lectureBulletin>>;
+    try {
+      // Dossiers et visa se lisent en même temps ; leur échec n'est jamais
+      // celui du bulletin (`charge` de l'annexe ne lève pas).
+      [lu] = await Promise.all([lectureBulletin(ctx.provider, date), annexe?.charge(date)]);
+    } finally {
+      lecturesEnCours--;
+    }
     if (ticket !== chargement) return false; // une autre date a été choisie entre-temps
+    if (!garde()) return false;
     const j = lu.jour;
     grille = j.hors_saison ? null : grillePourJour(lu.grilles, j);
     // « Ce qu'on voit est ce qu'on obtient » : une journée d'aujourd'hui ou à
@@ -441,6 +461,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     // La feuille suit la saisie TOUT DE SUITE : elle n'attend ni l'anti-rebond
     // ni l'aller-retour en base (défaut constaté le 18/12/2026).
     aEnregistrer = true;
+    gestes++;
     recompose();
     if (compose) annexe?.rendFeuille(entreesFeuille(compose));
     window.clearTimeout(minuterie);
@@ -456,6 +477,8 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     // bulletin enregistré, même vierge.
     if (!force && !aEnregistrer) return;
     const attendait = aEnregistrer;
+    gestes++;
+    enregistrements++;
     try {
       aEnregistrer = false;
       await ctx.provider.saveBulletin(saisie);
@@ -467,6 +490,9 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       // Échec : la saisie attend toujours.
       aEnregistrer = aEnregistrer || attendait;
       ctx.erreurVersToast(erreur);
+    } finally {
+      enregistrements--;
+      gestes++;
     }
   }
 
@@ -474,6 +500,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   function enregistreMaintenant(): void {
     if (!peutModifier()) return;
     aEnregistrer = true;
+    gestes++;
     void enregistre();
   }
 
@@ -657,6 +684,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       erreurVersToast: ctx.erreurVersToast,
       allerA: (d) => void changeDate(d),
       enregistrer: () => enregistre(true),
+      verifieAJour,
       logo: ctx.logo,
       apresRendu: () => {
         appliqueReplis();
@@ -762,6 +790,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       confirmation,
       peutEcrire: peutEcrire(),
       manuel: annexe?.estManuel(date) ?? false,
+      aResigner: annexe?.aResigner(date) ?? '',
     });
     zone.querySelector('#bj-deverrouiller')?.addEventListener('click', () => {
       confirmation = true;
@@ -1426,7 +1455,75 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
     }
   }
 
-  return { ouvrir };
+  /** Ce que l'écran montre : la feuille, et l'état du visa. */
+  function empreinte(): string {
+    const v = annexe?.visaDe(date);
+    return JSON.stringify([
+      date,
+      compose ? donneesWord(compose, date) : null,
+      v?.version ?? 1,
+      v?.signe_le ?? null,
+      annexe?.aResigner(date) ?? '',
+    ]);
+  }
+
+  /**
+   * Avant de signer ou de prévenir : relit tout, et refuse si la feuille n'est plus celle
+   * qu'on avait sous les yeux. L'écran est alors remis à jour.
+   */
+  async function verifieAJour(): Promise<boolean> {
+    await enregistre(); // la saisie de CE poste d'abord : elle est voulue
+    const avant = empreinte();
+    if (!(await charge())) return false;
+    recompose();
+    if (empreinte() === avant) return true;
+    rendu();
+    ctx.toast(
+      'Le bulletin vient de changer. L’écran est maintenant à jour : relisez-le, puis recommencez.',
+    );
+    return false;
+  }
+
+  let actualisation = false;
+  /**
+   * Un autre poste a pu changer la journée ou le bulletin : on relit, et on ne
+   * redessine que si quelque chose a changé. Jamais pendant un geste.
+   */
+  async function actualise(): Promise<void> {
+    const occupe = (): boolean =>
+      aEnregistrer ||
+      enregistrements > 0 ||
+      lecturesEnCours > 0 ||
+      (deverrouille === date && signe()) ||
+      confirmation ||
+      lecture !== null ||
+      ouvertureEnCours ||
+      annexe?.occupe() === true ||
+      document.querySelector('.bj-editeur') !== null ||
+      (document.activeElement instanceof HTMLElement &&
+        ctx.racine.contains(document.activeElement) &&
+        // La barre de date garde le curseur après un choix : on n'y saisit rien.
+        document.activeElement.id !== 'bj-date' &&
+        document.activeElement.matches('input, select, textarea'));
+    if (actualisation || document.hidden || !compose || occupe()) return;
+    actualisation = true;
+    const vue = empreinte();
+    const avant = gestes;
+    try {
+      // Un geste de l'agent pendant la lecture l'emporte : rien n'est remplacé.
+      if (!(await charge(() => gestes === avant && lecturesEnCours === 0 && !occupe()))) return;
+      recompose();
+      if (empreinte() === vue) return;
+      rendu();
+      ctx.toast('Bulletin mis à jour : la journée ou le bulletin vient de changer.');
+    } catch {
+      // Réseau coupé : l'écran garde ce qu'il montrait, on relira plus tard.
+    } finally {
+      actualisation = false;
+    }
+  }
+
+  return { ouvrir, actualise };
 }
 
 /**
