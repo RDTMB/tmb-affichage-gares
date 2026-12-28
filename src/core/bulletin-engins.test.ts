@@ -1,4 +1,5 @@
-// MARIE57 en violet dans le bulletin, quelle que soit l'écriture (21/12/2026).
+// Les engins du bulletin, quelle que soit l'écriture : MARIE57 (21/12/2026),
+// D31, FOURGON, BEILHACK et ETRAVE (28/12/2026).
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { strFromU8, unzipSync } from 'fflate';
@@ -6,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import { genererBulletinDocx, morceauxColores, type DonneesWord } from './bulletin-docx';
 import { colorerMachines, htmlFeuille } from './bulletin-feuille';
-import { colorerMarie57Html, estMarie57, MARIE57 } from './bulletin-marie57';
+import { colorerEnginsHtml, enginDe } from './bulletin-engins';
 import type { Machine } from './types';
 
 const MACHINES: Machine[] = [
@@ -18,14 +19,14 @@ const ECRITURES = ['MARIE57', 'MARIE 57', 'Marie57', 'Marie 57', 'marie 57', 'MA
 
 describe('MARIE57', () => {
   it.each(ECRITURES)('« %s » est MARIE57', (e) => {
-    expect(estMarie57(e)).toBe(true);
-    expect(morceauxColores(`Ouverture avec ${e} + FOURGON`, MACHINES, true)).toEqual([
+    expect(enginDe(e)?.nom).toBe('MARIE57');
+    expect(morceauxColores(`Ouverture avec ${e} + wagon`, MACHINES, true)).toEqual([
       { texte: 'Ouverture avec ', couleur: null, gras: false },
-      { texte: 'MARIE57', couleur: MARIE57.word, gras: true },
-      { texte: ' + FOURGON', couleur: null, gras: false },
+      { texte: 'MARIE57', couleur: '7030A0', gras: true },
+      { texte: ' + wagon', couleur: null, gras: false },
     ]);
-    expect(colorerMachines(`Ouverture avec ${e} + FOURGON`, MACHINES)).toBe(
-      `Ouverture avec ${VIOLET} + FOURGON`,
+    expect(colorerMachines(`Ouverture avec ${e} + wagon`, MACHINES)).toBe(
+      `Ouverture avec ${VIOLET} + wagon`,
     );
   });
 
@@ -43,10 +44,10 @@ describe('MARIE57', () => {
 
   it('pas de faux MARIE57 : autre nombre, ou collé à un mot', () => {
     for (const t of ['MARIE 570', 'MARIE 5', 'AMARIE57', 'MARIE57B', 'Marie, 57 personnes']) {
-      expect(colorerMarie57Html(t)).toBe(t);
+      expect(colorerEnginsHtml(t)).toBe(t);
       expect(morceauxColores(t, [], false).some((m) => m.couleur === '7030A0')).toBe(false);
     }
-    expect(estMarie57('MARIE')).toBe(false);
+    expect(enginDe('MARIE')).toBeNull();
   });
 
   it('dans un passage rouge, MARIE57 reste violette', () => {
@@ -64,7 +65,7 @@ describe('MARIE57', () => {
       b: ['Déneigement par Marie 57'],
       c: ['1 : MARIE', '2 : marie57'],
       d: [
-        { libelle: 'OL', texte: 'Ouverture de ligne avec MARIE 57 + FOURGON' },
+        { libelle: 'OL', texte: 'Ouverture de ligne avec MARIE 57 + wagon' },
         { libelle: 'R1-CB1', texte: '[[Marie57]] en secours' },
       ],
       consignes: {},
@@ -88,5 +89,51 @@ describe('MARIE57', () => {
     );
     expect(violets.length).toBe(4);
     expect(xml).not.toMatch(/Marie 57|marie57|MARIE 57/);
+  });
+});
+
+describe('D31, FOURGON, BEILHACK, ETRAVE', () => {
+  const b = (nom: string, couleur: string): string =>
+    `<b class="bj-f-machine" style="color:#${couleur}">${nom}</b>`;
+  // Écritures relevées dans les bulletins réels, et leurs voisines.
+  const CAS: [string, string, string][] = [
+    ['D31', 'D31', '000000'],
+    ['d31', 'D31', '000000'],
+    ['D 31', 'D31', '000000'],
+    ['fourgon', 'FOURGON', '833C0B'],
+    ['Fourgons', 'FOURGONS', '833C0B'],
+    ['Beilhack', 'BEILHACK', '833C0B'],
+    ['ETRAVE', 'ETRAVE', '833C0B'],
+    ['Etrave', 'ETRAVE', '833C0B'],
+    ['Étrave', 'ETRAVE', '833C0B'],
+    ['e\u0301trave', 'ETRAVE', '833C0B'],
+  ];
+
+  it.each(CAS)('« %s » s’imprime %s', (saisie, nom, couleur) => {
+    expect(morceauxColores(`Avec ${saisie}.`, MACHINES, true)).toEqual([
+      { texte: 'Avec ', couleur: null, gras: false },
+      { texte: nom, couleur, gras: true },
+      { texte: '.', couleur: null, gras: false },
+    ]);
+    expect(colorerMachines(`Avec ${saisie}.`, MACHINES)).toBe(`Avec ${b(nom, couleur)}.`);
+  });
+
+  it('collés à un « + » ou à une apostrophe, à l’écran comme dans le Word', () => {
+    const t = 'Déneigement avec D31+Beilhack, passer l’étrave puis Marie';
+    const html = colorerMachines(t, MACHINES);
+    expect(html).toBe(
+      `Déneigement avec ${b('D31', '000000')}+${b('BEILHACK', '833C0B')}, passer l’${b('ETRAVE', '833C0B')} puis ${b('Marie', '2E74B5')}`,
+    );
+    const word = morceauxColores(t, MACHINES, true)
+      .map((m) => (m.gras ? b(m.texte, m.couleur ?? '') : m.texte))
+      .join('');
+    expect(word).toBe(html);
+  });
+
+  it('pas de faux engin : autre numéro, ou mot plus long', () => {
+    for (const t of ['D310', 'AD31', 'D3', 'le 31', 'fourgonnette', 'étraves2']) {
+      expect(colorerEnginsHtml(t)).toBe(t);
+      expect(morceauxColores(t, [], false).some((m) => m.gras)).toBe(false);
+    }
   });
 });

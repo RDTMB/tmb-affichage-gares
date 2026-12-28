@@ -7,7 +7,7 @@
 // Elle part de `DonneesWord` — exactement ce que le Word imprime —, si bien
 // que feuille, Word et contenu signé ne peuvent pas diverger.
 import type { DonneesWord } from './bulletin-docx';
-import { colorerMarie57Html } from './bulletin-marie57';
+import { colorerEnginsHtml } from './bulletin-engins';
 import { segmentsRouge } from './bulletin-texte-rouge';
 import type { Consigne, EquipeConsigne, Machine } from './types';
 import { EQUIPES_CONSIGNES } from './types';
@@ -110,11 +110,11 @@ function couleurSure(couleur: string): string | null {
 /**
  * Colore les noms de machines dans un texte DÉJÀ ÉCHAPPÉ (rubriques C et D),
  * comme sur le bulletin papier. Mot entier, casse indifférente ; le texte
- * n'est pas modifié, seulement enveloppé — sauf MARIE57, écrite « MARIE57 »
- * en violet quelle que soit la saisie, et AVANT Marie.
+ * n'est pas modifié, seulement enveloppé — sauf les engins (MARIE57, D31,
+ * FOURGON…), écrits d'une seule façon, et passés AVANT les machines.
  */
 export function colorerMachines(html: string, machines: readonly Machine[]): string {
-  let sortie = colorerMarie57Html(html);
+  let sortie = colorerEnginsHtml(html);
   for (const m of machines) {
     // Marguerite est BLANCHE cerclée de rouge : sur du papier blanc, c'est
     // son cercle qui se lit.
@@ -237,7 +237,7 @@ export function htmlFeuille(d: DonneesWord, o: OptionsFeuille): string {
       'A',
     )}
     <h4>B- GRAPHIQUE D’EXPLOITATION</h4>
-    <div${attrCase(o.edition?.b, 'B — Graphique d’exploitation').replace('class="', 'class="bj-f-texte ') || ' class="bj-f-texte"'}>${d.b.length > 0 ? d.b.map((l) => `<div>${colorerMarie57Html(texteRouge(l))}</div>`).join('') : '/'}</div>
+    <div${attrCase(o.edition?.b, 'B — Graphique d’exploitation').replace('class="', 'class="bj-f-texte ') || ' class="bj-f-texte"'}>${d.b.length > 0 ? d.b.map((l) => `<div>${colorerEnginsHtml(texteRouge(l))}</div>`).join('') : '/'}</div>
     <h4>C- MACHINES AU ROULEMENT</h4>
     <div class="bj-f-texte">${d.c.length > 0 ? d.c.map((l) => `<div>${colorerMachines(ech(l), machines)}</div>`).join('') : '/'}</div>
     <h4>D- AFFECTATIONS DU JOUR</h4>
