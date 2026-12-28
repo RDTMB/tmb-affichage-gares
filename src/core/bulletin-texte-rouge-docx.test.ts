@@ -65,10 +65,10 @@ describe('rouge des rubriques B et D', () => {
     expect(rouge('Col de Voza')).toBe(true);
     expect(rouge(' pour T15.')).toBe(false);
     expect(rouge('MARIE57')).toBe(false);
-    expect(rouge(' + Fourgon. ')).toBe(false);
+    expect(rouge('FOURGON')).toBe(false);
     expect(rouge('Le T1, T2 est supprimé.')).toBe(true);
     expect(rouge(' Puis départ sur T7.')).toBe(false);
-    expect(rouge('Déneigement avec D31.')).toBe(false);
+    expect(rouge('Déneigement avec ')).toBe(false);
   });
 
   it('Word : un morceau qui commence par un espace le garde', () => {
@@ -170,11 +170,11 @@ describe('couleurs des machines dans le Word (comme la feuille en ligne)', () =>
     expect(run('Marie reste au dépôt')).not.toContain('<w:b/>');
   });
 
-  it('sans machines : aucune couleur de machine, sauf MARIE57 (règle fixe)', () => {
+  it('sans machines : aucune couleur de machine, sauf les engins (règle fixe)', () => {
     const colores = [...xml().matchAll(/<w:b\/><w:color w:val="([0-9A-F]{6})"\/>/g)].map(
       (m) => m[1],
     );
-    expect(colores).toEqual(['7030A0']);
+    expect(colores).toEqual(['000000', '7030A0', '833C0B']);
   });
 });
 
