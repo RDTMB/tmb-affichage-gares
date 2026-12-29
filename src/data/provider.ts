@@ -207,6 +207,12 @@ export interface DataProvider {
    * bulletin doit être enregistré et pas encore signé.
    */
   prevenirResponsable(date: string): Promise<ResultatPrevenir>;
+  /**
+   * Après une signature : écrit à la personne qui avait prévenu le responsable
+   * (même fonction). Rend les noms avertis, vide si personne n'avait prévenu.
+   * Un échec ne remet JAMAIS la signature en cause.
+   */
+  avertirSignature(date: string): Promise<string[]>;
 
   // --- Double authentification (préparée le 21/12/2026, non active) ------
   /** Niveau de la session et application enregistrée (lecture). */

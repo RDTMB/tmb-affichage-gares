@@ -347,14 +347,12 @@ export function ligneJournal(l: Record<string, unknown>): LigneJournalBulletin {
   };
 }
 
-/** Courriel « bulletin prêt à signer » (Edge Function `prevenir-responsable`). */
-export async function prevenirResponsable(
+/** Appelle `prevenir-responsable` ; l'erreur levée est le message en clair de la fonction. */
+async function appelleCourriel(
   client: SupabaseClient,
-  date: string,
-): Promise<ResultatPrevenir> {
-  const { data, error } = await client.functions.invoke('prevenir-responsable', {
-    body: { date },
-  });
+  body: { date: string; signature?: true },
+): Promise<{ destinataires: string[]; tous: boolean }> {
+  const { data, error } = await client.functions.invoke('prevenir-responsable', { body });
   if (error) {
     // La fonction répond `{ erreur }` en clair : c'est ce message qu'on montre.
     let message = error.message;
@@ -376,6 +374,19 @@ export async function prevenirResponsable(
       : [],
     tous: r?.tous === true,
   };
+}
+
+/** Courriel « bulletin prêt à signer » (Edge Function `prevenir-responsable`). */
+export function prevenirResponsable(
+  client: SupabaseClient,
+  date: string,
+): Promise<ResultatPrevenir> {
+  return appelleCourriel(client, { date });
+}
+
+/** Courriel « bulletin signé » à qui avait prévenu (même fonction). */
+export async function avertirSignature(client: SupabaseClient, date: string): Promise<string[]> {
+  return (await appelleCourriel(client, { date, signature: true })).destinataires;
 }
 
 async function idSession(client: SupabaseClient): Promise<string> {
