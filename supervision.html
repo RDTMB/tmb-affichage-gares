@@ -280,6 +280,11 @@
                   ></label>
                 </span>
               </span>
+              <!-- AUCUN TRAIN ce jour (31/12/2026) : même place et même règle
+                   que la restriction — actif, il s'affiche en clair. -->
+              <span class="reglage" id="reglage-sans-train">
+                <button class="lien-section" id="btn-sans-train">Aucun train ce jour</button>
+              </span>
               <label class="terminus" id="bloc-terminus">
                 <input type="checkbox" id="chk-terminus" />
                 ⚠ Terminus
@@ -316,6 +321,40 @@
               </label>
             </div>
             <div class="note" id="apercu-troncon"></div>
+          </div>
+          <div class="carte-section carte-sans-train" id="bloc-sans-train" style="display: none">
+            <div class="saisie">
+              <h3>Aucun train ce jour</h3>
+              <div class="ligne">
+                <label>Du <input type="date" id="st-du" /></label>
+                <label>au <input type="date" id="st-au" /></label>
+                <span id="st-duree"></span>
+              </div>
+              <div class="ligne">
+                <label
+                  >Motif affiché
+                  <select id="st-motif"></select>
+                </label>
+              </div>
+              <div class="ligne">
+                <label class="msg-troncon"
+                  >Texte affiché (FR)
+                  <input type="text" id="st-fr" maxlength="180" placeholder="facultatif" />
+                </label>
+              </div>
+              <div class="ligne">
+                <label class="msg-troncon"
+                  >English
+                  <input type="text" id="st-en" maxlength="180" placeholder="facultatif" />
+                </label>
+              </div>
+              <div class="note" id="st-note"></div>
+              <button class="leger" id="btn-retablir-trains">Rétablir la circulation</button>
+            </div>
+            <div class="apercu">
+              <b>Ce que verront les voyageurs</b>
+              <div id="st-apercu" class="apercu-sans-train"></div>
+            </div>
           </div>
           <div class="note bandeau-report" id="bandeau-report" style="display: none"></div>
           <!-- L'état de la journée (« enregistrée » / « aperçu théorique ») vit

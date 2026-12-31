@@ -6372,3 +6372,94 @@ body.en-apercu {
     min-height: 44px;
   }
 }
+
+/* ============ AUCUN TRAIN CE JOUR (31/12/2026) ============ */
+/* La journée est fermée : le graphique, les machines et les réglages des
+   trains n'ont plus d'objet, et le tableau s'efface sans disparaître. */
+#t-circulations.sans-train #reglage-section,
+#t-circulations.sans-train #bloc-section,
+#t-circulations.sans-train #bloc-terminus,
+#t-circulations.sans-train #bloc-machines,
+#t-circulations.sans-train #graphique-jour,
+#t-circulations.sans-train #avert-rotation,
+#t-circulations.sans-train .rang-reglages > .reglage:not(#reglage-sans-train) {
+  display: none !important;
+}
+
+#t-circulations.sans-train #tab-circ {
+  opacity: 0.45;
+}
+
+#reglage-sans-train.actif button.lien-section:disabled {
+  border: none;
+  background: none;
+  text-decoration: none;
+  cursor: default;
+  opacity: 1;
+  color: var(--rouge-texte);
+}
+
+.carte-sans-train {
+  gap: 16px 28px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.carte-sans-train .saisie {
+  flex: 1 1 340px;
+  min-width: 0;
+}
+
+.carte-sans-train h3 {
+  margin: 0 0 10px;
+}
+
+.carte-sans-train .note {
+  padding: 0;
+  margin-bottom: 10px;
+}
+
+.carte-sans-train .apercu {
+  flex: 1 1 340px;
+  min-width: 0;
+  max-width: 520px;
+}
+
+/* L'aperçu reprend le bandeau des écrans, en petit : marine et rouge quel que
+   soit le thème de la supervision, parce que c'est l'écran qu'on y voit. */
+.apercu-sans-train {
+  margin-top: 6px;
+  padding: 18px 0;
+  border-radius: 4px;
+  background: var(--tmb-marine);
+  color: #fff;
+}
+
+.apercu-sans-train .bande {
+  padding: 14px 16px;
+  background: var(--tmb-rouge);
+}
+
+.apercu-sans-train h2 {
+  margin: 0;
+  font-family: var(--police-titres);
+  font-size: 28px;
+  line-height: 1.1;
+  color: #fff;
+}
+
+.apercu-sans-train p {
+  margin: 4px 0 0;
+}
+
+.apercu-sans-train .sans-train > p {
+  margin-top: 12px;
+  padding: 0 16px;
+  font-weight: 700;
+}
+
+.apercu-sans-train .en {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+}

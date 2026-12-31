@@ -26,6 +26,7 @@ import {
   sommetDeLaGrille,
   vueJournee,
 } from '../core/horaires';
+import { annonceSansTrain } from '../core/sans-exploitation';
 import { profilSvg } from './profil-ligne';
 import { paramsValides } from '../core/params';
 import { GARES_ORDINAIRES, ORDRE_GARES } from '../core/types';
@@ -48,6 +49,7 @@ import {
   messagesVisibles,
   meteoHtml,
   styleRame,
+  sansTrainHtml,
 } from './affichage-commun';
 import { creeSourceHeure } from './horloge-source';
 import { identifiantEcran } from './supervision-logique';
@@ -311,6 +313,12 @@ function rendre(): void {
   // même que sur l'écran de gare). Jamais sur des données inutilisables.
   const vue = neutreDonnees ? null : vueJournee(grilles, jour, grille);
   const fermee = vue === 'fermee';
+  // Journée sans aucun train : le même grand bandeau que l'écran de gare.
+  const sansTrain =
+    vue === 'horaires' && jour
+      ? annonceSansTrain('jour', params?.jours_sans_exploitation, grilles, jour.date, gare)
+      : null;
+  document.body.classList.toggle('mode-sans-train', sansTrain !== null);
 
   // Badge calculé AVANT toute sortie (sinon il resterait peint par-dessus
   // l'écran neutre), puis écran neutre au-delà de duree_cache_min. Il porte
@@ -322,7 +330,7 @@ function rendre(): void {
     seuilBadgeMs: SEUIL_BADGE_MS,
     dureeCacheMs: dureeCacheMs(),
     heureSync: sync?.heureSync() ?? null,
-    jour,
+    jour: sansTrain ? null : jour,
     veille: false,
   });
   document.body.classList.toggle('mode-degrade', badge.visible);
@@ -368,12 +376,20 @@ function rendre(): void {
     gares: grille.gares,
     sommet: sommetDeLaGrille(grille, jour.date),
     ici: gare,
-    positions: machinesSurLaLigne(grille, jour, maintenant),
+    positions: sansTrain ? [] : machinesSurLaLigne(grille, jour, maintenant),
     machines: params?.machines ?? [],
   });
   if (profil !== dernierProfil) {
     dernierProfil = profil;
     $('profil').innerHTML = profil;
+  }
+  if (sansTrain) {
+    poseTableau('sans-train', sansTrainHtml(sansTrain));
+    majTicker(
+      messagesVisibles(messages, gare, [], heure.maintenantMs()),
+      params?.vitesse_ticker_px_s,
+    );
+    return;
   }
   const ctx = { grille, jour, gare, machines: params?.machines ?? [], affluence };
   poseTableau('tab-montee', tableHtml(ctx, 'montee', maintenant, positions));

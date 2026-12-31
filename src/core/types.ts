@@ -764,6 +764,12 @@ export interface Params {
    * annoncée), voir src/core/periodes-exploitation.ts.
    */
   periodes_exploitation: PeriodeExploitation[];
+  /**
+   * Journées SANS AUCUN TRAIN déclarées en supervision (clé
+   * `jours_sans_exploitation`), triées, sans chevauchement — liste vide si la
+   * valeur est absente ou corrompue. Voir src/core/sans-exploitation.ts.
+   */
+  jours_sans_exploitation: JourSansExploitation[];
   machines: Machine[];
   motifs: Motif[];
   ciels: Ciel[];
@@ -773,6 +779,14 @@ export interface Params {
 export interface PeriodeExploitation {
   du: string;
   au: string;
+}
+
+/** Une ou plusieurs journées sans aucun train, bornes incluses. `fr` / `en` : texte facultatif. */
+export interface JourSansExploitation {
+  du: string;
+  au: string;
+  fr: string;
+  en: string;
 }
 
 /** Message préenregistré bilingue, proposé dans le formulaire Messages. */

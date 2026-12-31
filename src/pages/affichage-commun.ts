@@ -10,6 +10,7 @@ import type {
   Params,
   PassageGare,
 } from '../core/types';
+import type { AnnonceSansTrain } from '../core/sans-exploitation';
 import { courseFermee, LIEU_METEO_DEFAUT, LIEUX_METEO } from '../core/types';
 import { dureeDefilementS, VITESSE_TICKER_DEFAUT, vitesseTickerValide } from '../core/ticker';
 
@@ -826,4 +827,18 @@ export function creeJournalHeartbeat(): (erreur: unknown) => void {
     vues.add(message);
     console.warn(`[TMB] signal de vie non enregistré, réessai au prochain cycle : ${message}`);
   };
+}
+
+/**
+ * GRAND BANDEAU « aucun train » (31/12/2026), le même sur l'écran de gare, la
+ * grille du jour et le site : le fait en grand sur fond rouge, puis le texte
+ * de l'exploitation s'il y en a un, puis la reprise si elle est connue. Chaque
+ * feuille de style lui donne son échelle.
+ */
+export function sansTrainHtml(a: AnnonceSansTrain, avant = ''): string {
+  const ligne = (classe: string, fr: string, en: string): string =>
+    fr || en
+      ? `<p class="${classe}">${echapper(fr)}${en ? `<span class="en" lang="en">${echapper(en)}</span>` : ''}</p>`
+      : '';
+  return `<div class="sans-train">${avant}<div class="bande"><h2>${echapper(a.titre_fr)}</h2><p class="en" lang="en">${echapper(a.titre_en)}</p></div>${ligne('precision', a.texte_fr, a.texte_en)}${ligne('reprise', a.reprise_fr, a.reprise_en)}</div>`;
 }

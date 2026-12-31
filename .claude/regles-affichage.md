@@ -58,6 +58,15 @@ Voisins : `.claude/regles-horaires.md` (le calcul derrière les heures),
   jamais « fermé » — une fermeture fausse est pire qu'un écran vide. Jamais
   de fermeture annoncée sur des données périmées ou une horloge de poste
   fantaisiste (la date elle-même n'est plus sûre).
+- **Journée sans aucun train** (déclarée en supervision, 31/12/2026,
+  `src/core/sans-exploitation.ts`, clé `params.jours_sans_exploitation`) : le
+  grand bandeau rouge REMPLACE le tableau (écran, grille, embed), profil sans
+  machine, pas de média, pas de prochaine arrivée ; le bandeau de messages
+  reste. Ordre : écran neutre et veille de nuit d'abord, hors saison ensuite,
+  puis ce bandeau. La VEILLE, après le dernier départ d'une gare, « Aucun
+  train demain » remplace « premier départ demain ». La reprise se lit dans
+  les grilles ; le lendemain sans grille, aucune date n'est écrite. Aucun
+  motif n'est jamais inventé. Les circulations de la journée ne bougent pas.
 - **Où est un train sur la grille du jour** (`positionsTrains`, rond ou flèche
   couleur rame, 05/11/2026) : à QUAI (arrivée ≤ maintenant < départ de la gare,
   retard compris) → le ROND, seul, SUR la ligne de la gare ; EN ROUTE (parti de
