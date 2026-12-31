@@ -6463,3 +6463,16 @@ body.en-apercu {
   font-size: 13px;
   font-weight: 400;
 }
+
+/* Le même réglage au guichet, dans Places : les trains s'effacent aussi. */
+#places-sans-train:not(:empty) {
+  padding: 10px 18px 0;
+}
+
+#places-sans-train .carte-sans-train {
+  margin: 10px 0 0;
+}
+
+#t-affluence.sans-train #liste-affluence {
+  opacity: 0.45;
+}

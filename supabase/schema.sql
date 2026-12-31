@@ -3239,6 +3239,23 @@ create trigger trg_params_bulletin
   for each row execute function private.bulletin_suit_sans_exploitation();
 -- <<< JOURNÉES SANS EXPLOITATION ------------------------------------------------
 
+-- >>> CAISSE SANS EXPLOITATION
+-- La caisse déclare une journée sans aucun train, en change le message et
+-- rétablit la circulation : la clé `jours_sans_exploitation`, et elle seule.
+-- Forme bornée par params_jours_sans_exploitation_forme ; le journal
+-- d'exploitation garde le compte qui a agi.
+drop policy if exists "roles: params sans exploitation caisse" on public.params;
+create policy "roles: params sans exploitation caisse" on public.params for all to authenticated
+  using (
+    cle = 'jours_sans_exploitation'
+    and (select private.a_le_role('caisse'))
+  )
+  with check (
+    cle = 'jours_sans_exploitation'
+    and (select private.a_le_role('caisse'))
+  );
+-- <<< CAISSE SANS EXPLOITATION
+
 -- >>> BULLETINS MANUELS ----------------------------------------------------------
 -- Bulletins faits À LA MAIN avant la mise en service de l'onglet (hiver
 -- 2026-2027, jusqu'au 20/12/2026) : le Word d'origine, rangé dans les mêmes

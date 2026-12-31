@@ -1390,6 +1390,20 @@ body.mode-sans-train .plein-ecran {
   color: var(--texte-sec);
 }
 
+/* Un message long (jusqu'à 180 caractères par langue) reste au-dessus du
+   bandeau de messages, même la veille au soir sous « Service terminé ». */
+.sans-train:has(.longue) {
+  gap: 2.8vh;
+}
+
+.sans-train > p.longue {
+  font-size: 3.6vh;
+}
+
+.sans-train > p.longue .en {
+  font-size: 2.7vh;
+}
+
 /* La veille au soir, le titre porte la date : plus long, donc plus petit. */
 .sans-train .avant + .bande h2 {
   font-size: 8.4vh;
@@ -1757,6 +1771,15 @@ body.mode-sans-train .plein-ecran {
     font-size: calc(3.1 * var(--u));
   }
 
+  .sans-train:has(.longue) {
+    gap: calc(2.8 * var(--u));
+  }
+  .sans-train > p.longue {
+    font-size: calc(3.6 * var(--u));
+  }
+  .sans-train > p.longue .en {
+    font-size: calc(2.7 * var(--u));
+  }
   .sans-train .avant + .bande h2 {
     font-size: calc(8.4 * var(--u));
   }
