@@ -38,8 +38,21 @@ import {
   serviceActif,
 } from '../core/horaires';
 import { construitCourse, prepareDepartSup, prochainNumeroHorsGrille } from '../core/train-sup';
-import { apercuSiteWeb, erreurPeriodes, periodesValides } from '../core/periodes-exploitation';
-import type { PeriodeExploitation } from '../core/types';
+import {
+  apercuSiteWeb,
+  dateReelle,
+  erreurPeriodes,
+  periodesValides,
+} from '../core/periodes-exploitation';
+import {
+  annonceSansTrain,
+  dateReprise,
+  jourEnLettres,
+  poseSansExploitation,
+  retireJours,
+  sansExploitationLe,
+} from '../core/sans-exploitation';
+import type { JourSansExploitation, PeriodeExploitation } from '../core/types';
 import type { FormeCourse } from '../core/train-sup';
 import type { RotationSup } from '../core/train-sup';
 import {
@@ -160,6 +173,7 @@ import {
   debordeBandeau,
   echapper,
   messageEnCours,
+  sansTrainHtml,
 } from './affichage-commun';
 import { creeSourceHeure } from './horloge-source';
 import { analyseLienAuth, texteFormulaireMotDePasse, verifieMotDePasse } from './lien-auth';
@@ -2168,6 +2182,158 @@ const rendBlocSection = (): void => {
 };
 
 // -------------------------------------------------------------------------
+// AUCUN TRAIN CE JOUR (31/12/2026) — déclaration posée dans les PARAMÈTRES,
+// par le brouillon et « Publier ». Les circulations de la journée ne sont pas
+// touchées : retirer la déclaration les rend telles quelles.
+// -------------------------------------------------------------------------
+
+/** Déclaration (base + brouillon) qui couvre la date affichée. */
+const sansTrainAffiche = (): JourSansExploitation | null =>
+  sansExploitationLe(params?.jours_sans_exploitation, dateSel);
+
+/** Pose une valeur sans jamais écraser le champ que l'agent est en train de remplir. */
+const poseValeur = (id: string, valeur: string): void => {
+  const champ = $(id) as HTMLInputElement;
+  if (champ !== document.activeElement) champ.value = valeur;
+};
+
+function rendBlocSansTrain(inerte: boolean): void {
+  const e = sansTrainAffiche();
+  $('t-circulations').classList.toggle('sans-train', e !== null);
+  $('bloc-sans-train').style.display = e ? 'flex' : 'none';
+  $('reglage-sans-train').className = `reglage${e ? ' actif' : ''}`;
+  const bouton = $('btn-sans-train') as HTMLButtonElement;
+  // Une date passée ne se ferme plus : aucun écran ne la montre.
+  bouton.disabled = inerte || e !== null || dateSel < dateISO(0);
+  bouton.textContent = e ? '● Aucun train ce jour' : 'Aucun train ce jour';
+  if (!e) return;
+
+  poseValeur('st-du', e.du);
+  poseValeur('st-au', e.au);
+  ($('st-du') as HTMLInputElement).max = dateSel;
+  ($('st-au') as HTMLInputElement).min = dateSel;
+  poseValeur('st-fr', e.fr);
+  poseValeur('st-en', e.en);
+  const motifs = params?.motifs ?? [];
+  $('st-motif').innerHTML =
+    '<option value="">Ne pas préciser</option>' +
+    motifs
+      .map(
+        (m) =>
+          `<option value="${echapper(m.fr)}"${m.fr === e.fr ? ' selected' : ''}>${echapper(m.fr)}</option>`,
+      )
+      .join('') +
+    (e.fr && !motifs.some((m) => m.fr === e.fr)
+      ? '<option value="autre" selected disabled>Texte libre</option>'
+      : '');
+  for (const id of ['st-du', 'st-au', 'st-motif', 'st-fr', 'st-en', 'btn-retablir-trains'])
+    ($(id) as HTMLInputElement).disabled = inerte;
+
+  const jours = Math.round((Date.parse(e.au) - Date.parse(e.du)) / 86_400_000) + 1;
+  $('st-duree').textContent = jours === 1 ? '1 journée' : `${jours} journées`;
+  const liste = params?.jours_sans_exploitation ?? [];
+  const reprise = dateReprise(liste, grilles, dateSel);
+  $('st-note').innerHTML =
+    (reprise
+      ? `<b>Reprise :</b> ${echapper(jourEnLettres(reprise).fr)}, d’après la grille.`
+      : '<b>Reprise inconnue :</b> aucune grille ne couvre le lendemain. Aucune date ne sera affichée.') +
+    ' La veille, après le dernier train, les gares et le site annoncent « Aucun train demain ».' +
+    ' Les trains de la journée sont conservés.';
+  const annonce = annonceSansTrain('jour', liste, grilles, dateSel, 'saint-gervais');
+  $('st-apercu').innerHTML = annonce ? sansTrainHtml(annonce) : '';
+}
+
+/** Met la liste en attente ; revenue à celle de la base, elle quitte le brouillon. */
+function poseListeSansTrain(liste: JourSansExploitation[], detail: string): void {
+  if (JSON.stringify(liste) === JSON.stringify(paramsBase?.jours_sans_exploitation ?? []))
+    delete brouillonParams.jours_sans_exploitation;
+  else brouillonParams.jours_sans_exploitation = liste;
+  rafraichitParamsEffectifs();
+  bumpEnAttente(`${detail} (en attente)`);
+  rendreCirculations();
+}
+
+function initSansTrain(): void {
+  const remplace = (champs: Partial<JourSansExploitation>, detail: string): void => {
+    const e = sansTrainAffiche();
+    if (!e || !params) return;
+    poseListeSansTrain(
+      poseSansExploitation(params.jours_sans_exploitation, e, { ...e, ...champs }),
+      detail,
+    );
+  };
+
+  $('btn-sans-train').addEventListener('click', () => {
+    if (!params || sansTrainAffiche() || !peutModifierCirculations()) return;
+    poseListeSansTrain(
+      poseSansExploitation(params.jours_sans_exploitation, null, {
+        du: dateSel,
+        au: dateSel,
+        fr: '',
+        en: '',
+      }),
+      `aucun train le ${jourEnLettres(dateSel).fr}`,
+    );
+    toast('Aucun train ce jour — en attente de publication');
+  });
+
+  $('btn-retablir-trains').addEventListener('click', () => {
+    const e = sansTrainAffiche();
+    if (!e || !params) return;
+    poseListeSansTrain(
+      retireJours(params.jours_sans_exploitation, e.du, e.au),
+      'circulation rétablie',
+    );
+    toast('Circulation rétablie — en attente de publication');
+  });
+
+  // La période garde toujours la journée affichée : sinon la fiche que l'agent
+  // remplit disparaîtrait sous ses doigts.
+  const changeDates = (): void => {
+    const du = ($('st-du') as HTMLInputElement).value;
+    const au = ($('st-au') as HTMLInputElement).value;
+    if (!dateReelle(du) || !dateReelle(au)) return; // saisie en cours
+    if (du > dateSel || au < dateSel) {
+      toast('La période doit contenir la journée affichée');
+      (document.activeElement as HTMLElement | null)?.blur();
+      rendreCirculations();
+      return;
+    }
+    remplace({ du, au }, `aucun train du ${du} au ${au}`);
+  };
+  $('st-du').addEventListener('change', changeDates);
+  $('st-au').addEventListener('change', changeDates);
+
+  $('st-motif').addEventListener('change', () => {
+    const fr = ($('st-motif') as HTMLSelectElement).value;
+    const en = params?.motifs.find((m) => m.fr === fr)?.en ?? '';
+    remplace({ fr, en }, 'motif de la journée sans train');
+  });
+
+  // Même règle que le message des gares fermées : enregistré à la frappe
+  // retombée, anglais proposé s'il est vide, et toujours modifiable. Un
+  // changement de date entre-temps abandonne la saisie : elle ne doit pas se
+  // poser sur une AUTRE journée.
+  let dateSaisie = '';
+  const poseTexte = antiRebond(() => {
+    if (dateSaisie !== dateSel) return;
+    const date = dateSel;
+    const fr = ($('st-fr') as HTMLInputElement).value.trim();
+    const en = ($('st-en') as HTMLInputElement).value.trim();
+    if (en || !fr) return remplace({ fr, en: fr ? en : '' }, 'texte de la journée sans train');
+    void provider.traduire(fr).then((t) => {
+      if (date === dateSel)
+        remplace({ fr, en: t ?? traductionLocale(fr) }, 'texte de la journée sans train');
+    });
+  });
+  for (const id of ['st-fr', 'st-en'])
+    $(id).addEventListener('input', () => {
+      dateSaisie = dateSel;
+      poseTexte();
+    });
+}
+
+// -------------------------------------------------------------------------
 // MACHINES DU JOUR (13/12/2026) — choix ORDONNÉ des machines qui roulent ;
 // les rames de TOUTE la journée se recalculent par la règle « première
 // revenue au Fayet » (src/core/machines-du-jour.ts). Le même contrôle vit
@@ -2508,6 +2674,8 @@ function rendreCirculations(): void {
   ($('btn-section') as HTMLButtonElement).disabled = horsSaison || lectureSeule;
   ($('msg-troncon-fr') as HTMLInputElement).disabled = horsSaison || lectureSeule;
   ($('msg-troncon-en') as HTMLInputElement).disabled = horsSaison || lectureSeule;
+
+  rendBlocSansTrain(horsSaison || lectureSeule);
 
   // Machines du jour : en tête de l'onglet, rendues sur la journée EN BASE
   // (pour dire « non publiées ») et sa vue effective (brouillon compris).
@@ -3396,6 +3564,8 @@ function initCirculations(): void {
   });
   $('btn-csv').addEventListener('click', exporteCsv);
 
+  initSansTrain();
+
   const poseSection = (section: SectionJour, detail: string): void => {
     brouillonSection.set(dateSel, section);
     rafraichitJourEffectif();
@@ -4100,6 +4270,13 @@ function rendreAffluence(): void {
       gares.map((g) => `<option value="${echapper(g.id)}">${echapper(g.nom)}</option>`).join('');
   }
   selecteur.value = gare ?? TOUTES_LES_GARES;
+
+  // Le guichet lit la journée PUBLIÉE : un brouillon ne ferme pas la vente.
+  if (sansExploitationLe(paramsBase?.jours_sans_exploitation, dateSel)) {
+    bandeau.textContent =
+      'Aucun train ne circule ce jour : les gares et le site l’annoncent à la place des horaires.';
+    bandeau.hidden = false;
+  }
 
   const liste = $('liste-affluence');
   const pose = (html: string): void => {
@@ -6260,7 +6437,7 @@ async function publieLeBrouillon(): Promise<boolean> {
       await provider.saveParams(brouillonParams);
       brouillonParams = {};
     } catch (erreur) {
-      echoue('météo/vitesse', erreur);
+      echoue('météo, vitesse ou journée sans train', erreur);
     }
   }
 

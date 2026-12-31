@@ -1429,3 +1429,63 @@ body.mode-horloge .badge-cache {
     top: calc(29.5 * var(--u));
   }
 }
+
+/* ============ JOURNÉE SANS AUCUN TRAIN (31/12/2026) ============ */
+/* Le bandeau de l'écran de gare, à la place des deux tableaux. */
+.zone-sans-train {
+  display: none;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  margin: 0 -1.6vw; /* bandeau d'un bord à l'autre, comme en gare */
+}
+
+body.mode-sans-train .zone-sans-train {
+  display: flex;
+}
+
+body.mode-sans-train .sens,
+body.mode-sans-train .legende,
+body.mode-sans-train .bandeau-section,
+body.mode-neutre .zone-sans-train,
+body.mode-fermee .zone-sans-train {
+  display: none;
+}
+
+.sans-train {
+  display: flex;
+  flex-direction: column;
+  gap: min(4.4vh, 5vw);
+}
+
+.sans-train .bande {
+  background: var(--rouge);
+  color: #fff;
+  padding: min(5.4vh, 6vw) 1.6vw min(5vh, 5.6vw);
+}
+
+.sans-train h2 {
+  font-family: 'Amaranth', sans-serif;
+  font-size: min(14.5vh, 8.6vw);
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.sans-train .bande .en {
+  margin-top: 0.2em;
+  font-size: min(6vh, 4.6vw);
+}
+
+.sans-train > p {
+  padding: 0 1.6vw;
+  font-size: min(4.4vh, 3.8vw);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.sans-train > p .en {
+  display: block;
+  font-size: 0.72em;
+  font-weight: 400;
+  color: var(--texte-sec);
+}

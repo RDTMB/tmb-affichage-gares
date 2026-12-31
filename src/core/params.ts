@@ -20,6 +20,7 @@
 // constat d'audit et n'est volontairement pas traité ici.
 import { A_QUAI_ORIGINE_DEFAUT_S } from './horaires';
 import { periodesValides } from './periodes-exploitation';
+import { sansExploitationValides } from './sans-exploitation';
 import { VITESSE_TICKER_DEFAUT, vitesseTickerValide } from './ticker';
 import { LIEUX_METEO } from './types';
 import type { Ciel, Machine, MeteoSommet, Motif, Params, VeilleNuit } from './types';
@@ -56,6 +57,7 @@ export const PARAMS_DEFAUT: Params = {
   a_quai_origine_s: A_QUAI_ORIGINE_DEFAUT_S,
   vitesse_ticker_px_s: VITESSE_TICKER_DEFAUT,
   periodes_exploitation: [],
+  jours_sans_exploitation: [],
   machines: [],
   motifs: [],
   ciels: [],
@@ -250,6 +252,17 @@ export function paramsAvecCorrections(brut: unknown): {
   // le tri ne change rien à ce que l'exploitant a déclaré. Seule la liste
   // rejetée (devenue vide) se signale.
   if (
+    Array.isArray(o.jours_sans_exploitation) &&
+    o.jours_sans_exploitation.length > 0 &&
+    params.jours_sans_exploitation.length === 0
+  ) {
+    corriges.push({
+      cle: 'jours_sans_exploitation',
+      recu: lisible(o.jours_sans_exploitation),
+      retenu: 'aucune journée (liste rejetée)',
+    });
+  }
+  if (
     o.periodes_exploitation !== undefined &&
     params.periodes_exploitation.length === 0 &&
     !(Array.isArray(o.periodes_exploitation) && o.periodes_exploitation.length === 0)
@@ -307,6 +320,7 @@ export function paramsValides(brut: unknown): Params {
     // Liste corrompue → liste VIDE : sans période déclarée, le site se
     // comporte comme avant que la déclaration existe. Triée ici, une fois.
     periodes_exploitation: periodesValides(o.periodes_exploitation),
+    jours_sans_exploitation: sansExploitationValides(o.jours_sans_exploitation),
     machines: tableau<Machine>(o.machines),
     motifs: tableau<Motif>(o.motifs),
     ciels: tableau<Ciel>(o.ciels),

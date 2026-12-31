@@ -123,6 +123,28 @@ describe('Bulletin du samedi 12/12/2026, machines [Jeanne, Anne]', () => {
   });
 });
 
+describe('Journée déclarée sans aucun train', () => {
+  it('B le dit, et rien n’est listé en C, D et F', () => {
+    const b = composerBulletin({
+      date: '2026-12-12',
+      grille: GRILLE,
+      jour: publiee('2026-12-12', ['Jeanne', 'Anne']),
+      sansTrain: true,
+      suivants: [],
+      affluence: [],
+      machines: MACHINES,
+      affectations: [],
+      roulements: ROULEMENTS_INITIAUX,
+      saisie: saisieVide('2026-12-12'),
+      veille: null,
+    });
+    expect(b.b).toContain('Aucun train ne circule ce jour.');
+    expect(b.c).toEqual([]);
+    expect(b.f).toEqual([]);
+    expect(b.d.map((l) => l.texte).join(' ')).not.toMatch(/sur T\d/);
+  });
+});
+
 describe('Rubrique C : les machines du jour PUBLIÉES font foi', () => {
   it('même quand une rame a été retouchée à la main après le calcul', () => {
     const jour = publiee('2026-12-13', ['Jeanne', 'Anne']);
