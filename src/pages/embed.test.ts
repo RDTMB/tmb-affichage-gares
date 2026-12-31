@@ -701,3 +701,47 @@ describe('messages — bloc statique, mêmes règles de ciblage que les écrans'
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
   });
 });
+
+// ---------------------------------------------------------------------------
+// Journée sans aucun train, déclarée en supervision (31/12/2026)
+// ---------------------------------------------------------------------------
+
+describe('Journée sans aucun train', () => {
+  const avec = (du: string): Partial<EntreeRendu> => ({
+    grilles: ETE,
+    grilleDemain: GRAND,
+    gareUrl: 'saint-gervais',
+    ongletDemande: 'saint-gervais',
+    params: {
+      machines: [],
+      jours_sans_exploitation: [{ du, au: du, fr: '<b>Essai</b>', en: '' }],
+    } as unknown as EntreeRendu['params'],
+  });
+  const jour = (): Jour => generationJour(GRAND, '2026-07-15');
+
+  it('le bandeau remplace onglets et horaires, texte échappé', () => {
+    const { html } = rendJournee(ETE, jour(), avec('2026-07-15'));
+    expect(html).toContain('Aucun train aujourd’hui');
+    expect(html).toContain('Reprise jeudi 16 juillet');
+    expect(html).not.toContain('role="tab"');
+    expect(html).not.toContain('<b>Essai</b>');
+  });
+
+  it('la vue « grille du jour » aussi', () => {
+    const { html } = rendJournee(ETE, jour(), { ...avec('2026-07-15'), vue: 'jour' });
+    expect(html).toContain('Aucun train aujourd’hui');
+    expect(html).not.toContain('<table');
+  });
+
+  it('la veille : horaires normaux, puis jamais « premier départ demain »', () => {
+    const matin = rendJournee(ETE, jour(), avec('2026-07-16')).html;
+    expect(matin).not.toContain('class="sans-train"');
+    const soir = rendJournee(ETE, jour(), { ...avec('2026-07-16'), maintenant_s: h('23:30') }).html;
+    expect(soir).toContain('Aucun train demain, jeudi 16 juillet');
+    expect(soir).not.toContain('Premier départ demain');
+  });
+
+  it('un autre jour déclaré ne change rien', () => {
+    expect(rendJournee(ETE, jour(), avec('2026-08-01')).html).not.toContain('class="sans-train"');
+  });
+});

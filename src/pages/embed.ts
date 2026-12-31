@@ -42,6 +42,7 @@ import {
   DELAI_PREMIERE_SYNCHRO_MS,
   dureeCacheMinutes,
 } from './affichage-commun';
+import { sansExploitationLe } from '../core/sans-exploitation';
 import {
   DUREE_RAISON_MS,
   etatApresClic,
@@ -173,7 +174,8 @@ function rendre(): void {
     seuilBadgeMs: SEUIL_BADGE_MS,
     dureeCacheMs: dureeCacheMs(),
     heureSync: sync?.heureSync() ?? null,
-    jour,
+    // Journée sans train : aucun horaire montré, donc rien de « théorique ».
+    jour: jour && sansExploitationLe(params?.jours_sans_exploitation, jour.date) ? null : jour,
     veille: etat !== 'horaires',
   });
 
@@ -190,6 +192,7 @@ function rendre(): void {
     etat,
     grille,
     grilleDemain,
+    grilles,
     jour,
     params,
     messages,

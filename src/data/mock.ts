@@ -235,6 +235,7 @@ const PARAMS_DEMO: Params = {
     { du: '2026-06-13', au: '2026-09-27' },
     { du: '2026-12-12', au: '2027-03-29' },
   ],
+  jours_sans_exploitation: [],
   machines: [
     { nom: 'Marie', couleur: '#2E74B5', en_service: true },
     { nom: 'Anne', couleur: '#7FA51E', en_service: true },

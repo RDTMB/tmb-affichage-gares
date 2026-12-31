@@ -1005,3 +1005,43 @@ table.grille td .train-fleche {
   color: var(--supprime);
   text-decoration: line-through;
 }
+
+/* ---- Journée sans aucun train (31/12/2026) ------------------------------ */
+/* Le bandeau de l'écran de gare, à la taille d'une page web. */
+.sans-train {
+  margin: 10px 0 0;
+}
+
+.sans-train .bande {
+  padding: 18px 16px;
+  background: var(--tmb-rouge-fonce);
+  color: #fff;
+}
+
+.sans-train h2 {
+  margin: 0;
+  font-family: var(--police-titres);
+  font-size: clamp(1.5rem, 7vw, 2.4rem);
+  line-height: 1.1;
+  color: #fff;
+}
+
+.sans-train .bande .en {
+  margin: 4px 0 0;
+  font-size: 1.1rem;
+  color: #fff;
+}
+
+.sans-train > p {
+  margin: 12px 0 0;
+  font-weight: 700;
+}
+
+.sans-train > p .en {
+  display: block;
+  font-weight: 400;
+}
+
+.avant-sans-train {
+  margin: 10px 0 0;
+}

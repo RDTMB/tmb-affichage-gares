@@ -1337,6 +1337,68 @@ body.mode-horloge .badge-cache {
 }
 
 /* ============ FORMATS ÉTROITS (rapport largeur/hauteur ≤ 4:3) ============ */
+/* ============ JOURNÉE SANS AUCUN TRAIN (31/12/2026) ============ */
+/* Le grand bandeau remplace le tableau, titre et en-têtes compris. Rouge :
+   c'est l'alerte de la charte. Bords calés sur les 1,8 vw de l'écran. */
+body.mode-sans-train .titre-tableau,
+body.mode-sans-train .entetes {
+  display: none;
+}
+
+body.mode-sans-train .plein-ecran {
+  padding: 0;
+  align-items: stretch;
+  text-align: left;
+}
+
+.sans-train {
+  display: flex;
+  flex-direction: column;
+  gap: 4.4vh;
+}
+
+.sans-train .bande {
+  background: var(--rouge);
+  color: #fff;
+  padding: 5.4vh 1.8vw 5vh;
+}
+
+.sans-train h2 {
+  font-size: 14.5vh;
+  line-height: 1.05;
+}
+
+.sans-train .bande .en {
+  margin-top: 1.4vh;
+  font-size: 6vh;
+  line-height: 1.2;
+  color: #fff;
+}
+
+.sans-train > p {
+  padding: 0 1.8vw;
+  font-size: 4.4vh;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #fff;
+}
+
+.sans-train > p .en {
+  display: block;
+  font-size: 3.1vh;
+  font-weight: 400;
+  color: var(--texte-sec);
+}
+
+/* La veille au soir, le titre porte la date : plus long, donc plus petit. */
+.sans-train .avant + .bande h2 {
+  font-size: 8.4vh;
+}
+
+.sans-train .avant + .bande .en {
+  font-size: 4.4vh;
+}
+
 /* La feuille dimensionne les TEXTES en vh et les COLONNES en vw : elle
    suppose donc un rapport largeur/hauteur, celui de la maquette (16:9). Mesuré
    au navigateur le 06/09/2026 (getBoundingClientRect, hauteur 1080, largeur
@@ -1668,5 +1730,38 @@ body.mode-horloge .badge-cache {
   }
   .r-statut span {
     white-space: normal;
+  }
+
+  .sans-train {
+    gap: calc(4.4 * var(--u));
+  }
+
+  .sans-train .bande {
+    padding: calc(5.4 * var(--u)) 1.8vw calc(5 * var(--u));
+  }
+
+  .sans-train h2 {
+    font-size: calc(14.5 * var(--u));
+  }
+
+  .sans-train .bande .en {
+    margin-top: calc(1.4 * var(--u));
+    font-size: calc(6 * var(--u));
+  }
+
+  .sans-train > p {
+    font-size: calc(4.4 * var(--u));
+  }
+
+  .sans-train > p .en {
+    font-size: calc(3.1 * var(--u));
+  }
+
+  .sans-train .avant + .bande h2 {
+    font-size: calc(8.4 * var(--u));
+  }
+
+  .sans-train .avant + .bande .en {
+    font-size: calc(4.4 * var(--u));
   }
 }

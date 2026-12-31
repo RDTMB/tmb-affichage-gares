@@ -665,6 +665,8 @@ export interface EntreesBulletin {
   grille: Grille | null;
   /** Journée PUBLIÉE (lue en base) ; null si elle n'existe pas. */
   jour: Jour | null;
+  /** Journée déclarée SANS AUCUN TRAIN (publiée) : B le dit, C, D et F n'ont rien à lister. */
+  sansTrain?: boolean;
   /** Journées enregistrées qui suivent (date de fin d'une fermeture). */
   suivants: readonly Jour[];
   affluence: readonly Affluence[];
@@ -770,7 +772,7 @@ export function jourDuBulletin(publie: Jour | null, enAttente: Jour | null): Jou
 
 /** Le bulletin complet d'une date : déduit + saisi. PUR. */
 export function composerBulletin(e: EntreesBulletin): BulletinCompose {
-  const trains = e.grille && e.jour ? trainsBulletin(e.grille, e.jour) : [];
+  const trains = e.grille && e.jour && !e.sansTrain ? trainsBulletin(e.grille, e.jour) : [];
   const service =
     e.saisie.service ?? serviceProbable(e.grille?.libelle ?? null, e.veille?.service ?? null);
 
@@ -792,7 +794,12 @@ export function composerBulletin(e: EntreesBulletin): BulletinCompose {
   >;
   for (const l of LIGNES_EQUIPAGE) equipageEffectif[l] ??= planning[l];
 
-  const bGenere = e.grille && e.jour ? texteB(e.grille, e.jour, e.suivants) : [];
+  const bGenere =
+    e.grille && e.sansTrain
+      ? [e.grille.libelle, 'Aucun train ne circule ce jour.']
+      : e.grille && e.jour
+        ? texteB(e.grille, e.jour, e.suivants)
+        : [];
   const b =
     e.saisie.texte_b !== null && e.saisie.texte_b.trim() !== ''
       ? e.saisie.texte_b
@@ -823,24 +830,26 @@ export function composerBulletin(e: EntreesBulletin): BulletinCompose {
     ]),
   ) as Record<EquipeConsigne, Consigne[]>;
 
-  const f = lignesF(trains, e.jour?.circulations ?? [], e.affluence).map((l) => {
-    const note = (e.saisie.notes_trains[String(l.numero)] ?? '').trim();
-    const gareChoisie = gareChoisieF(e.saisie.notes_trains, l.numero);
-    return {
-      ...l,
-      gare: gareChoisie ? NOM_GARE_BULLETIN[gareChoisie] : l.gare,
-      gareChoisie,
-      note,
-      texte: [l.automatique, note].filter((x) => x !== '').join(' — '),
-    };
-  });
+  const f = lignesF(trains, e.sansTrain ? [] : (e.jour?.circulations ?? []), e.affluence).map(
+    (l) => {
+      const note = (e.saisie.notes_trains[String(l.numero)] ?? '').trim();
+      const gareChoisie = gareChoisieF(e.saisie.notes_trains, l.numero);
+      return {
+        ...l,
+        gare: gareChoisie ? NOM_GARE_BULLETIN[gareChoisie] : l.gare,
+        gareChoisie,
+        note,
+        texte: [l.automatique, note].filter((x) => x !== '').join(' — '),
+      };
+    },
+  );
 
   return {
     service,
     equipage,
     bGenere,
     b,
-    c: machinesAuRoulement(trains, e.machines, e.jour?.machines ?? null),
+    c: machinesAuRoulement(trains, e.machines, e.sansTrain ? null : (e.jour?.machines ?? null)),
     d,
     consignes,
     consignesReprises: !saisies && e.veille !== null,

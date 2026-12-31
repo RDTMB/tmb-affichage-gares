@@ -34,6 +34,7 @@ import {
   trainsDuJour,
   type VueJournee,
 } from '../core/horaires';
+import { annonceSansTrain } from '../core/sans-exploitation';
 import { MESSAGE_NEUTRE, messageSansHoraires } from '../core/periodes-exploitation';
 import { saisonDepuisPeriodes } from '../core/saison';
 import { garesSautees } from '../core/train-sup';
@@ -58,6 +59,7 @@ import {
   MOT_ARRIVEE,
   neContinuePas,
   styleRame,
+  sansTrainHtml,
 } from './affichage-commun';
 import { RAME_INCONNUE, tableHtml, titresDesSens } from './grille-tableau';
 
@@ -350,6 +352,8 @@ export interface EntreeRendu {
   grille: Grille | null;
   /** Grille du lendemain, pour « premier départ demain ». */
   grilleDemain: Grille | null;
+  /** Toutes les grilles : la date de reprise après une journée sans train s'y lit. */
+  grilles?: Grille[];
   jour: Jour | null;
   params: Params | null;
   messages: readonly Message[];
@@ -670,6 +674,17 @@ function departsHtml(
     // Plus aucun départ ici aujourd'hui : la même décision que l'écran de gare
     // (`finDeService`), avec le premier départ du lendemain quand une grille
     // le couvre.
+    // La veille d'une journée sans train : jamais « premier départ demain ».
+    const demainSansTrain = annonceSansTrain(
+      'veille',
+      e.params?.jours_sans_exploitation,
+      e.grilles ?? [],
+      jour.date,
+      gare,
+    );
+    if (demainSansTrain) {
+      return `<p class="titre avant-sans-train">${bilingue(MOTS_EMBED.serviceTermine, 'Service ended')}</p>${sansTrainHtml(demainSansTrain)}`;
+    }
     const fin = finDeService(grille, jour, gare, e.maintenant_s, e.grilleDemain);
     const demain =
       fin && fin.premierDepart_s !== null
@@ -777,6 +792,16 @@ export function rendEmbed(e: EntreeRendu): string {
   const grille = e.grille;
   const jour = e.jour;
   const nomGare = (id: GareId): string => grille.gares.find((g) => g.id === id)?.nom ?? id;
+  // Journée sans aucun train, déclarée en supervision : ni onglets ni horaires.
+  const sansTrain = annonceSansTrain(
+    'jour',
+    e.params?.jours_sans_exploitation,
+    e.grilles ?? [],
+    jour.date,
+    e.gareUrl,
+  );
+  if (sansTrain) return `${entete}${badge}${messagesHtml(e)}${sansTrainHtml(sansTrain)}`;
+
   const onglets = ongletsGares(grille, jour, e.maintenant_s);
   const retenu = ongletRetenu(onglets, e.ongletDemande);
 

@@ -1456,13 +1456,17 @@ export function finDeService(
 
   if (grilleDemain === null) return { premierDepart_s: null };
   const demain = jourDemain ?? generationJour(grilleDemain, dateSuivante(jour.date));
+  return { premierDepart_s: premierDepart(grilleDemain, demain, gare) };
+}
 
+/** Premier départ d'une journée à cette gare, trains supprimés écartés ; null s'il n'y en a pas. */
+export function premierDepart(grille: Grille, jour: Jour, gare: GareId): number | null {
   let premier: number | null = null;
-  for (const passage of passagesPourGare(grilleDemain, demain, gare)) {
+  for (const passage of passagesPourGare(grille, jour, gare)) {
     if (passage.statut === 'supprime' || passage.depart_s === null) continue;
     if (premier === null || passage.depart_s < premier) premier = passage.depart_s;
   }
-  return { premierDepart_s: premier };
+  return premier;
 }
 
 /**
