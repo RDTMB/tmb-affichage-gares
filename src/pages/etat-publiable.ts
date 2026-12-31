@@ -14,6 +14,7 @@ import type {
   Circulation,
   EcranInfo,
   Jour,
+  JourSansExploitation,
   Machine,
   Media,
   Message,
@@ -191,6 +192,12 @@ export function instantanePubliable(e: EntreesPubliables): Instantane {
     // accompagne la température, pas une décision d'exploitation. La compter
     // ferait annoncer « 2 modifications » pour un simple changement de
     // température, et « 1 » après un retour à la valeur d'origine.
+    // Une clé pour TOUTES les journées sans train : allonger une fermeture d'un
+    // jour est UNE modification.
+    pose(
+      'params|jours_sans_exploitation',
+      e.params.jours_sans_exploitation.map(phraseSansTrain).join(', '),
+    );
     pose('params|vitesse_ticker_px_s', e.params.vitesse_ticker_px_s);
     pose('params|duree_horaires_s', e.params.duree_horaires_s);
     pose('params|mode_medias', e.params.mode_medias);
@@ -319,6 +326,14 @@ function nomBascule(v: string): string {
   return v.split(' ')[1] === 'col-de-voza' ? 'Col de Voza' : 'Bellevue';
 }
 
+/** « 01/01/2027 » ou « 01/01/2027 au 03/01/2027 », avec le texte affiché s'il y en a un. */
+function phraseSansTrain(e: JourSansExploitation): string {
+  const court = (d: string): string => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+  const dates = e.du === e.au ? court(e.du) : `${court(e.du)} au ${court(e.au)}`;
+  const texte = [e.fr, e.en].filter(Boolean).join(' / ');
+  return texte ? `${dates} (${texte})` : dates;
+}
+
 /** « oui » → true, tout le reste → false (valeurs normalisées). */
 function vrai(v: string): boolean {
   return v === 'oui';
@@ -436,6 +451,8 @@ export function phraseEcart(e: Ecart): string {
     if (a === 'meteo') {
       return b === 't' ? `météo sommet ${vers} °C` : `météo sommet — ciel ${vers}`;
     }
+    if (a === 'jours_sans_exploitation')
+      return vers ? `aucun train : ${vers}` : 'journées sans train retirées';
     if (a === 'veille') return `veille de nuit ${b} ${vers}`;
     return `${a.replace(/_/g, ' ')} ${vers}`;
   }

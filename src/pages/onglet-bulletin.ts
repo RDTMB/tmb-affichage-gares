@@ -71,6 +71,7 @@ import type { DataProvider } from '../data/provider';
 import { contenuSigne } from '../core/bulletin-feuille';
 import { memorisePhrase } from '../core/bulletin-phrases';
 import { basculeRouge, segmentsRouge } from '../core/bulletin-texte-rouge';
+import { sansExploitationLe } from '../core/sans-exploitation';
 import { echapper } from './affichage-commun';
 import { initEditeurFeuille, type Editeur } from './bulletin-editeur';
 import type { EditionFeuille } from '../core/bulletin-feuille';
@@ -172,6 +173,8 @@ export async function lectureBulletin(
   jour: Jour;
   affluence: Affluence[];
   machines: Machine[];
+  /** Journée déclarée sans aucun train (publiée). */
+  sansTrain: boolean;
   affectations: AffectationPlanning[];
   /** Planning de la VEILLE : le bulletin de J se signe à J-1 (visa attendu). */
   affectationsVeille: AffectationPlanning[];
@@ -212,6 +215,7 @@ export async function lectureBulletin(
     jour: j,
     affluence: aff,
     machines: par.machines,
+    sansTrain: sansExploitationLe(par.jours_sans_exploitation, date) !== null,
     affectations: affs.filter((a) => a.date === date),
     affectationsVeille: affs.filter((a) => a.date !== date),
     roulements: roul,
@@ -231,6 +235,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
   let suivants: Jour[] = [];
   let affluence: Affluence[] = [];
   let machines: Machine[] = [];
+  let sansTrain = false;
   let affectations: AffectationPlanning[] = [];
   let affectationsVeille: AffectationPlanning[] = [];
   let roulements: Roulement[] = [];
@@ -343,6 +348,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
         : j;
     affluence = lu.affluence;
     machines = lu.machines;
+    sansTrain = lu.sansTrain;
     affectations = lu.affectations;
     affectationsVeille = lu.affectationsVeille;
     roulements = lu.roulements;
@@ -452,6 +458,7 @@ export function initOngletBulletin(ctx: ContexteBulletin): OngletBulletin {
       date,
       grille,
       jour: calcul,
+      sansTrain,
       suivants,
       affluence,
       machines,

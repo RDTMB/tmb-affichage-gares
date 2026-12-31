@@ -30,6 +30,7 @@ function params(t: number, extra: Partial<Params> = {}): Params {
     vitesse_ticker_px_s: 90,
     a_quai_origine_s: 300,
     periodes_exploitation: [],
+    jours_sans_exploitation: [],
     machines: [{ nom: 'Marie', couleur: '#2E74B5', en_service: true }],
     motifs: [{ fr: 'Météo', en: 'Weather' }],
     ciels: [],
@@ -50,6 +51,20 @@ function entrees(p: Params, jour: Jour, messages: Message[] = [], ecrans: EcranI
     modeles: [],
   };
 }
+
+describe('Journée sans aucun train', () => {
+  const jour = generationJour(GRAND, DATE);
+  const etat = (jours_sans_exploitation: Params['jours_sans_exploitation']) =>
+    instantanePubliable(entrees(params(8, { jours_sans_exploitation }), jour));
+
+  it('déclarer compte UNE modification, revenir en arrière la retire', () => {
+    const declaree = etat([{ du: DATE, au: DATE, fr: '', en: '' }]);
+    expect(ecarts(etat([]), declaree)).toHaveLength(1);
+    expect(resumeEcarts(ecarts(etat([]), declaree))).toContain('aucun train');
+    expect(ecarts(declaree, declaree)).toHaveLength(0);
+    expect(resumeEcarts(ecarts(declaree, etat([])))).toContain('journées sans train retirées');
+  });
+});
 
 describe('Normalisation : aucune différence cosmétique ne compte', () => {
   it('les nombres sont comparés en VALEUR', () => {

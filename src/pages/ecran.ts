@@ -42,6 +42,7 @@ import {
   trainsDuJour,
   vueJournee,
 } from '../core/horaires';
+import { annonceSansTrain } from '../core/sans-exploitation';
 import type { FermetureGare } from '../core/horaires';
 import { vitesseTickerEffective } from '../core/ticker';
 import { paramsValides } from '../core/params';
@@ -82,6 +83,7 @@ import {
   meteoHtml,
   MOT_ARRIVEE,
   neContinuePas,
+  sansTrainHtml,
 } from './affichage-commun';
 import { poseFavicon } from './favicon';
 import { poseMarquePreversion, titrePage } from './preversion';
@@ -540,13 +542,13 @@ let dernierProfil = '';
  * est arrondie au demi-point — 28 réécritures en 60 s mesurées avec trois
  * machines en route, pour une boucle qui tourne à la seconde.
  */
-function rendsProfil(gare: GareId, maintenant_s: number): void {
+function rendsProfil(gare: GareId, maintenant_s: number, sansTrain: boolean): void {
   if (!grille || !jour) return;
   const html = profilSvg({
     gares: grille.gares,
     sommet: sommetDeLaGrille(grille, jour.date),
     ici: gare,
-    positions: machinesSurLaLigne(grille, jour, maintenant_s),
+    positions: sansTrain ? [] : machinesSurLaLigne(grille, jour, maintenant_s),
     machines: params?.machines ?? [],
   });
   if (html === dernierProfil) return;
@@ -785,12 +787,21 @@ function rendre(gare: GareId): void {
   // vit dans badgeFraicheur(), PURE et testée, partagée avec la grille.
   // Hors saison, la veille est PERMANENTE : la plage de nuit est sans objet.
   const veille = fermee || estEnVeille(maintenant);
+  // JOURNÉE SANS AUCUN TRAIN, déclarée en supervision (31/12/2026) : le grand
+  // bandeau remplace le tableau. La veille de nuit et l'écran neutre gardent
+  // la priorité ; hors saison, c'est le message de saison qui parle.
+  const declarees = params?.jours_sans_exploitation;
+  const sansTrain =
+    vue === 'horaires' && jour
+      ? annonceSansTrain('jour', declarees, grilles, jour.date, gare)
+      : null;
   const badge = badgeFraicheur({
     ageMs: age,
     seuilBadgeMs: SEUIL_BADGE_MS,
     dureeCacheMs: dureeCacheMs(),
     heureSync: sync?.heureSync() ?? null,
-    jour,
+    // Journée sans train : aucun horaire à l'écran, donc rien de « théorique ».
+    jour: sansTrain ? null : jour,
     veille,
   });
   document.body.classList.toggle('mode-degrade', badge.visible);
@@ -825,7 +836,16 @@ function rendre(gare: GareId): void {
   // Garde de TYPAGE seulement : `vue === 'horaires'` garantit les deux.
   if (!grille || !jour) return;
 
-  rendsProfil(gare, maintenant);
+  rendsProfil(gare, maintenant, sansTrain !== null);
+
+  if (sansTrain) {
+    document.body.classList.add('mode-sans-train');
+    afficheEtatSpecial(sansTrainHtml(sansTrain));
+    arreteCycleMedias();
+    $('arrivee').style.display = 'none';
+    majTicker(messagesVisibles(messages, gare, [], heure.maintenantMs()), vitesseBandeau());
+    return;
+  }
 
   // Le moteur horaires ignore le remplissage : la jointure (date, numéro) se
   // fait ici, sur ce qu'il vient de calculer.
@@ -842,7 +862,20 @@ function rendre(gare: GareId): void {
     ? fermetureGare(jour, gare, nomGare, sommetDeLaGrille(grille, jour.date))
     : null;
   const fin = tronconFerme ? null : finDeService(grille, jour, gare, maintenant, grilleDemain);
-  if (fermeture) afficheEtatSpecial(htmlTronconFerme(fermeture));
+  // La VEILLE d'une journée sans train : après le dernier départ, « premier
+  // départ demain » serait faux. Une gare FERMÉE garde son propre message.
+  const demainSansTrain = fin
+    ? annonceSansTrain('veille', declarees, grilles, jour.date, gare)
+    : null;
+  document.body.classList.toggle('mode-sans-train', demainSansTrain !== null);
+  if (demainSansTrain)
+    afficheEtatSpecial(
+      sansTrainHtml(
+        demainSansTrain,
+        '<p class="avant">Service terminé<span class="en" lang="en">Service ended</span></p>',
+      ),
+    );
+  else if (fermeture) afficheEtatSpecial(htmlTronconFerme(fermeture));
   else if (fin) afficheEtatSpecial(htmlFinDeService(fin));
   else {
     const trains = trainsParNumero();
@@ -858,8 +891,8 @@ function rendre(gare: GareId): void {
   // promettrait un train là où il n'en viendra aucun tant que la section
   // reste restreinte. C'est la même faute que « service terminé ».
   const bandeauArrivee = $('arrivee');
-  bandeauArrivee.style.display = fermeture ? 'none' : '';
-  if (!fermeture) rendsArrivee(gare, maintenant);
+  bandeauArrivee.style.display = fermeture || demainSansTrain ? 'none' : '';
+  if (!fermeture && !demainSansTrain) rendsArrivee(gare, maintenant);
   majTicker(messagesVisibles(messages, gare, passages, heure.maintenantMs()), vitesseBandeau());
 }
 
