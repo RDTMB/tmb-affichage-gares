@@ -120,7 +120,7 @@ ORDRE APPARIÉ montée puis descente de la même rotation (rame choisie sur la
 montée seulement, héritée par la descente ; libellés TRAIN X), colonne
 Terminus par train (montées non express : Nid d'Aigle/Bellevue, descente
 appariée « Départ de Bellevue »), facultatif Activé/Non activé, statuts,
-retard ±5, motif, badges, confirmation suppression, export CSV. Onglet
+retard à la minute, motif, badges, confirmation suppression, export CSV. Onglet
 Messages : liste avec bouton Modifier (édition en place) + formulaire avec
 traduction EN automatique à la saisie (Edge Function DeepL + dictionnaire
 de repli, docs/02 §5) et cible toutes/gares/train, priorité, expiration.
