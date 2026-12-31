@@ -235,6 +235,10 @@ import {
   messageAucunDepart,
   BANDEAU_JOURNEE_A_OUVRIR_CAISSE,
   encoreModifiable,
+  RETARD_MAX,
+  RETARD_MIN,
+  refusRetard,
+  retardAjuste,
   refusPerturbation,
   saisieAffluence,
   type ControleLibelle,
@@ -2034,7 +2038,7 @@ function ligneCirculation(
         <button class="${c.statut === 'supprime' ? 'on-supp' : ''}" data-action="statut-supprime" data-numero="${n}"${verrou}>Supprimé</button>
       </span>${
         c.statut === 'retard'
-          ? `<span class="retard-ctrl"><button data-action="retard-moins" data-numero="${n}"${verrou}>−</button><span class="val">+${c.retard_min} min</span><button data-action="retard-plus" data-numero="${n}"${verrou}>+</button></span>`
+          ? `<span class="retard-ctrl"><button data-action="retard-moins" data-numero="${n}"${verrou}>−</button><label class="val">+<input type="number" min="${RETARD_MIN}" max="${RETARD_MAX}" inputmode="numeric" data-action="retard-saisi" data-numero="${n}" value="${c.retard_min}" aria-label="Retard en minutes"${verrou} /> min</label><button data-action="retard-plus" data-numero="${n}"${verrou}>+</button></span>`
           : ''
       }`;
 
@@ -2753,6 +2757,9 @@ function stageCirculationEtRafraichit(c: Circulation, detail: string): void {
   bumpEnAttente(detail);
   rendreCirculations();
 }
+
+/** Retard posé au premier clic sur « Retard », à ajuster ensuite (minutes). */
+const RETARD_PROPOSE = 5;
 
 /** Le graphique de la journée ; branché par `initCirculations()`. */
 let rendreGraphique: () => void = () => {};
@@ -3804,7 +3811,7 @@ Il disparaîtra des écrans à la publication. Les trains de la grille, eux, ne 
         }
       }
       c.statut = statut;
-      if (statut === 'retard' && c.retard_min < 5) c.retard_min = 5;
+      if (statut === 'retard' && c.retard_min < RETARD_MIN) c.retard_min = RETARD_PROPOSE;
       if (statut !== 'retard') c.retard_min = 0;
       stageCirculationEtRafraichit(c, `statut TRAIN ${numero} → ${statut}`);
       if (statut === 'supprime' && c.sens === 'montee') proposeSuppressionDescente(c);
@@ -3842,7 +3849,18 @@ Il disparaîtra des écrans à la publication. Les trains de la grille, eux, ne 
       stageCirculationEtRafraichit(c, `express TRAIN ${numero} maintenu jusqu'au Nid d'Aigle`);
       toast(`Express TRAIN ${numero} maintenu jusqu'au Nid d'Aigle, en attente de publication`);
     } else if (action === 'retard-plus' || action === 'retard-moins') {
-      c.retard_min = Math.max(5, c.retard_min + (action === 'retard-plus' ? 5 : -5));
+      c.retard_min = retardAjuste(c.retard_min, action === 'retard-plus' ? 1 : -1);
+      stageCirculationEtRafraichit(c, `retard TRAIN ${numero} → +${c.retard_min} min`);
+    } else if (action === 'retard-saisi') {
+      const minutes = Number((cible as HTMLInputElement).value);
+      const refus = refusRetard(minutes);
+      if (refus !== null) {
+        toast(refus);
+        rendreCirculations(); // remet la valeur en cours
+        return;
+      }
+      if (minutes === c.retard_min) return;
+      c.retard_min = minutes;
       stageCirculationEtRafraichit(c, `retard TRAIN ${numero} → +${c.retard_min} min`);
     } else if (action === 'motif') {
       const v = (cible as HTMLSelectElement).value;
@@ -3850,9 +3868,26 @@ Il disparaîtra des écrans à la publication. Les trains de la grille, eux, ne 
       stageCirculationEtRafraichit(c, `motif TRAIN ${numero} → ${v}`);
     }
   };
+  // Un retard tapé puis un clic direct sur un bouton du tableau : quitter le
+  // champ redessinerait la ligne sous le doigt, et le clic serait perdu. Le
+  // champ garde donc le focus, et sa valeur est prise juste avant le bouton.
+  const retardEnSaisie = (): HTMLInputElement | null => {
+    const actif = document.activeElement;
+    return actif instanceof HTMLInputElement && actif.dataset.action === 'retard-saisi'
+      ? actif
+      : null;
+  };
+  tbody.addEventListener('mousedown', (e) => {
+    if (retardEnSaisie() && (e.target as HTMLElement).closest('button[data-action]')) {
+      e.preventDefault();
+    }
+  });
   tbody.addEventListener('click', (e) => {
     const bouton = (e.target as HTMLElement).closest('button[data-action]');
-    if (bouton) surAction(bouton as HTMLElement);
+    if (!bouton) return;
+    const saisie = retardEnSaisie();
+    if (saisie) surAction(saisie);
+    surAction(bouton as HTMLElement);
   });
   tbody.addEventListener('change', (e) => {
     const champ = (e.target as HTMLElement).closest('select[data-action], input[data-action]');

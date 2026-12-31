@@ -13,6 +13,8 @@ import {
   BANDEAU_JOURNEE_NON_OUVERTE,
   encoreModifiable,
   refusPerturbation,
+  refusRetard,
+  retardAjuste,
   saisieAffluence,
 } from './supervision-logique';
 import { ECRITURES } from './voir-comme';
@@ -89,5 +91,27 @@ describe('Le SQL', () => {
     expect(b.match(/update public\./g)).toHaveLength(1);
     expect(b.match(/create policy[^;]*for insert/g)).toHaveLength(2);
     expect(b.match(/create policy/g)).toHaveLength(2);
+  });
+});
+
+describe('Le retard en supervision, à la minute comme au guichet', () => {
+  it('− et + avancent d’une minute, sans sortir de 1 à 180', () => {
+    expect(retardAjuste(5, 1)).toBe(6);
+    expect(retardAjuste(5, -1)).toBe(4);
+    expect(retardAjuste(1, -1)).toBe(1);
+    expect(retardAjuste(180, 1)).toBe(180);
+  });
+
+  it('un nombre tapé suit les mêmes bornes que la caisse', () => {
+    for (const minutes of [1, 4, 23, 180]) expect(refusRetard(minutes)).toBeNull();
+    for (const minutes of [0, -5, 181, 2.5, NaN]) {
+      expect(refusRetard(minutes), String(minutes)).toContain('entre 1 et 180');
+    }
+  });
+
+  it('un passage en retard ne relève plus un retard de 1 à 4 minutes', () => {
+    const code = source('src/pages/supervision.ts');
+    expect(code).toContain("statut === 'retard' && c.retard_min < RETARD_MIN");
+    expect(code).not.toMatch(/retard_min < 5|Math\.max\(5, c\.retard_min/);
   });
 });
