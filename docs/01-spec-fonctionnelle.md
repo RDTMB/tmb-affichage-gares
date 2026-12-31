@@ -1219,7 +1219,7 @@ accessibles (§5.5 ci-dessous, et docs/02 sécurité).
    le cas échéant ; une montée express dont la rotation est limitée par la
    bascule affiche « à traiter » au lieu du sélecteur), interrupteur Activé/Non activé pour les facultatifs
    (ligne grisée + « ne circule pas — absent des écrans »), statut 3
-   boutons, pas de retard ±5 min (min 5), motif ; confirmation avant
+   boutons, retard à la minute (− / + ou nombre tapé, 1 à 180), motif ; confirmation avant
    suppression — **la suppression d'une MONTÉE propose aussi la suppression
    de sa descente appariée** (proposition par défaut : Oui, dérogeable par
    la supervision, ex. rame de remplacement) ; pour un express

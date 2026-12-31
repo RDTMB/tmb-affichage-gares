@@ -1231,18 +1231,32 @@ export function encoreModifiable(depart_s: number, retard_min: number, maintenan
   return depart_s + retard_min * 60 + DELAI_PERTURBATION_S >= maintenant_s;
 }
 
+/** Bornes d'un retard, communes au guichet et à la supervision (minutes). */
+export const RETARD_MIN = 1;
+export const RETARD_MAX = 180;
+
+export function retardValide(minutes: number): boolean {
+  return Number.isInteger(minutes) && minutes >= RETARD_MIN && minutes <= RETARD_MAX;
+}
+
+/** Boutons − et + de la supervision : une minute à la fois, dans les bornes. */
+export function retardAjuste(minutes: number, pas: 1 | -1): number {
+  return Math.min(RETARD_MAX, Math.max(RETARD_MIN, minutes + pas));
+}
+
+const REFUS_RETARD = `Indiquez un retard entre ${RETARD_MIN} et ${RETARD_MAX} minutes.`;
+
+/** Refus d'un retard tapé au clavier, ou `null` s'il est bon. */
+export function refusRetard(minutes: number): string | null {
+  return retardValide(minutes) ? null : REFUS_RETARD;
+}
+
 /**
  * Contrôle de la fenêtre du guichet AVANT l'appel. La base refait les mêmes
  * refus ; ici on les dit sans aller-retour. `null` = tout est bon.
  */
 export function refusPerturbation(p: Perturbation): string | null {
-  if (
-    p.statut === 'retard' &&
-    (!Number.isInteger(p.retard_min) || p.retard_min < 1 || p.retard_min > 180)
-  ) {
-    return 'Indiquez un retard entre 1 et 180 minutes.';
-  }
-  return null;
+  return p.statut === 'retard' ? refusRetard(p.retard_min) : null;
 }
 
 export interface ActionGroupeeFacultatifs {
