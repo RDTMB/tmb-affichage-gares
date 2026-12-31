@@ -2175,9 +2175,30 @@ const poseValeur = (id: string, valeur: string): void => {
   if (champ !== document.activeElement) champ.value = valeur;
 };
 
-function rendBlocSansTrain(inerte: boolean): void {
+/**
+ * UN SEUL réglage dans la page, posé là où le compte travaille : Circulations
+ * pour qui a cet onglet, Places pour le guichet. Refait à chaque rendu, car
+ * « voir comme » change les rôles en cours de session.
+ */
+function rangeSansTrain(): void {
+  const auGuichet = !aLeDroit(roles, 'circulations') && aLeDroit(roles, 'journee.sansTrain');
+  const places = $('places-sans-train');
+  if (places.contains($('bloc-sans-train')) === auGuichet) return;
+  if (auGuichet) places.append($('reglage-sans-train'), $('bloc-sans-train'));
+  else {
+    $('bloc-terminus').before($('reglage-sans-train'));
+    $('bandeau-report').before($('bloc-sans-train'));
+  }
+}
+
+function rendBlocSansTrain(): void {
+  rangeSansTrain();
+  // Journée pas encore ouverte : la déclaration ne touche aucun train, elle
+  // n'attend donc pas l'ouverture.
+  const inerte = !aLeDroit(roles, 'journee.sansTrain') || jour?.hors_saison === true;
   const e = sansTrainAffiche();
-  $('t-circulations').classList.toggle('sans-train', e !== null);
+  for (const id of ['t-circulations', 't-affluence'])
+    $(id).classList.toggle('sans-train', e !== null);
   $('bloc-sans-train').style.display = e ? 'flex' : 'none';
   $('reglage-sans-train').className = `reglage${e ? ' actif' : ''}`;
   const bouton = $('btn-sans-train') as HTMLButtonElement;
@@ -2216,7 +2237,8 @@ function rendBlocSansTrain(inerte: boolean): void {
       ? `<b>Reprise :</b> ${echapper(jourEnLettres(reprise).fr)}, d’après la grille.`
       : '<b>Reprise inconnue :</b> aucune grille ne couvre le lendemain. Aucune date ne sera affichée.') +
     ' La veille, après le dernier train, les gares et le site annoncent « Aucun train demain ».' +
-    ' Les trains de la journée sont conservés.';
+    ' Les trains de la journée sont conservés.' +
+    ' <b>Rien ne s’affiche avant « Publier ».</b>';
   const annonce = annonceSansTrain('jour', liste, grilles, dateSel, 'saint-gervais');
   $('st-apercu').innerHTML = annonce ? sansTrainHtml(annonce) : '';
 }
@@ -2229,6 +2251,7 @@ function poseListeSansTrain(liste: JourSansExploitation[], detail: string): void
   rafraichitParamsEffectifs();
   bumpEnAttente(`${detail} (en attente)`);
   rendreCirculations();
+  rendreAffluence();
 }
 
 function initSansTrain(): void {
@@ -2242,7 +2265,7 @@ function initSansTrain(): void {
   };
 
   $('btn-sans-train').addEventListener('click', () => {
-    if (!params || sansTrainAffiche() || !peutModifierCirculations()) return;
+    if (!params || sansTrainAffiche() || !aLeDroit(roles, 'journee.sansTrain')) return;
     poseListeSansTrain(
       poseSansExploitation(params.jours_sans_exploitation, null, {
         du: dateSel,
@@ -2653,7 +2676,7 @@ function rendreCirculations(): void {
   ($('msg-troncon-fr') as HTMLInputElement).disabled = horsSaison || lectureSeule;
   ($('msg-troncon-en') as HTMLInputElement).disabled = horsSaison || lectureSeule;
 
-  rendBlocSansTrain(horsSaison || lectureSeule);
+  rendBlocSansTrain();
 
   // Machines du jour : en tête de l'onglet, rendues sur la journée EN BASE
   // (pour dire « non publiées ») et sa vue effective (brouillon compris).
@@ -4280,6 +4303,7 @@ function rendreAffluence(): void {
   }
   selecteur.value = gare ?? TOUTES_LES_GARES;
 
+  rendBlocSansTrain();
   // Le guichet lit la journée PUBLIÉE : un brouillon ne ferme pas la vente.
   if (sansExploitationLe(paramsBase?.jours_sans_exploitation, dateSel)) {
     bandeau.textContent =

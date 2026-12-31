@@ -1046,6 +1046,23 @@ En base : `public.declarer_perturbation` n'écrit que `statut`, `retard_min` et
 `motif` ; deux politiques d'insertion seule permettent l'ouverture du jour
 (`supabase/tests/caisse-retard-suppression.sql`).
 
+### 2.15 Journée sans aucun train
+
+_(Demandes de l'exploitant du 31/12/2026.)_ « Aucun train ce jour » déclare une
+ou plusieurs dates sans circulation, avec un message facultatif FR / EN. Le
+grand bandeau rouge remplace les horaires en gare, sur la grille du jour et sur
+le site ; la veille, après le dernier train, il annonce « Aucun train demain ».
+
+- **Qui** : la supervision (onglet Circulations) et la caisse (onglet Places),
+  avec les mêmes gestes : fermer, choisir les dates, changer le message,
+  rétablir. La caisse n'y gagne pas l'onglet Circulations.
+- **Par la barre « Publier »**, à la différence des retards de la caisse.
+- **Rien n'est perdu** : les trains de la journée ne sont pas modifiés.
+- **Trace** : le journal garde le compte qui a agi.
+
+En base : la seule clé `jours_sans_exploitation` de `params`, une politique par
+rôle.
+
 ## 3. Écran de gare (`ecran.html`)
 
 Reproduit `maquettes/ecran-gare.html`, à une exception documentée : la
@@ -1396,7 +1413,7 @@ hiérarchie linéaire ne sait dire aucune de ces trois situations.
 | **Technique** | Responsable informatique, prestataire | Grilles horaires ; identité des écrans (déclarer, oublier) ; rechargement et veille d'un poste ; veille de nuit globale et durée du cache ; réinitialisation d'une journée ; comptes techniques ; journal, y compris les lignes de rôles, et sa purge |
 | **Administrateur** | Chef d'exploitation | Comptes d'exploitation ; bibliothèque de modèles ; médias et cycle d'affichage ; machines, motifs, états du ciel, délai « à quai » ; grilles horaires ; bandeau ; **accès d'une course** (§2.12) ; **bulletin journalier** (§2.13) ; journal, y compris les lignes de rôles |
 | **Supervision** | Exploitation courante | Circulations et journées ; grilles horaires ; bandeau ; médias ; rechargement et veille d'un poste ; réinitialisation d'une journée ; **bulletin journalier** (§2.13) ; publication |
-| **Caisse** | Guichet | Bandeau voyageurs : messages, météo du sommet, vitesse de défilement ; médias et cycle d'affichage ; rechargement et veille d'un poste ; journal ; grille du jour en lecture ; retarder ou supprimer un train du jour (§2.14) ; **bulletin journalier en lecture** et téléchargement du Word (§2.13) |
+| **Caisse** | Guichet | Bandeau voyageurs : messages, météo du sommet, vitesse de défilement ; médias et cycle d'affichage ; rechargement et veille d'un poste ; journal ; grille du jour en lecture ; retarder ou supprimer un train du jour (§2.14) ; déclarer une journée sans aucun train (§2.15) ; **bulletin journalier en lecture** et téléchargement du Word (§2.13) |
 
 Trois droits sont **délibérément partagés** avec l'exploitation — grilles,
 rechargement d'un écran, réinitialisation d'une journée : un matin de service,

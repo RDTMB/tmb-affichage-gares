@@ -840,5 +840,5 @@ export function sansTrainHtml(a: AnnonceSansTrain, avant = ''): string {
     fr || en
       ? `<p class="${classe}">${echapper(fr)}${en ? `<span class="en" lang="en">${echapper(en)}</span>` : ''}</p>`
       : '';
-  return `<div class="sans-train">${avant}<div class="bande"><h2>${echapper(a.titre_fr)}</h2><p class="en" lang="en">${echapper(a.titre_en)}</p></div>${ligne('precision', a.texte_fr, a.texte_en)}${ligne('reprise', a.reprise_fr, a.reprise_en)}</div>`;
+  return `<div class="sans-train">${avant}<div class="bande"><h2>${echapper(a.titre_fr)}</h2><p class="en" lang="en">${echapper(a.titre_en)}</p></div>${ligne(a.texte_fr.length > 90 || a.texte_en.length > 90 ? 'precision longue' : 'precision', a.texte_fr, a.texte_en)}${ligne('reprise', a.reprise_fr, a.reprise_en)}</div>`;
 }
