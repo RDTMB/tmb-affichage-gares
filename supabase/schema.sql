@@ -3239,6 +3239,23 @@ create trigger trg_params_bulletin
   for each row execute function private.bulletin_suit_sans_exploitation();
 -- <<< JOURNÉES SANS EXPLOITATION ------------------------------------------------
 
+-- >>> CAISSE SANS EXPLOITATION
+-- La caisse déclare une journée sans aucun train, en change le message et
+-- rétablit la circulation : la clé `jours_sans_exploitation`, et elle seule.
+-- Forme bornée par params_jours_sans_exploitation_forme ; le journal
+-- d'exploitation garde le compte qui a agi.
+drop policy if exists "roles: params sans exploitation caisse" on public.params;
+create policy "roles: params sans exploitation caisse" on public.params for all to authenticated
+  using (
+    cle = 'jours_sans_exploitation'
+    and (select private.a_le_role('caisse'))
+  )
+  with check (
+    cle = 'jours_sans_exploitation'
+    and (select private.a_le_role('caisse'))
+  );
+-- <<< CAISSE SANS EXPLOITATION
+
 -- >>> FERMETURE DES SESSIONS -----------------------------------------------------
 -- Une session ouverte ne vit pas plus de N jours : au-delà, elle est fermée et
 -- l'agent retape son mot de passe.

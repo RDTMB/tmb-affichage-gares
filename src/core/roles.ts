@@ -35,7 +35,7 @@ export const DESCRIPTION_ROLE: Record<Role, string> = {
   responsable:
     'Responsable d’exploitation : lit, modifie et SIGNE le bulletin journalier (visa en ligne).',
   caisse:
-    'Guichet : bandeau voyageurs, trains complets, retard ou suppression d’un train du jour, médias, commande des écrans (rechargement, veille), journal.',
+    'Guichet : bandeau voyageurs, trains complets, retard ou suppression d’un train du jour, journée sans aucun train, médias, commande des écrans (rechargement, veille), journal.',
 };
 
 /**
@@ -117,6 +117,14 @@ export const DROITS = [
    * laquelle il n'y aurait aucun train à modifier.
    */
   'circulations.perturbation',
+  /**
+   * Déclarer une ou plusieurs journées SANS AUCUN TRAIN, en changer le message
+   * et rétablir la circulation (31/12/2026). Aligné sur les politiques RLS
+   * « roles: params sans exploitation » (supervision) et « … caisse » : la clé
+   * `jours_sans_exploitation` de `params`, et elle seule. Droit à part : une
+   * caisse seule doit pouvoir fermer la journée sans gagner `circulations`.
+   */
+  'journee.sansTrain',
   /** « Réinitialiser la journée depuis la grille » (suppression de la journée). */
   'journee.reinitialiser',
   /** Barre « Publier » et journal des publications. */
@@ -200,6 +208,9 @@ export type Droit = (typeof DROITS)[number];
  * Ajout du 27/12/2026 : `circulations.perturbation`, pour la caisse seule. La
  * supervision a déjà `circulations`, qui couvre ces gestes et bien d'autres.
  *
+ * Ajout du 31/12/2026 : `journee.sansTrain`, pour la supervision ET la caisse —
+ * demande de l'exploitant : sans supervision, la journée doit pouvoir se fermer.
+ *
  * ⚠ Ce fichier n'est qu'un MIROIR. Les barrières réelles sont les politiques
  * RLS, qui raisonnent par RÔLE et non par droit : élargir ici sans élargir
  * `supabase/schema.sql` (et les trois scripts rejouables qui recréent les
@@ -256,6 +267,7 @@ const DROITS_PAR_ROLE: Record<Role, readonly Droit[]> = {
     'circulations.acces',
     'affluence',
     'journee.reinitialiser',
+    'journee.sansTrain',
     'grilles',
     'bandeau',
     'medias',
@@ -273,6 +285,7 @@ const DROITS_PAR_ROLE: Record<Role, readonly Droit[]> = {
     'bandeau',
     'affluence',
     'circulations.perturbation',
+    'journee.sansTrain',
     'journal',
     'publier',
     'medias',
