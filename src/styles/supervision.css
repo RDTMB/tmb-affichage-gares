@@ -1935,6 +1935,26 @@ tr.paire-fin td {
   text-align: center;
   color: var(--retard);
   font-size: 14px;
+  white-space: nowrap;
+}
+
+/* Le nombre se tape : 23 minutes ne demandent pas 18 clics. Les flèches du
+   navigateur font double emploi avec − et +. */
+.retard-ctrl .val input {
+  width: 42px;
+  padding: 2px 4px;
+  font: inherit;
+  color: inherit;
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.retard-ctrl .val input::-webkit-inner-spin-button,
+.retard-ctrl .val input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
 }
 
 .switch {
@@ -4898,6 +4918,13 @@ td.cell-sens > .sens-groupe {
 
   #tab-circ .retard-ctrl .val {
     flex: 1;
+  }
+
+  /* 16 px : en dessous, l'iPhone zoome sur le champ. */
+  #tab-circ .retard-ctrl .val input {
+    width: 56px;
+    min-height: 44px;
+    font-size: 16px;
   }
 
   #tab-circ select {
